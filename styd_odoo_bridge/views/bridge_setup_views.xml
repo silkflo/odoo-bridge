@@ -100,7 +100,7 @@
                         (you can try it on sample data), then come back to step 3.
                     </p>
                     <p>
-                        Odoo on localhost, a private network, plain http or behind Cloudflare?
+                        Odoo on localhost, a private network or plain http?
                         Use <strong>Connect without opening a port</strong> in this menu instead:
                         no port to open, no certificate, no firewall change.
                     </p>
