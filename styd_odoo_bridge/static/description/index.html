@@ -35,7 +35,7 @@
           <ul style="color: #475569; padding-left: 18px; margin: 10px 0 0;">
             <li>Odoo Community or Enterprise on your own server.</li>
             <li>Odoo in Docker.</li>
-            <li>Odoo on a private network, on localhost, on plain http, or behind Cloudflare.</li>
+            <li>Odoo on a private network, on localhost, or on plain http.</li>
             <li>Odoo.sh: not yet tested.</li>
           </ul>
         </div>
@@ -112,7 +112,7 @@
       <div class="col-sm-6 col-lg-3"><div style="height: 100%; padding: 20px; border-radius: 14px; background-color: #f6f8fc;"><h3 style="font-size: 16px; font-weight: 700; color: #0b1b4d; margin: 0 0 4px;">Private network</h3><div style="color: #475569; font-size: 15px;">Odoo can sit on a LAN with no public address.</div></div></div>
       <div class="col-sm-6 col-lg-3"><div style="height: 100%; padding: 20px; border-radius: 14px; background-color: #f6f8fc;"><h3 style="font-size: 16px; font-weight: 700; color: #0b1b4d; margin: 0 0 4px;">Localhost</h3><div style="color: #475569; font-size: 15px;">Odoo on a laptop or a test machine works the same.</div></div></div>
       <div class="col-sm-6 col-lg-3"><div style="height: 100%; padding: 20px; border-radius: 14px; background-color: #f6f8fc;"><h3 style="font-size: 16px; font-weight: 700; color: #0b1b4d; margin: 0 0 4px;">Plain http</h3><div style="color: #475569; font-size: 15px;">Your Odoo does not need https.</div></div></div>
-      <div class="col-sm-6 col-lg-3"><div style="height: 100%; padding: 20px; border-radius: 14px; background-color: #f6f8fc;"><h3 style="font-size: 16px; font-weight: 700; color: #0b1b4d; margin: 0 0 4px;">Behind Cloudflare</h3><div style="color: #475569; font-size: 15px;">A Cloudflare rule or a firewall page in front of Odoo does not get in the way.</div></div></div>
+      <div class="col-sm-6 col-lg-3"><div style="height: 100%; padding: 20px; border-radius: 14px; background-color: #f6f8fc;"><h3 style="font-size: 16px; font-weight: 700; color: #0b1b4d; margin: 0 0 4px;">No firewall change</h3><div style="color: #475569; font-size: 15px;">Odoo connects out to STYD, so no inbound rule is needed.</div></div></div>
     </div>
     <p class="text-center" style="color: #64748b; font-size: 14px; margin: 14px auto 0; max-width: 760px;">Odoo only needs to be able to reach speaktoyourdatabase.com over the usual outbound HTTPS, as a browser would. If your network inspects TLS, an administrator can set the path of a trusted certificate file in the module&rsquo;s settings; certificates are always checked.</p>
   </section>
@@ -260,7 +260,7 @@
     <div style="padding: 20px 22px; border-radius: 14px; background-color: #f6f8fc;">
       <h3 style="font-size: 16px; font-weight: 800; color: #0b1b4d; margin: 0;">0.11.0</h3>
       <ul style="color: #475569; padding-left: 18px; margin: 6px 0 16px; font-size: 15px;">
-        <li>New: connect without opening a port. Odoo opens the connection out to STYD, so Odoo on a private network, localhost, plain http or behind Cloudflare works.</li>
+        <li>New: connect without opening a port. Odoo opens the connection out to STYD, so Odoo on a private network, localhost or plain http works.</li>
         <li>New: the Discuss assistant. Ask STYD in Odoo&rsquo;s chat, answered with the asker&rsquo;s own Odoo rights. Off by default.</li>
         <li>New: HR questions (time off, allocations, attendance, departments, directory) under the asker&rsquo;s own Odoo rights, over the outbound connection only.</li>
         <li>More Odoo data can be read when the app is installed: Point of Sale (restaurant tables included), bank statements, analytic accounting, stock valuation, work centers, project stages and milestones, currency rates.</li>
