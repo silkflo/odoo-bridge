@@ -132,43 +132,52 @@ Each tested tree was then compared file by file with its staged index: identical
 
 ## 7. At publish time (after the hub deploy)
 
-Run in PowerShell from `E:\Freelance\Flo\odoo-bridge`, one version after the other. Each push is a plain
-fast-forward of the release branch: Git refuses it if `origin/<v>` moved, and nothing here forces. Replace nothing:
-the commands are complete.
+Run in PowerShell from `E:\Freelance\Flo\odoo-bridge`, one version after the other. What is published is the
+`claude/b2-release-<v>-text` branches: the trees above, committed, plus one commit each that removes the unproven
+Cloudflare claim (`static/description/index.html`, `views/bridge_setup_views.xml`). Re-tested on 2026-12-02 (report
+`B2_TEXT_RETEST.md`). Each push is a plain fast-forward of the release branch: Git refuses it if `origin/<v>` moved,
+and nothing here forces. Replace nothing: the commands are complete.
 
-1. Commit each staged tree (one commit per branch), then check it before pushing:
-
-```powershell
-foreach ($v in "15.0","16.0","17.0","18.0","19.0","20.0") { git -C ".claude\worktrees\b2-release-$v" commit -m "Bridge 0.11.0 for Odoo $v" }
-```
+1. Nothing to commit: the `-text` branches are already committed. Check them before pushing:
 
 ```powershell
 git fetch origin
 ```
 
 ```powershell
-foreach ($v in "15.0","16.0","17.0","18.0","19.0","20.0") { git merge-base --is-ancestor "origin/$v" "claude/b2-release-$v"; if ($LASTEXITCODE) { "NOT a fast-forward: $v" } else { "$v ok: " + (git show "claude/b2-release-${v}:styd_odoo_bridge/__manifest__.py" | Select-String '"version"') } }
+foreach ($v in "15.0","16.0","17.0","18.0","19.0","20.0") { git merge-base --is-ancestor "origin/$v" "claude/b2-release-$v-text"; if ($LASTEXITCODE) { "NOT a fast-forward: $v" } else { "$v ok: " + (git rev-parse --short "claude/b2-release-$v-text") + " " + (git show "claude/b2-release-${v}-text:styd_odoo_bridge/__manifest__.py" | Select-String '"version"') } }
 ```
 
-Every line must say `ok` with `<v>.0.0.11.0`. If one says `NOT a fast-forward`, stop for that version: someone
-pushed to the release branch since `origin/<v>` was read here.
+Every line must say `ok` with the tested commit below and `<v>.0.0.11.0`. If one says `NOT a fast-forward`, stop for
+that version: someone pushed to the release branch since `origin/<v>` was read here.
+
+Fast-forward checks as run on 2026-12-02 (`origin/<v>` equal to `git ls-remote origin` at that time):
+
+| Version | Store branch `origin/<v>` | Publish branch | Tested commit | Ancestor | Commits ahead / behind |
+|---|---|---|---|---|---|
+| 15.0 | `6b5b4c8` | `claude/b2-release-15.0-text` | `9e21f8c` | yes | 6 / 0 |
+| 16.0 | `8f60ca3` | `claude/b2-release-16.0-text` | `7f5b1ea` | yes | 6 / 0 |
+| 17.0 | `1f63c4b` | `claude/b2-release-17.0-text` | `9940dfc` | yes | 11 / 0 |
+| 18.0 | `6b7fe9e` | `claude/b2-release-18.0-text` | `5c3bc52` | yes | 6 / 0 |
+| 19.0 | `be8e103` | `claude/b2-release-19.0-text` | `2ed608b` | yes | 6 / 0 |
+| 20.0 | `f07a617` | `claude/b2-release-20.0-text` | `0fdf1bc` | yes | 6 / 0 |
 
 2. Move the release branches, after the hub deploy (the new hub refuses a module older than 0.11.0 with `426 module_too_old`):
 
 ```powershell
-foreach ($v in "15.0","16.0","17.0","18.0","19.0","20.0") { git push origin "refs/heads/claude/b2-release-${v}:refs/heads/$v" }
+foreach ($v in "15.0","16.0","17.0","18.0","19.0","20.0") { git push origin "refs/heads/claude/b2-release-${v}-text:refs/heads/$v" }
 ```
 
 Or one at a time, e.g. for 17.0:
 
 ```powershell
-git push origin refs/heads/claude/b2-release-17.0:refs/heads/17.0
+git push origin refs/heads/claude/b2-release-17.0-text:refs/heads/17.0
 ```
 
 3. Check what is published:
 
 ```powershell
-git fetch origin; foreach ($v in "15.0","16.0","17.0","18.0","19.0","20.0") { "$v " + (git rev-parse --short "origin/$v") + " " + (git rev-parse --short "claude/b2-release-$v") }
+git fetch origin; foreach ($v in "15.0","16.0","17.0","18.0","19.0","20.0") { "$v " + (git rev-parse --short "origin/$v") + " " + (git rev-parse --short "claude/b2-release-$v-text") }
 ```
 
 Both hashes must match on each line. The local checkouts of the release branches (`odoo-bridge-release-20.0` on `20.0`,
