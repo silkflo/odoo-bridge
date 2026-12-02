@@ -65,8 +65,9 @@ None. No `ERROR` or `CRITICAL` line and no line starting with `Traceback` in any
 
 The local branches `15.0` to `20.0` (listing and release checkouts) are also ancestors of their `-text` branch.
 
-## Release note §7: not yet edited
+## Release note §7: updated
 
-A worktree guard refused writes from this session into `bridge-0-11-0-release-28786b`. The §7 change (publish commands
-on the `-text` branches, the obsolete "commit each staged tree" step replaced, the fast-forward table) is in
-`docs/B2_RELEASE_0_11_0_section7.patch`, next to this report. This report is also here rather than in that worktree.
+§7 of `B2_RELEASE_0_11_0.md` now names the `-text` branches in its publish commands, replaces the obsolete "commit each
+staged tree" step and holds the fast-forward table: commit `c4345a8` on `claude/bridge-0-11-0-release-28786b`. The user
+applied it from `docs/B2_RELEASE_0_11_0_section7.patch`, because a worktree guard refused writes from this session into
+that worktree; for the same reason this report is here.
