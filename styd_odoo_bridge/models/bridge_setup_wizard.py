@@ -193,6 +193,13 @@ class StydOdooBridgeSetupWizard(models.TransientModel):
         self._set_param("styd_odoo_bridge.enabled", "False")
         return self._reopen()
 
+    def action_open_outbound(self):
+        """Connect without opening a port (the recommended connection)."""
+        self._check_admin()
+        return self.env["ir.actions.actions"]._for_xml_id(
+            "styd_odoo_bridge.action_styd_bridge_channel"
+        )
+
     def action_open_access_logs(self):
         self._check_admin()
         return self.env["ir.actions.actions"]._for_xml_id(

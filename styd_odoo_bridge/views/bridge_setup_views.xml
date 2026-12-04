@@ -11,17 +11,6 @@
                 <header>
                     <button name="action_save_settings" type="object"
                             string="Save Settings" class="btn-primary"/>
-                    <button name="action_generate_token" type="object"
-                            string="Generate Token" class="btn-secondary"
-                            attrs="{'invisible': [('token_configured', '=', True)]}"/>
-                    <button name="action_rotate_token" type="object"
-                            string="Rotate Token" class="btn-secondary"
-                            attrs="{'invisible': [('token_configured', '=', False)]}"
-                            confirm="Rotating replaces the current token. Speak To Your Database must be updated with the new token. Continue?"/>
-                    <button name="action_revoke_token" type="object"
-                            string="Revoke Token" class="btn-danger"
-                            attrs="{'invisible': [('token_configured', '=', False)]}"
-                            confirm="Revoking clears the token and disables the bridge. Continue?"/>
                     <button name="action_open_access_logs" type="object"
                             string="Open Access Logs"/>
                 </header>
@@ -33,9 +22,9 @@
                 <div class="oe_title">
                     <h1>Speak To Your Database &#8212; Connection Setup</h1>
                     <p class="text-muted">
-                        Generate and manage the bridge token, choose the connector owner,
-                        and enable or disable the bridge. The raw token is shown only once
-                        at generation and is stored only as a hash.
+                        Enable the bridge and choose the connector owner, then connect this Odoo to
+                        Speak To Your Database. Recommended: the outbound connection, with no port to open.
+                        The bridge token is under Advanced (token).
                     </p>
                 </div>
 
@@ -67,14 +56,56 @@
 
                 <group string="Bridge">
                     <field name="bridge_enabled" widget="boolean_toggle"/>
-                    <field name="token_configured" widget="boolean_toggle" readonly="1"/>
                     <field name="connector_owner_user_id" options="{'no_create': True}"/>
-                    <field name="base_url" readonly="1"/>
                 </group>
 
-                <separator string="Connect Speak To Your Database"/>
-                <div>
-                    <p>To connect this Odoo instance to Speak To Your Database:</p>
+                <separator string="Recommended: connect without opening a port"/>
+                <div id="styd_setup_outbound">
+                    <p>
+                        Odoo opens a secure connection out to Speak To Your Database: no port to open,
+                        no public address, no certificate, no firewall change. It works on localhost,
+                        a private network or plain http. <strong>The Discuss assistant needs this
+                        connection.</strong> AI apps (Claude, ChatGPT) work over it too.
+                    </p>
+                    <ol>
+                        <li>Set <strong>Bridge Enabled</strong> to Yes and choose a
+                            <strong>Connector Owner</strong>, then click <strong>Save Settings</strong>.</li>
+                        <li>Open <strong>Connect without opening a port</strong> and click
+                            <strong>Show pairing code</strong>.</li>
+                        <li>In Speak To Your Database, open <strong>Settings</strong> &#8594;
+                            <strong>Connections</strong> &#8594; <strong>Connect without opening a port</strong>
+                            and enter the code.</li>
+                        <li>Back in Odoo, click <strong>Refresh</strong> and <strong>Approve</strong> the pairing.</li>
+                    </ol>
+                    <button name="action_open_outbound" type="object"
+                            string="Connect without opening a port" class="btn-primary"
+                            icon="fa-arrow-right"/>
+                </div>
+
+                <separator string="Advanced (token)"/>
+                <div id="styd_setup_token">
+                    <p class="text-muted">
+                        Speak To Your Database calls this Odoo's address with a bridge token, so this Odoo must be
+                        reachable from the internet. It serves AI apps only: Discuss needs the outbound connection.
+                    </p>
+                    <group>
+                        <field name="token_configured" widget="boolean_toggle" readonly="1"/>
+                        <field name="base_url" readonly="1"/>
+                    </group>
+                    <div class="mb-3">
+                        <button name="action_generate_token" type="object"
+                                string="Generate Token" class="btn-secondary me-2"
+                                attrs="{'invisible': [('token_configured', '=', True)]}"/>
+                        <button name="action_rotate_token" type="object"
+                                string="Rotate Token" class="btn-secondary me-2"
+                                attrs="{'invisible': [('token_configured', '=', False)]}"
+                                confirm="Rotating replaces the current token. Speak To Your Database must be updated with the new token. Continue?"/>
+                        <button name="action_revoke_token" type="object"
+                                string="Revoke Token" class="btn-danger"
+                                attrs="{'invisible': [('token_configured', '=', False)]}"
+                                confirm="Revoking clears the token and disables the bridge. Continue?"/>
+                    </div>
+                    <p>To connect this Odoo instance to Speak To Your Database with a token:</p>
                     <ol>
                         <li>Set <strong>Bridge Enabled</strong> to Yes and choose a
                             <strong>Connector Owner</strong>, then click <strong>Save Settings</strong>.</li>
@@ -98,11 +129,6 @@
                         <a href="https://speaktoyourdatabase.com/?utm_source=odoo-apps&amp;utm_medium=bridge-setup&amp;utm_content=signup"
                            target="_blank" rel="noreferrer noopener">Create an account</a>
                         (you can try it on sample data), then come back to step 3.
-                    </p>
-                    <p>
-                        Odoo on localhost, a private network or plain http?
-                        Use <strong>Connect without opening a port</strong> in this menu instead:
-                        no port to open, no certificate, no firewall change.
                     </p>
                     <p class="text-muted">
                         The raw token is shown only once at generation; it is never displayed
