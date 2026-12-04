@@ -24,6 +24,7 @@ from odoo.exceptions import AccessError, UserError
 from . import bridge_channel as channel
 from . import bridge_channel_executor as executor_mod
 from . import bridge_channel_protocol as proto
+from . import bridge_discuss as discuss_mod
 from . import bridge_discuss_text as text_mod
 
 _logger = logging.getLogger(__name__)
@@ -531,13 +532,14 @@ class StydOdooBridgeChannelWizard(models.TransientModel):
             return 0
         admins = self.env["res.users"].sudo().search(
             [("share", "=", False), ("id", "!=", SUPERUSER_ID)]).filtered(lambda u: u.has_group("base.group_system"))
+        url = discuss_mod.screen_url(self.env, discuss_mod.PAIRING_ACTION_XMLID)
         sent = 0
         for admin in admins:
             try:
                 with self.env.cr.savepoint():
                     chat = Question._bot_chat(admin)
                     Question._post_bot(chat, text_mod.pairing_waiting_line(
-                        admin.lang, rec.workspace_label, rec.workspace_ref, rec.claimant_email_domain))
+                        admin.lang, rec.workspace_label, rec.workspace_ref, rec.claimant_email_domain, url))
                     sent += 1
             except Exception:
                 _logger.warning("STYD channel: could not notify an administrator of a new pairing")
