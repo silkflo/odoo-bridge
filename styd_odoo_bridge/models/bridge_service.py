@@ -1,10 +1,14 @@
 import hashlib
+import logging
 import re
 from datetime import datetime, timezone
 
 from odoo import models, release
 
+from .. import upgrade_guard
 from . import bridge_tz
+
+_logger = logging.getLogger(__name__)
 
 
 class DirectoryPageError(ValueError):
@@ -24,6 +28,19 @@ LIKE_SPECIAL_RE = re.compile(r"([\\%_])")
 class StydOdooBridgeService(models.AbstractModel):
     _name = "styd.odoo.bridge.service"
     _description = "Speak To Your Database Bridge Service"
+
+    def _register_hook(self):
+        """Every registry load: drop the column DEFAULTs an upgrade left behind
+        when it stopped between its pre- and end- steps (upgrade_guard). A
+        single read when there is nothing to do; never blocks the load."""
+        res = super()._register_hook()
+        try:
+            with self.env.cr.savepoint():
+                if upgrade_guard.load_record(self.env.cr) is not None:
+                    upgrade_guard.drop_defaults(self.env.cr, leftover=True)
+        except Exception:
+            _logger.exception("STYD upgrade guard: could not drop the DEFAULTs left by an upgrade")
+        return res
 
     BRIDGE_VERSION = "0.3.0"
 
