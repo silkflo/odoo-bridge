@@ -65,6 +65,18 @@
                             id="styd_discuss_enabled_setting"
                         >
                             <field name="styd_discuss_enabled"/>
+                            <field name="styd_discuss_pairing_missing" invisible="1"/>
+                            <div class="alert alert-warning mt-2 mb-0" role="alert"
+                                 id="styd_discuss_needs_outbound"
+                                 invisible="not styd_discuss_enabled or not styd_discuss_pairing_missing">
+                                <strong>Discuss needs the outbound connection</strong> (no port to open).
+                                Show a pairing code, enter it in Speak To Your Database, then approve the pairing.
+                                <div class="mt-2">
+                                    <button name="%(styd_odoo_bridge.action_styd_bridge_channel)d" type="action"
+                                            string="Set up the outbound connection" icon="fa-arrow-right"
+                                            class="btn-link p-0"/>
+                                </div>
+                            </div>
                         </setting>
                         <setting
                             string="Who may ask"
