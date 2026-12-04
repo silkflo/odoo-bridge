@@ -42,48 +42,88 @@ class TestDiscussGuide(DiscussCase):
         self.assertIn(str(self.env.ref(xmlid).id), url)
         return 'href="%s"' % escape(url)
 
-    def assert_pairing_link(self, body):
-        self.assertIn(self.link(discuss.PAIRING_ACTION_XMLID), body)
-        self.assertIn(text_mod.say("open_pairing_screen", "fr_FR"), body)
+    def lines(self, body):
+        """The message as the user reads it: one entry per paragraph or list item."""
+        from lxml import html as lhtml
+        root = lhtml.fragment_fromstring(str(body), create_parent="div")
+        return [" ".join(el.text_content().split()) for el in root.iter("p", "li")]
+
+    def assert_action_link(self, body, xmlid, label_key, lang="fr_FR"):
+        """The link is the only one, styled as an Odoo button, alone on its line,
+        right after the headline and before the steps."""
+        from lxml import html as lhtml
+        self.assertIn(self.link(xmlid), str(body))
+        root = lhtml.fragment_fromstring(str(body), create_parent="div")
+        links = root.findall(".//a")
+        self.assertEqual(len(links), 1)
+        a = links[0]
+        self.assertEqual(a.get("class"), "btn btn-primary", "a button, not a text link")
+        label = "%s %s" % (text_mod.ARROW, text_mod.say(label_key, lang))
+        self.assertEqual(" ".join(a.text_content().split()), label)
+        self.assertEqual(a.getparent().tag, "p")
+        self.assertEqual(" ".join(a.getparent().text_content().split()), label, "the link has its own line")
+        self.assertEqual(self.lines(body).index(label), 1, "the link comes right after the headline")
+        if "<ol>" in str(body):
+            self.assertLess(str(body).index("<a "), str(body).index("<ol>"), "link first, then the steps")
+
+    def assert_pairing_link(self, body, lang="fr_FR"):
+        self.assert_action_link(body, discuss.PAIRING_ACTION_XMLID, "open_pairing_screen", lang)
+
+    def says(self, *keys, lang="fr_FR", **values):
+        return [text_mod.say(key, lang, **values) for key in keys]
+
+    def link_line(self, key, lang="fr_FR"):
+        return "%s %s" % (text_mod.ARROW, text_mod.say(key, lang))
+
+    SETUP_STEPS = ("setup_step_code", "setup_step_styd", "setup_step_approve")
 
     # -- the three reply cases -------------------------------------------------------------
-    def test_g01_admin_without_pairing_gets_the_steps_and_the_link(self):
+    def test_g01_admin_without_pairing_gets_the_link_then_numbered_steps(self):
         body, text = self.last_bot_line(self.boss)
-        self.assertIn(text_mod.say("setup_outbound", "fr_FR"), text)
+        self.assertEqual(self.lines(body), self.says("setup_needed") + [self.link_line("open_pairing_screen")]
+                         + self.says(*self.SETUP_STEPS))
+        self.assertIn("<ol>", body, "numbered steps")
         self.assertNotIn(text_mod.say("token_connected", "fr_FR"), text, "no token configured")
         self.assertNotIn(text_mod.say("not_connected", "fr_FR"), text, "no more 'ask your administrator'")
         self.assert_pairing_link(body)
-        self.assertEqual(text_mod.say("setup_outbound", "en"),
-                         "Discuss needs the outbound connection (no port to open). Open Speak To Your Database > "
-                         "Connection Setup > Connect without opening a port, click Show pairing code, enter the code "
-                         "in Speak To Your Database (Settings > Connections > Connect without opening a port), then "
-                         "approve it here.")
+        en = self.Question._not_connected_line(self.boss, "en_US")
+        self.assertEqual(self.lines(en), [
+            "Discuss isn't set up yet (it takes 2 minutes):",
+            "→ Open the pairing screen",
+            "Click Show pairing code.",
+            "In Speak To Your Database: Settings > Connections > Switch to the outbound connection "
+            "(or Connect without opening a port), and type the code.",
+            "Come back here and click Approve.",
+        ])
+        self.assert_pairing_link(en, "en_US")
 
-    def test_g02_admin_with_a_token_is_told_the_token_works_first(self):
+    def test_g02_admin_with_a_token_is_told_ai_apps_already_work_last(self):
         self.icp.set_param("styd_odoo_bridge.token_hash", "0" * 64)
         self.assertTrue(self.env["styd.odoo.bridge.service"]._token_is_configured())
         body, text = self.last_bot_line(self.boss)
-        token, steps = text_mod.say("token_connected", "fr_FR"), text_mod.say("setup_outbound", "fr_FR")
-        self.assertIn(token, text)
-        self.assertIn(steps, text)
-        self.assertLess(text.index(token), text.index(steps), "the token state comes first")
+        self.assertEqual(self.lines(body), self.says("setup_needed") + [self.link_line("open_pairing_screen")]
+                         + self.says(*self.SETUP_STEPS) + self.says("token_connected"))
         self.assert_pairing_link(body)
+        self.assertEqual(self.lines(self.Question._not_connected_line(self.boss, "en_US"))[-1],
+                         "AI apps already work (this Odoo is connected by token).")
 
     def test_g03_admin_with_a_pairing_waiting_is_told_to_approve_it(self):
         self.make_pairing(state="waiting_approval")
         body, text = self.last_bot_line(self.boss)
-        self.assertIn(text_mod.say("approve_pairing", "fr_FR"), text)
-        self.assertNotIn(text_mod.say("setup_outbound", "fr_FR"), text)
+        self.assertEqual(self.lines(body), self.says("approve_pairing") + [self.link_line("open_pairing_screen")]
+                         + self.says("approve_step"))
+        self.assertNotIn(text_mod.say("setup_needed", "fr_FR"), text)
         self.assert_pairing_link(body)
 
-    def test_g04_not_an_admin_is_told_whom_to_ask(self):
+    def test_g04_not_an_admin_is_told_whom_to_ask_in_one_line(self):
         self.icp.set_param("styd_odoo_bridge.token_hash", "0" * 64)
         self.make_pairing(state="waiting_approval")
         body, text = self.last_bot_line(self.asker)
-        self.assertIn(text_mod.say("ask_admin_setup", "fr_FR"), text)
+        self.assertEqual(self.lines(body), self.says("ask_admin_setup"))
         self.assertIn("Speak To Your Database > Connection Setup", text)
-        for other in ("setup_outbound", "token_connected", "approve_pairing"):
-            self.assertNotIn(text_mod.say(other, "fr_FR"), text, other)
+        self.assertEqual(text_mod.say("ask_admin_setup", "en"),
+                         "Discuss isn't set up yet. Ask your Odoo administrator to connect it in "
+                         "Speak To Your Database > Connection Setup.")
         self.assertNotIn("<a ", body, "no link to a screen they cannot open")
 
     # -- other states ----------------------------------------------------------------------
@@ -95,12 +135,12 @@ class TestDiscussGuide(DiscussCase):
         self.make_pairing()
         self.icp.set_param("styd_odoo_bridge.enabled", "False")
         line = self.Question._not_connected_line(self.boss, "fr_FR")
-        self.assertIn(text_mod.say("bridge_off", "fr_FR"), self.plain(line))
-        self.assertIn(self.link(discuss.SETUP_ACTION_XMLID), str(line))
+        self.assertEqual(self.lines(line), self.says("bridge_off") + [self.link_line("open_setup_screen")])
+        self.assert_action_link(line, discuss.SETUP_ACTION_XMLID, "open_setup_screen")
         self.icp.set_param("styd_odoo_bridge.enabled", "True")
         other = self.make_pairing(label="Other")
         line = self.Question._not_connected_line(self.boss, "fr_FR")
-        self.assertIn(text_mod.say("choose_workspace", "fr_FR"), self.plain(line))
+        self.assertEqual(self.lines(line), self.says("choose_workspace"))
         # Paired, a workspace chosen, nothing missing in Odoo (STYD said "not paired"): the plain line.
         self.icp.set_param(discuss.ICP_DISCUSS_PAIRING, other.pairing_id)
         for user in (self.boss, self.asker):
@@ -116,18 +156,59 @@ class TestDiscussGuide(DiscussCase):
         row._revoke("admin")
         self.run_job()
         self.assertEqual((q.state, q.outcome_code), ("failed", "not_connected"))
-        self.assertIn(text_mod.say("setup_outbound", "fr_FR"), self.bot_texts(chat)[-1])
+        body = self.bot_bodies(chat)[-1]
+        self.assertEqual(self.lines(body)[0], text_mod.say("setup_needed", "fr_FR"))
+        self.assert_pairing_link(body)
         self.assertFalse(self.hub.discuss_asks)
 
     def test_g07_texts_and_link_rules(self):
-        for key in ("setup_outbound", "token_connected", "approve_pairing", "ask_admin_setup", "bridge_off",
-                    "choose_workspace", "open_pairing_screen", "open_setup_screen"):
-            self.assertEqual(set(text_mod.MESSAGES[key]), set(text_mod.LANGS), key)
+        import string
+        keys = ("setup_needed", "setup_step_code", "setup_step_styd", "setup_step_approve", "token_connected",
+                "approve_pairing", "approve_step", "ask_admin_setup", "bridge_off", "choose_workspace",
+                "open_pairing_screen", "open_setup_screen", "pairing_waiting", "pairing_check", "pairing_decide")
+        fields_of = lambda t: {f for _, f, _, _ in string.Formatter().parse(t) if f}
+        for key in keys:
+            texts = text_mod.MESSAGES[key]
+            self.assertEqual(set(texts), set(text_mod.LANGS), key)
+            for lang, t in texts.items():
+                self.assertEqual(fields_of(t), fields_of(texts["en"]), (key, lang))
+        # The screen and button names the steps point to stay in English in every language.
+        for key, names in (("setup_step_code", ["Show pairing code"]), ("setup_step_approve", ["Approve"]),
+                           ("setup_step_styd", ["Settings > Connections > Switch to the outbound connection",
+                                                "Connect without opening a port"]),
+                           ("approve_step", ["Approve", "Refuse"]), ("pairing_decide", ["Approve", "Refuse"])):
+            for lang, t in text_mod.MESSAGES[key].items():
+                for name in names:
+                    self.assertIn(name, t, (key, lang))
+        self.assertNotIn("setup_outbound", text_mod.MESSAGES)
         for bad in ("https://evil.example/x", "//evil.example", "javascript:alert(1)"):
             with self.assertRaises(ValueError):
-                text_mod.guide_line(["setup_outbound"], "en", bad, "open_pairing_screen")
-        html = str(text_mod.guide_line(["setup_outbound"], "en", '/web#action=1&x="><b>', "open_pairing_screen"))
+                text_mod.guide_line(["setup_needed"], "en", bad, "open_pairing_screen")
+        html = str(text_mod.guide_line(["setup_needed"], "en", '/web#action=1&x="><b>', "open_pairing_screen"))
         self.assertNotIn("<b>", html, "the link is escaped")
+
+    def test_g10_a_waiting_pairing_tells_every_admin_with_the_link_first(self):
+        row = self.make_pairing(state="waiting_approval", label="Acme <b>https://evil.example</b>")
+        row.sudo().write({"workspace_ref": "ws_123", "claimant_email_domain": "acme.example"})
+        sent = self.env["styd.odoo.bridge.channel.wizard"]._notify_waiting(row)
+        self.assertGreaterEqual(sent, 1)
+        body = self.bot_bodies(self.Question._bot_chat(self.boss))[-1]
+        lines = self.lines(body)
+        self.assertEqual(len(lines), 4, lines)
+        self.assertIn("Acme", lines[0])
+        self.assertNotIn("<b>", body, "the workspace name is data")
+        self.assertNotIn("https://evil.example", body, "an address in a value is never a link")
+        self.assertEqual(lines[1:], [self.link_line("open_pairing_screen")] + self.says(
+            "pairing_check", "pairing_decide", ref="ws_123", domain="acme.example"))
+        self.assert_pairing_link(body)
+        en = text_mod.pairing_waiting_line("en", "Acme", "ws_123", "acme.example",
+                                           discuss.screen_url(self.env, discuss.PAIRING_ACTION_XMLID))
+        self.assertEqual(self.lines(en), [
+            "A Speak To Your Database workspace asks to connect to this Odoo: Acme.",
+            "→ Open the pairing screen",
+            "Check it: workspace id ws_123, code typed by someone at acme.example.",
+            "Click Approve, or Refuse if you did not start this pairing. Nothing is read before you approve.",
+        ])
 
     # -- the settings warning --------------------------------------------------------------
     def test_g08_settings_warn_next_to_the_discuss_switch(self):
