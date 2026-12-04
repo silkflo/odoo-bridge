@@ -1,6 +1,7 @@
-"""Every upgrade, before this module's data loads: lift NOT NULL on the columns
-that modules loaded after this one add to the tables its data writes (see
-upgrade_guard.py). Loaded by path: the module's new code is not imported yet."""
+"""Every upgrade, before this module's data loads: give the NOT NULL columns
+that modules loaded after this one add to the tables its data writes a column
+DEFAULT equal to the field's own default (see upgrade_guard.py). NOT NULL is
+never dropped. Loaded by path: the module's new code is not imported yet."""
 import importlib.util
 import os
 
@@ -18,4 +19,4 @@ def load_guard():
 def migrate(cr, version):
     if not version:
         return
-    load_guard().relax(api.Environment(cr, SUPERUSER_ID, {}))
+    load_guard().set_defaults(api.Environment(cr, SUPERUSER_ID, {}))
