@@ -37,6 +37,7 @@ import requests
 from odoo import SUPERUSER_ID, api, fields, models
 from odoo.exceptions import AccessError
 from odoo.modules import module as odoo_module
+from odoo.tools import BinaryBytes, file_open
 
 from . import bridge_channel as channel_mod
 from . import bridge_channel_executor as executor_mod
@@ -46,6 +47,8 @@ from . import bridge_discuss_text as text_mod
 _logger = logging.getLogger(__name__)
 
 BOT_XMLID = "styd_odoo_bridge.partner_styd_bot"
+BOT_NAME = "Speak To Your Database"
+BOT_IMAGE = "styd_odoo_bridge/static/description/icon.png"
 CRON_XMLID = "styd_odoo_bridge.ir_cron_styd_discuss"
 
 ICP_DISCUSS_ENABLED = "styd_odoo_bridge.discuss_enabled"
@@ -142,6 +145,60 @@ def channel_record(Channel, result):
         return Channel.browse(result["id"])
     return result
 
+
+def _registry_lacks_required_columns(env, model):
+    """The NOT NULL columns of ``model``'s table, without a database default,
+    that the registry does not know yet. Not empty while modules are still
+    loading (an upgrade loads this module before the modules it does not depend
+    on, such as account): a row inserted then would leave them null."""
+    env.cr.execute("""
+        SELECT column_name FROM information_schema.columns
+         WHERE table_schema = current_schema() AND table_name = %s
+           AND is_nullable = 'NO' AND column_default IS NULL
+    """, [env[model]._table])
+    known = env[model]._fields
+    return sorted(name for (name,) in env.cr.fetchall() if name not in known)
+
+
+def ensure_bot(env):
+    """The Discuss assistant's bot partner, created if missing: the one place
+    that creates it. A contact with no user (no login, no seat).
+
+    It is never a record of a data file: res.partner is extended by other
+    modules with required fields (account's autopost_bills, for one), and an
+    upgrade loads this module before them, so a partner created from XML then
+    breaks the upgrade (NotNullViolation). It is created from code once the
+    registry is complete: by the post_init_hook on install, by the end-migrate
+    script on upgrade, and here at first use if it is ever missing. It keeps the
+    xml id styd_odoo_bridge.partner_styd_bot (noupdate, so an upgrade never
+    deletes it; an uninstall removes it with the module's other data).
+
+    Returns the partner, or an empty recordset while the registry is still
+    incomplete (nothing is created then)."""
+    bot = env.ref(BOT_XMLID, raise_if_not_found=False)
+    if bot:
+        return bot
+    Partner = env["res.partner"].sudo()
+    missing = _registry_lacks_required_columns(env, "res.partner")
+    if missing:
+        _logger.info("STYD discuss: bot partner not created yet (modules still loading: %s)", ", ".join(missing))
+        return Partner.browse()
+    with file_open(BOT_IMAGE, "rb") as image:
+        image_1920 = BinaryBytes(image.read())
+    bot = Partner.create({"name": BOT_NAME, "image_1920": image_1920, "active": True})
+    module, name = BOT_XMLID.split(".")
+    Data = env["ir.model.data"].sudo()
+    values = {"model": "res.partner", "res_id": bot.id, "noupdate": True}
+    row = Data.search([("module", "=", module), ("name", "=", name)], limit=1)
+    if row:
+        # The xml id outlived its partner (deleted by hand): point it at the new one.
+        row.write(values)
+    else:
+        Data.create(dict(values, module=module, name=name))
+    _logger.info("STYD discuss: bot partner created (id %s)", bot.id)
+    return env["res.partner"].browse(bot.id)
+
+
 class StydDiscussQuestion(models.Model):
     _name = "styd.discuss.question"
     _description = "Speak To Your Database: a question asked in Discuss"
@@ -204,8 +261,13 @@ class StydDiscussQuestion(models.Model):
         }
 
     @api.model
-    def _bot(self):
-        return self.env.ref(BOT_XMLID, raise_if_not_found=False)
+    def _bot(self, create=True):
+        """The bot partner, created if missing (ensure_bot). ``create=False`` only
+        looks it up: for the checks on every message posted, where a missing bot
+        means nobody can be talking to it."""
+        if create:
+            return ensure_bot(self.env)
+        return self.env.ref(BOT_XMLID, raise_if_not_found=False) or self.env["res.partner"].browse()
 
     @api.model
     def _may_ask(self, user, settings):
@@ -666,7 +728,7 @@ class DiscussChannel(models.Model):
         channel are dropped. The bot has no user, so its mention, which is how a
         question is asked in a channel, would be dropped too: keep the bot only."""
         allowed = super()._get_allowed_message_partner_ids(partner_ids)
-        bot = self.env["styd.discuss.question"].sudo()._bot()
+        bot = self.env["styd.discuss.question"].sudo()._bot(create=False)
         if bot and bot.id in (partner_ids or []) and bot.id not in allowed:
             allowed = list(allowed) + [bot.id]
         return allowed
@@ -677,7 +739,7 @@ class DiscussChannel(models.Model):
         author_id = kwargs.get("author_id")
         author_id = getattr(author_id, "id", author_id)
         if author_id:
-            bot = self.env["styd.discuss.question"].sudo()._bot()
+            bot = self.env["styd.discuss.question"].sudo()._bot(create=False)
             if bot and author_id == bot.id and not (self.env.su and self.env.context.get(BOT_POST_CTX)):
                 raise AccessError("Only Speak To Your Database posts as its assistant.")
         return super().message_post(**kwargs)
@@ -704,7 +766,7 @@ class DiscussChannel(models.Model):
         if len(self) != 1 or msg_vals.get("message_type") != "comment":
             return
         Question = self.env["styd.discuss.question"].sudo()
-        bot = Question._bot()
+        bot = Question._bot(create=False)
         author_id = msg_vals.get("author_id")
         if not bot or not author_id or author_id == bot.id:
             return
