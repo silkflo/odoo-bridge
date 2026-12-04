@@ -1,15 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!-- Watchdog: every minute, make sure ONE channel thread runs for this
-         database (a PostgreSQL advisory lock decides which process holds it).
-         It returns at once; a trigger at boot runs it within seconds. -->
-    <record id="ir_cron_styd_bridge_channel_keeper" model="ir.cron">
-        <field name="name">Speak To Your Database: keep the outbound channel alive</field>
-        <field name="model_id" ref="model_styd_odoo_bridge_channel"/>
-        <field name="state">code</field>
-        <field name="code">model._cron_keeper()</field>
-        <field name="interval_number">1</field>
-        <field name="interval_type">minutes</field>
-        <field name="active" eval="True"/>
-    </record>
+    <!-- noupdate="1": an upgrade never rewrites this module's scheduled jobs.
+         Odoo refuses to write an ir.cron row while its job runs ("Record cannot
+         be modified right now: This cron task is currently being executed"),
+         and these jobs run every minute, so an upgrade with the server running
+         (Upgrade in Apps) could fail on them. Usual Odoo practice for crons.
+         * A job is created at install, or by the upgrade that brings it (0.10
+           had no cron), then left as it is. On a database that has it from
+           0.11.0/0.11.1 (ir.model.data noupdate still False there), Odoo skips
+           it as well: the flag in this file decides, in update mode.
+         * So a later change to a job (interval, code, name...) does NOT reach
+           installed databases by editing this file: it needs a migration
+           script (migrations/<new version>/post-migrate.py) that writes the new
+           values on env.ref(xmlid) inside a savepoint and only logs a failure,
+           since that write can meet the same lock if the job is running. -->
+    <data noupdate="1">
+        <!-- Watchdog: every minute, make sure ONE channel thread runs for this
+             database (a PostgreSQL advisory lock decides which process holds it).
+             It returns at once; a trigger at boot runs it within seconds. -->
+        <record id="ir_cron_styd_bridge_channel_keeper" model="ir.cron">
+            <field name="name">Speak To Your Database: keep the outbound channel alive</field>
+            <field name="model_id" ref="model_styd_odoo_bridge_channel"/>
+            <field name="state">code</field>
+            <field name="code">model._cron_keeper()</field>
+            <field name="interval_number">1</field>
+            <field name="interval_type">minutes</field>
+            <field name="active" eval="True"/>
+        </record>
+    </data>
 </odoo>
