@@ -6,8 +6,10 @@ without account's required autopost_bills and the upgrade rolled back.
 The rules kept here (upgrade_guard.py): a data file never creates a business
 record (the bot is created from code by ensure_bot and keeps its xml id); the
 technical records it must create (views, menus, crons...) are covered by the
-upgrade guard, which lifts the NOT NULL of columns added by modules loaded
-later (website's ir_ui_view.visibility on Odoo 20) and sets it again at the end."""
+upgrade guard, which gives the NOT NULL columns added by modules loaded later
+(website's ir_ui_view.visibility on Odoo 20) a column DEFAULT equal to the
+field's own default while modules load, records it, and drops it at the end
+(or at the next registry load if the upgrade stopped). NOT NULL is never dropped."""
 
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
@@ -36,9 +38,10 @@ class TestUpgradeSafeData(TransactionCase):
         """With whatever is installed (account, website in the Docker tests), a
         required field that a module outside this one's dependencies adds to a
         table this module's data writes is covered by the upgrade guard: the
-        table is guarded and the field has a plain default to fill nulls with."""
+        table is guarded and the guard finds the field's declared plain default,
+        equal to what the ORM itself uses."""
         closure = guard.dependency_closure(self.env.cr)
-        tables = set(guard.guarded_tables(self.env))
+        tables = guard.guarded_models(self.env)
         bad = []
         for model in list(guard.data_record_models()) + list(guard.META_MODELS):
             if model not in self.env:
@@ -49,26 +52,52 @@ class TestUpgradeSafeData(TransactionCase):
                     continue
                 if not set(getattr(field, "_modules", None) or ()) - closure:
                     continue
-                default = Model.default_get([name]).get(name)
-                guarded = self.env[field.model_name]._table in tables
-                plain = default is not None and isinstance(default, (str, int, float, bool))
-                if not (guarded and plain):
+                table = self.env[field.model_name]._table
+                found = table in tables and guard.declared_default(self.env.cr, tables[table], name)
+                if not found or found[0] != Model.default_get([name]).get(name):
                     bad.append("%s.%s" % (model, name))
         self.assertEqual(bad, [])
 
-    def test_u02b_guard_lifts_unknown_not_null_columns(self):
-        """A NOT NULL column the registry does not know (as during an upgrade,
-        before website loads) is lifted by the pre- guard; known ones are not."""
+    def test_u02b_guard_never_drops_not_null(self):
+        """A NOT NULL column the registry does not know and with no declared
+        default gets nothing: it stays NOT NULL, and nothing is recorded."""
         cr = self.env.cr
         cr.execute("ALTER TABLE ir_ui_view ADD COLUMN x_styd_probe varchar NOT NULL DEFAULT 'x'")
         cr.execute("ALTER TABLE ir_ui_view ALTER COLUMN x_styd_probe DROP DEFAULT")
-        relaxed = guard.relax(self.env)
-        self.assertEqual(relaxed, [("ir_ui_view", "x_styd_probe")])
-        self.assertIn("x_styd_probe", guard._columns(cr, "ir_ui_view", nullable=True))
-        self.assertNotIn("name", guard._columns(cr, "ir_ui_view", nullable=True))
-        self.assertEqual(guard.restore(self.env), [], "nothing of a foreign module to set again here")
+        self.assertEqual(guard.set_defaults(self.env), [])
+        self.assertIn("x_styd_probe", guard.bare_not_null_columns(cr, "ir_ui_view"), "still NOT NULL, no default")
+        self.assertIsNone(guard.load_record(cr))
         self.assertIn("ir_ui_view", guard.guarded_tables(self.env))
         self.assertIn("ir_act_server", guard.guarded_tables(self.env), "ir.cron rows are ir_act_server rows")
+        # A field's declared default is read from its model class.
+        self.assertEqual(guard.declared_default(cr, ["ir.ui.view"], "mode"), ("primary", "base"))
+
+    def test_u02c_default_recorded_then_dropped(self):
+        cr = self.env.cr
+        cr.execute("ALTER TABLE ir_ui_view ADD COLUMN x_styd_probe varchar NOT NULL DEFAULT 'x'")
+        cr.execute("ALTER TABLE ir_ui_view ALTER COLUMN x_styd_probe DROP DEFAULT")
+        guard.set_default(cr, "ir_ui_view", "x_styd_probe", "public")
+        self.assertIn("public", guard.column_default(cr, "ir_ui_view", "x_styd_probe"))
+        self.assertEqual([e[:2] for e in guard.load_record(cr)], [["ir_ui_view", "x_styd_probe"]])
+        self.assertEqual(guard.drop_defaults(cr), [("ir_ui_view", "x_styd_probe")])
+        self.assertIsNone(guard.column_default(cr, "ir_ui_view", "x_styd_probe"))
+        self.assertIsNone(guard.load_record(cr))
+        self.assertIn("x_styd_probe", guard.bare_not_null_columns(cr, "ir_ui_view"), "NOT NULL kept throughout")
+
+    def test_u02d_leftover_dropped_at_registry_load(self):
+        """An upgrade that stopped between pre- and end- leaves its DEFAULTs: the
+        next registry load drops them. A DEFAULT changed since by someone else is
+        left alone."""
+        cr = self.env.cr
+        for column in ("x_styd_probe", "x_styd_other"):
+            cr.execute("ALTER TABLE ir_ui_view ADD COLUMN %s varchar NOT NULL DEFAULT 'x'" % column)
+            cr.execute("ALTER TABLE ir_ui_view ALTER COLUMN %s DROP DEFAULT" % column)
+            guard.set_default(cr, "ir_ui_view", column, "public")
+        cr.execute("ALTER TABLE ir_ui_view ALTER COLUMN x_styd_other SET DEFAULT 'changed'")
+        self.env["styd.odoo.bridge.service"]._register_hook()
+        self.assertIsNone(guard.column_default(cr, "ir_ui_view", "x_styd_probe"))
+        self.assertIn("changed", guard.column_default(cr, "ir_ui_view", "x_styd_other"))
+        self.assertIsNone(guard.load_record(cr))
 
     def test_u03_bot_exists_with_its_xml_id(self):
         bot = self.env.ref(discuss.BOT_XMLID)
