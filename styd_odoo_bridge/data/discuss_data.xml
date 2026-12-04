@@ -1,14 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!-- The Discuss assistant's bot: a contact with no user (no login, no seat).
-         A direct message to it, or a mention of it in a channel, is a question. -->
-    <data noupdate="1">
-        <record id="partner_styd_bot" model="res.partner">
-            <field name="name">Speak To Your Database</field>
-            <field name="image_1920" type="base64" file="styd_odoo_bridge/static/description/icon.png"/>
-            <field name="active" eval="True"/>
-        </record>
-    </data>
+    <!-- The Discuss assistant's bot (styd_odoo_bridge.partner_styd_bot) is not a
+         record of this file: res.partner has required fields from modules this
+         one does not depend on (account), and an upgrade loads this module before
+         them. It is created from code once every module is loaded: see
+         ensure_bot in models/bridge_discuss.py. -->
 
     <!-- The Discuss job: sends pending questions out over the outbound channel,
          posts the answers that arrived, closes questions with no answer in time.
