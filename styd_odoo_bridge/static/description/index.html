@@ -126,6 +126,7 @@
       <div class="col-md-4"><div style="height: 100%; padding: 20px; border-radius: 14px; background-color: #f6f8fc;"><h3 style="font-size: 16px; font-weight: 700; color: #0b1b4d; margin: 0 0 4px;">Or mention it</h3><div style="color: #475569; font-size: 15px;">Mention the bot in a channel. By default the answer comes back in your own direct chat with the bot, with one line in the channel saying so.</div></div></div>
       <div class="col-md-4"><div style="height: 100%; padding: 20px; border-radius: 14px; background-color: #f6f8fc;"><h3 style="font-size: 16px; font-weight: 700; color: #0b1b4d; margin: 0 0 4px;">Your administrator decides</h3><div style="color: #475569; font-size: 15px;">Off by default. An administrator switches it on, chooses who may ask and sets the question limits in Settings. It needs the outbound connection to be paired.</div></div></div>
     </div>
+    <p style="color: #0b1b4d; font-size: 15px; font-weight: 600; margin: 14px 0 0;">Discuss needs the outbound connection (no port to open), <a href="#setup" style="color: #1d4ed8;">set up in 3 steps</a>.</p>
     <p style="color: #64748b; font-size: 14px; margin: 14px 0 0;">Each answer is read with the Odoo rights of the person who asked, once their STYD account is linked to their Odoo user. Read-only, like everything else in this module.</p>
   </section>
 
@@ -166,7 +167,7 @@
   </section>
 
   <!-- SET UP -->
-  <section style="padding: 56px 12px 8px;">
+  <section id="setup" style="padding: 56px 12px 8px;">
     <h2 class="text-center" style="font-size: 30px; font-weight: 800; color: #0b1b4d; margin: 0 0 28px;">Set up in 3 steps</h2>
     <div class="row g-3">
       <div class="col-md-4"><div style="height: 100%; padding: 20px; border: 1px solid #e2e8f0; border-radius: 14px;"><div style="width: 34px; height: 34px; border-radius: 50%; background-color: #1d4ed8; color: #ffffff; font-weight: 800; text-align: center; line-height: 34px; margin-bottom: 10px;">1</div><h3 style="font-size: 16px; font-weight: 700; color: #0b1b4d; margin: 0;">Install the module</h3><div style="color: #475569; font-size: 15px;">On your own Odoo server, in Docker or on-premise: Apps, Update Apps List, Install. Odoo.sh: not yet tested.</div></div></div>
@@ -261,6 +262,7 @@
       <h3 style="font-size: 16px; font-weight: 800; color: #0b1b4d; margin: 0;">0.11.1</h3>
       <ul style="color: #475569; padding-left: 18px; margin: 6px 0 16px; font-size: 15px;">
         <li>Fix: an upgrade can no longer fail because of fields that other installed apps make required.</li>
+        <li>Discuss: without the outbound connection, the assistant now tells an administrator how to set it up (others whom to ask), Settings warns next to the Discuss switch, and Connection Setup shows the outbound connection first.</li>
       </ul>
       <h3 style="font-size: 16px; font-weight: 800; color: #0b1b4d; margin: 0;">0.11.0</h3>
       <ul style="color: #475569; padding-left: 18px; margin: 6px 0 16px; font-size: 15px;">

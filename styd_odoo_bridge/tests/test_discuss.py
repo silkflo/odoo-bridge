@@ -445,7 +445,8 @@ class TestDiscussRules(DiscussCase):
         chat = self.dm(self.asker)
         self.row.sudo()._revoke("admin")
         self.ask(self.asker, chat, "Ventes ?")
-        self.assertIn(text_mod.say("not_connected", "fr_FR"), self.bot_texts(chat)[-1])
+        # Not an administrator: told whom to ask and what to set up (test_discuss_guide).
+        self.assertIn(text_mod.say("ask_admin_setup", "fr_FR"), self.bot_texts(chat)[-1])
         self.assertFalse(self.Question.search([("channel_id", "=", chat.id), ("state", "!=", "blocked")]))
 
     def test_25_crafted_text_is_data_and_the_bot_cannot_write(self):
