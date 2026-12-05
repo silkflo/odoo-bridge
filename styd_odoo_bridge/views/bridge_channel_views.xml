@@ -25,6 +25,9 @@
                     <field name="is_connected" invisible="1"/>
                     <field name="owner_is_admin" invisible="1"/>
                     <field name="poll_watch" invisible="1"/>
+                    <!-- The title of the new form (breadcrumb, browser tab): Odoo 15 and 16
+                         only fill what the view lists. -->
+                    <field name="display_name" invisible="1"/>
                     <field name="approval_row_id" invisible="1" force_save="1"/>
                     <field name="connected_row_id" invisible="1" force_save="1"/>
                     <!-- Reloads the screen when a code is typed, approved, refused or expires. -->
