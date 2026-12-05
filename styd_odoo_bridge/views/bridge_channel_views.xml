@@ -13,7 +13,7 @@
                     <!-- Pair one more workspace while one is connected (the steps show the
                          main button otherwise). -->
                     <button name="action_show_code" type="object" string="Show pairing code"
-                            attrs="{'invisible': ['|', ('has_pair_code', '=', True), ('is_connected', '=', False)]}"/>
+                            attrs="{'invisible': ['|', '|', ('has_pair_code', '=', True), ('is_connected', '=', False), ('bridge_enabled', '=', False)]}"/>
                     <button name="action_cancel_code" type="object" string="Cancel the code"
                             attrs="{'invisible': [('has_pair_code', '=', False)]}"/>
                     <button name="action_refresh" type="object" string="Refresh"/>
@@ -56,15 +56,14 @@
                         </div>
                     </div>
 
-                    <div class="alert alert-warning" role="alert" attrs="{'invisible': [('bridge_enabled', '=', True)]}">
-                        <field name="bridge_off_html" nolabel="1" readonly="1"/>
-                    </div>
-
-                    <!-- 3. Not connected yet: three numbered steps. -->
-                    <div attrs="{'invisible': [('is_connected', '=', True), ('has_pair_code', '=', False)]}">
+                    <!-- 3. Not connected yet: three numbered steps (step 0, Turn on the
+                         Bridge, while it is off). -->
+                    <div attrs="{'invisible': [('is_connected', '=', True), ('has_pair_code', '=', False), ('bridge_enabled', '=', True)]}">
                         <field name="steps_html" nolabel="1" readonly="1"/>
+                        <button name="action_enable_bridge" type="object" string="Turn on the Bridge"
+                                class="btn-primary btn-lg mb-3" attrs="{'invisible': [('bridge_enabled', '=', True)]}"/>
                         <button name="action_show_code" type="object" string="Show pairing code"
-                                class="btn-primary btn-lg mb-3" attrs="{'invisible': ['|', ('has_pair_code', '=', True), ('has_approval', '=', True)]}"/>
+                                class="btn-primary btn-lg mb-3" attrs="{'invisible': ['|', '|', ('has_pair_code', '=', True), ('has_approval', '=', True), ('bridge_enabled', '=', False)]}"/>
                     </div>
 
                     <div class="alert alert-info" role="alert" attrs="{'invisible': [('has_pair_code', '=', False)]}">

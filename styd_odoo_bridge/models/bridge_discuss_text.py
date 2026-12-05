@@ -373,14 +373,14 @@ MESSAGES = {
         "nl": "Goedgekeurd: automatisch als u het bent (zelfde e-mail), of met één klik.",
         "pt": "Aprovado: automaticamente se for você (mesmo e-mail), ou com um clique.",
     },
-    "page_bridge_off": {
-        "en": "The Bridge is switched off. Switch it on in Connection Setup first.",
-        "fr": "Le Bridge est désactivé. Activez-le d'abord dans Connection Setup.",
-        "es": "El Bridge está desactivado. Actívelo primero en Connection Setup.",
-        "de": "Die Bridge ist ausgeschaltet. Schalten Sie sie zuerst in Connection Setup ein.",
-        "it": "Il Bridge è disattivato. Lo attivi prima in Connection Setup.",
-        "nl": "De Bridge staat uit. Zet hem eerst aan in Connection Setup.",
-        "pt": "O Bridge está desligado. Ligue-o primeiro em Connection Setup.",
+    "page_step_bridge": {
+        "en": "Turn on the Bridge (it is off).",
+        "fr": "Activez le Bridge (il est désactivé).",
+        "es": "Active el Bridge (está desactivado).",
+        "de": "Schalten Sie die Bridge ein (sie ist aus).",
+        "it": "Attivi il Bridge (è disattivato).",
+        "nl": "Zet de Bridge aan (hij staat uit).",
+        "pt": "Ligue o Bridge (está desligado).",
     },
     "page_code_title": {
         "en": "Type this code in Speak To Your Database within 15 minutes:",
