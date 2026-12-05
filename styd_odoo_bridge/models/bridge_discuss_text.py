@@ -101,6 +101,15 @@ MESSAGES = {
         "nl": "Discuss is nog niet ingesteld (duurt 2 minuten):",
         "pt": "O Discuss ainda não está configurado (demora 2 minutos):",
     },
+    "setup_step_bridge": {
+        "en": "The Bridge is off: switch on Bridge Enabled in Speak To Your Database > Connection Setup, click Save Settings, then open the pairing screen.",
+        "fr": "Le Bridge est désactivé : activez Bridge Enabled dans Speak To Your Database > Connection Setup, cliquez sur Save Settings, puis ouvrez l'écran d'appairage.",
+        "es": "El Bridge está desactivado: active Bridge Enabled en Speak To Your Database > Connection Setup, haga clic en Save Settings y abra la pantalla de vinculación.",
+        "de": "Die Bridge ist ausgeschaltet: Schalten Sie Bridge Enabled unter Speak To Your Database > Connection Setup ein, klicken Sie auf Save Settings und öffnen Sie dann den Kopplungsbildschirm.",
+        "it": "Il Bridge è disattivato: attivi Bridge Enabled in Speak To Your Database > Connection Setup, clicchi su Save Settings, poi apra la schermata di abbinamento.",
+        "nl": "De Bridge staat uit: zet Bridge Enabled aan in Speak To Your Database > Connection Setup, klik op Save Settings en open daarna het koppelscherm.",
+        "pt": "O Bridge está desligado: ative Bridge Enabled em Speak To Your Database > Connection Setup, clique em Save Settings e depois abra o ecrã de ligação.",
+    },
     "setup_step_code": {
         "en": "Click Show pairing code.",
         "fr": "Cliquez sur Show pairing code.",

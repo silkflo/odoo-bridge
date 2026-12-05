@@ -166,7 +166,8 @@ class TestDiscussGuide(DiscussCase):
 
     def test_g07_texts_and_link_rules(self):
         import string
-        keys = ("setup_needed", "setup_repeat", "setup_step_code", "setup_step_styd", "setup_step_approve", "token_connected",
+        keys = ("setup_needed", "setup_repeat", "setup_step_bridge", "setup_step_code", "setup_step_styd",
+                "setup_step_approve", "token_connected",
                 "approve_pairing", "approve_step", "ask_admin_setup", "bridge_off", "choose_workspace",
                 "open_pairing_screen", "open_setup_screen", "pairing_waiting", "pairing_check", "pairing_decide")
         fields_of = lambda t: {f for _, f, _, _ in string.Formatter().parse(t) if f}
@@ -177,6 +178,7 @@ class TestDiscussGuide(DiscussCase):
                 self.assertEqual(fields_of(t), fields_of(texts["en"]), (key, lang))
         # The screen and button names the steps point to stay in English in every language.
         for key, names in (("setup_step_code", ["Show pairing code"]), ("setup_step_approve", ["Approve"]),
+                           ("setup_step_bridge", ["Bridge Enabled", "Connection Setup", "Save Settings"]),
                            ("setup_step_styd", ["Settings > Connections > Switch to the outbound connection",
                                                 "Connect without opening a port"]),
                            ("approve_step", ["Approve", "Refuse"]), ("pairing_decide", ["Approve", "Refuse"])):
@@ -291,6 +293,51 @@ class TestDiscussGuide(DiscussCase):
             message = self.ask(self.boss, chat, "Ventes ?")
         self.assertTrue(message.exists(), "the user's message is kept")
         self.assertEqual(self.bot_texts(chat), [text_mod.say("error", "fr_FR")])
+
+    # -- the Bridge switched off (as after installing) --------------------------------------
+    def full_steps(self, headline, *steps, **kwargs):
+        return self.says(headline) + [self.link_line("open_pairing_screen")] + self.says(*steps) \
+            + self.says(*kwargs.get("tail", ()))
+
+    def test_g16_with_the_bridge_off_the_steps_start_by_switching_it_on(self):
+        self.assertEqual(text_mod.say("setup_step_bridge", "en"),
+                         "The Bridge is off: switch on Bridge Enabled in Speak To Your Database > Connection "
+                         "Setup, click Save Settings, then open the pairing screen.")
+        self.icp.set_param("styd_odoo_bridge.token_hash", "0" * 64)
+        self.icp.set_param("styd_odoo_bridge.enabled", False)  # as on a fresh install
+        chat = self.dm(self.boss)
+        body = self.say_to_bot(chat, self.boss, "hi")
+        # No "AI apps already work": token requests are refused while the Bridge is off.
+        self.assertEqual(self.lines(body),
+                         self.full_steps("setup_needed", "setup_step_bridge", *self.SETUP_STEPS))
+        self.assert_pairing_link(body)
+        self.assert_short(self.say_to_bot(chat, self.boss, "hi"))
+        # Switched on: the steps above still hold what is left to do.
+        self.icp.set_param("styd_odoo_bridge.enabled", "True")
+        self.assert_short(self.say_to_bot(chat, self.boss, "hi"))
+        self.later(discuss.GUIDE_PERIOD_S + 1)
+        body = self.say_to_bot(chat, self.boss, "hi")
+        self.assertEqual(self.lines(body),
+                         self.full_steps("setup_needed", *self.SETUP_STEPS, tail=("token_connected",)))
+        # Switched off again: that step is not among the ones above, so in full at once.
+        self.icp.set_param("styd_odoo_bridge.enabled", "False")
+        body = self.say_to_bot(chat, self.boss, "hi")
+        self.assertEqual(self.lines(body),
+                         self.full_steps("setup_needed", "setup_step_bridge", *self.SETUP_STEPS))
+        self.assert_short(self.say_to_bot(chat, self.boss, "hi"))
+
+    def test_g17_a_pairing_waiting_with_the_bridge_off(self):
+        self.make_pairing(state="waiting_approval")
+        self.icp.set_param("styd_odoo_bridge.enabled", "False")
+        chat = self.dm(self.boss)
+        body = self.say_to_bot(chat, self.boss, "hi")
+        self.assertEqual(self.lines(body),
+                         self.full_steps("approve_pairing", "setup_step_bridge", "approve_step"))
+        self.assert_pairing_link(body)
+        self.assert_short(self.say_to_bot(chat, self.boss, "hi"))
+        # Not an administrator: still the one line, no screen of their own to open.
+        other = self.dm(self.asker)
+        self.assertEqual(self.lines(self.say_to_bot(other, self.asker, "hi")), self.says("ask_admin_setup"))
 
     # -- the settings warning --------------------------------------------------------------
     def test_g08_settings_warn_next_to_the_discuss_switch(self):
