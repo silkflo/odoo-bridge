@@ -137,6 +137,15 @@ MESSAGES = {
         "nl": "AI-apps werken al (deze Odoo is via een token verbonden).",
         "pt": "As aplicações de IA já funcionam (este Odoo está ligado por token).",
     },
+    "setup_repeat": {
+        "en": "Not connected yet: follow the steps above, or open the pairing screen.",
+        "fr": "Pas encore connecté : suivez les étapes ci-dessus, ou ouvrez l'écran d'appairage.",
+        "es": "Aún sin conexión: siga los pasos de arriba o abra la pantalla de vinculación.",
+        "de": "Noch nicht verbunden: Folgen Sie den Schritten oben oder öffnen Sie den Kopplungsbildschirm.",
+        "it": "Non ancora collegato: segua i passaggi qui sopra o apra la schermata di abbinamento.",
+        "nl": "Nog niet verbonden: volg de stappen hierboven of open het koppelscherm.",
+        "pt": "Ainda não ligado: siga os passos acima ou abra o ecrã de ligação.",
+    },
     "approve_pairing": {
         "en": "Discuss is almost set up. A pairing is waiting for your approval:",
         "fr": "Discuss est presque configuré. Un appairage attend votre approbation :",

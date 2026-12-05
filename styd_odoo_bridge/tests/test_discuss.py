@@ -52,6 +52,14 @@ class DiscussCase(ChannelCase):
             body=body, message_type="comment", subtype_xmlid="mail.mt_comment",
             partner_ids=[self.bot.id] if mention else [])
 
+    def join(self, room, partners):
+        if hasattr(room, "add_members"):
+            kwargs = {"post_joined_message": False} if "post_joined_message" in \
+                inspect.signature(room.add_members).parameters else {}  # not on 15
+            room.add_members(partner_ids=partners.ids, **kwargs)
+        else:  # Odoo 20
+            room._add_members(partners=partners, post_joined_message=False)
+
     def bot_bodies(self, channel):
         msgs = self.env["mail.message"].sudo().search(
             [("model", "=", "discuss.channel"), ("res_id", "=", channel.id), ("author_id", "=", self.bot.id)],
@@ -152,14 +160,6 @@ class TestDiscussAsk(DiscussCase):
         room = self.env["discuss.channel"].sudo().create({"name": name, "channel_type": kind})
         self.join(room, self.asker.partner_id | self.outsider.partner_id)
         return room
-
-    def join(self, room, partners):
-        if hasattr(room, "add_members"):
-            kwargs = {"post_joined_message": False} if "post_joined_message" in \
-                inspect.signature(room.add_members).parameters else {}  # not on 15
-            room.add_members(partner_ids=partners.ids, **kwargs)
-        else:  # Odoo 20
-            room._add_members(partners=partners, post_joined_message=False)
 
     def chat_of(self, user):
         return self.env["discuss.channel"].sudo().search([
