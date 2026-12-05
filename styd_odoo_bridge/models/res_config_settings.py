@@ -52,6 +52,12 @@ class ResConfigSettings(models.TransientModel):
              "the asking user's own Odoo access rights, once their Speak To Your Database "
              "account is linked to that Odoo user.",
     )
+    # Shown next to the Discuss switch: the assistant needs an approved pairing of
+    # the outbound channel (the token path does not carry Discuss).
+    styd_discuss_pairing_missing = fields.Boolean(
+        string="Discuss needs the outbound connection",
+        compute="_compute_styd_discuss_pairing_missing",
+    )
     styd_discuss_audience = fields.Selection(
         selection=[
             ("all", "All internal users"),
@@ -110,6 +116,15 @@ class ResConfigSettings(models.TransientModel):
         return [(p.pairing_id, p.workspace_label or p.pairing_id)
                 for p in Pairing.search([("state", "=", "active"), ("pairing_id", "!=", False)])]
 
+    def _styd_discuss_has_pairing(self):
+        Pairing = self.env["styd.odoo.bridge.pairing"].sudo()
+        return bool(Pairing.search_count(Pairing._approved_domain()))
+
+    def _compute_styd_discuss_pairing_missing(self):
+        missing = not self._styd_discuss_has_pairing()
+        for record in self:
+            record.styd_discuss_pairing_missing = missing
+
     def _compute_styd_bridge_token_configured(self):
         service = self.env["styd.odoo.bridge.service"]
         for record in self:
@@ -153,6 +168,8 @@ class ResConfigSettings(models.TransientModel):
         from .bridge_discuss import ICP_DISCUSS_USERS, _ids
         users = self.env["res.users"].sudo().browse(_ids(service._icp_get(ICP_DISCUSS_USERS, ""))).exists()
         res["styd_discuss_user_ids"] = [(6, 0, users.ids)]
+        # Computed without dependencies: given here too, so a new form shows it.
+        res["styd_discuss_pairing_missing"] = not self._styd_discuss_has_pairing()
         return res
 
     def set_values(self):
