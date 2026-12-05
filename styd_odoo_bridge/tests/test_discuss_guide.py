@@ -96,7 +96,7 @@ class TestDiscussGuide(DiscussCase):
             "Click Show pairing code.",
             "In Speak To Your Database: Settings > Connections > Switch to the outbound connection "
             "(or Connect without opening a port), and type the code.",
-            "Come back here and click Approve.",
+            "Approved: automatically if it's you (same email), otherwise click Approve.",
         ])
         self.assert_pairing_link(en, "en_US")
 
