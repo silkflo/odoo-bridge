@@ -351,6 +351,9 @@ class TestPairingUx(HardeningCase):
         self.assertEqual(wizard.with_context(lang="fr_FR").display_name, fr)
         self.assertEqual(self.Wizard.with_context(lang="fr_FR")._reopen()["name"], fr)
         self.assertEqual(self.Wizard.with_context(lang="fr_FR").default_get(["page_title"])["page_title"], fr)
+        # The new form's breadcrumb (filled by default_get on Odoo 15 to 18): the title, not "New".
+        self.assertEqual(self.Wizard.default_get(["display_name"])["display_name"], "Connect without opening a port")
+        self.assertEqual(self.Wizard.with_context(lang="fr_FR").default_get(["display_name"])["display_name"], fr)
         for lang in text_mod.LANGS:
             self.assertNotIn(self.Wizard._name, text_mod.MESSAGES["page_title"][lang])
         self.assertNotIn(self.Wizard._name, wizard.display_name)
