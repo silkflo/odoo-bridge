@@ -72,6 +72,8 @@ BURST_USER_PER_MINUTE = 3
 # posted in full at most once per this period in a conversation; in between, one
 # short line with the same button.
 GUIDE_PERIOD_S = 600
+# Marks, on a question row, setup steps that began with switching the Bridge on.
+BRIDGE_OFF_GUIDE = "+bridge_off"
 # Set by the module itself (with sudo) when it posts as the bot: any other post
 # with the bot as author is refused.
 BOT_POST_CTX = "styd_discuss_bot_post"
@@ -434,22 +436,29 @@ class StydDiscussQuestion(models.Model):
             guide, steps, tail = "approve_pairing", ("approve_step",), ()
         else:
             guide, steps = "setup_needed", ("setup_step_code", "setup_step_styd", "setup_step_approve")
-            # The token sentence only when a token is set: AI apps work, Discuss not yet.
-            tail = ("token_connected",) if self.env["styd.odoo.bridge.service"].sudo()._token_is_configured() else ()
+            # The token sentence only when AI apps do work (token set, Bridge on): Discuss does not yet.
+            token = settings["bridge_enabled"] and self.env["styd.odoo.bridge.service"].sudo()._token_is_configured()
+            tail = ("token_connected",) if token else ()
+        shown, covering = guide, [guide, guide + BRIDGE_OFF_GUIDE]
+        if not settings["bridge_enabled"]:
+            # No pairing code and no read while the Bridge is off: that comes first.
+            steps = ("setup_step_bridge",) + steps
+            shown, covering = guide + BRIDGE_OFF_GUIDE, [guide + BRIDGE_OFF_GUIDE]
         if row:
-            if row._guide_recent(guide):
+            # Steps posted while the Bridge was off still hold once it is on, not the reverse.
+            if row._guide_recent(covering):
                 return text_mod.guide_line(["setup_repeat"], lang, pairing_url, "open_pairing_screen")
-            row.guide_shown = guide
+            row.guide_shown = shown
         return text_mod.guide_line([guide], lang, pairing_url, "open_pairing_screen", steps=steps, tail=tail)
 
-    def _guide_recent(self, guide):
-        """Whether these setup steps were posted in full to this user, in this
+    def _guide_recent(self, guides):
+        """Whether one of ``guides`` was posted in full to this user, in this
         conversation, less than GUIDE_PERIOD_S ago."""
         self.ensure_one()
         since = fields.Datetime.now() - datetime.timedelta(seconds=GUIDE_PERIOD_S)
         return bool(self.search_count([
             ("user_id", "=", self.user_id.id), ("channel_id", "=", self.channel_id.id),
-            ("guide_shown", "=", guide), ("finished_at", ">=", since)]))
+            ("guide_shown", "in", guides), ("finished_at", ">=", since)]))
 
     @api.model
     def _trigger(self, at=None):
