@@ -20,6 +20,10 @@
         "views/bridge_setup_views.xml",
         "views/res_config_settings_views.xml",
     ],
+    "assets": {
+        # The pairing screen refreshes itself while a code or an approval waits.
+        "web.assets_backend": ["styd_odoo_bridge/static/src/js/pairing_poll.js"],
+    },
     "post_init_hook": "post_init_hook",
     "installable": True,
     "application": True,
