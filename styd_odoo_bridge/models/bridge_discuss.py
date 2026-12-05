@@ -420,11 +420,12 @@ class StydDiscussQuestion(models.Model):
             return text_mod.guide_line(["ask_admin_setup"], lang)
         pairing_url = screen_url(self.env, PAIRING_ACTION_XMLID)
         if Pairing.search_count(Pairing._streamable_domain(states=("waiting_approval",))):
-            return text_mod.guide_line(["approve_pairing"], lang, pairing_url, "open_pairing_screen")
-        keys = ["setup_outbound"]
-        if self.env["styd.odoo.bridge.service"].sudo()._token_is_configured():
-            keys.insert(0, "token_connected")
-        return text_mod.guide_line(keys, lang, pairing_url, "open_pairing_screen")
+            return text_mod.guide_line(["approve_pairing"], lang, pairing_url, "open_pairing_screen",
+                                       steps=("approve_step",))
+        # The token sentence only when a token is set: AI apps work, Discuss not yet.
+        tail = ("token_connected",) if self.env["styd.odoo.bridge.service"].sudo()._token_is_configured() else ()
+        return text_mod.guide_line(["setup_needed"], lang, pairing_url, "open_pairing_screen",
+                                   steps=("setup_step_code", "setup_step_styd", "setup_step_approve"), tail=tail)
 
     @api.model
     def _free_line_recent(self, user):
