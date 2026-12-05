@@ -3,8 +3,8 @@
 // itself while a code or an approval waits. Every few seconds it asks the server
 // whether what it shows changed (poll_pairing, admins only, reads states only)
 // and reloads itself when it did: the code typed, approved, refused or expired.
-// Odoo 17 and later.
-import { Component, onMounted, onWillUnmount, xml } from "@odoo/owl";
+// Odoo 20 (Owl 3: props through useProps).
+import { Component, onMounted, onWillUnmount, useProps, xml } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { standardFieldProps } from "@web/views/fields/standard_field_props";
@@ -16,7 +16,7 @@ const MAX_FAILURES = 5;
 
 export class StydPairingPoll extends Component {
     static template = xml`<span class="o_styd_pairing_poll d-none"/>`;
-    static props = { ...standardFieldProps };
+    props = useProps(standardFieldProps);
 
     setup() {
         this.orm = useService("orm");
