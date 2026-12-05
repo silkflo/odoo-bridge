@@ -13,7 +13,7 @@
                     <!-- Pair one more workspace while one is connected (the steps show the
                          main button otherwise). -->
                     <button name="action_show_code" type="object" string="Show pairing code"
-                            invisible="has_pair_code or not is_connected"/>
+                            invisible="has_pair_code or not is_connected or not bridge_enabled"/>
                     <button name="action_cancel_code" type="object" string="Cancel the code"
                             invisible="not has_pair_code"/>
                     <button name="action_refresh" type="object" string="Refresh"/>
@@ -56,15 +56,14 @@
                         </div>
                     </div>
 
-                    <div class="alert alert-warning" role="alert" invisible="bridge_enabled">
-                        <field name="bridge_off_html" nolabel="1" readonly="1"/>
-                    </div>
-
-                    <!-- 3. Not connected yet: three numbered steps. -->
-                    <div invisible="is_connected and not has_pair_code">
+                    <!-- 3. Not connected yet: three numbered steps (step 0, Turn on the
+                         Bridge, while it is off). -->
+                    <div invisible="is_connected and not has_pair_code and bridge_enabled">
                         <field name="steps_html" nolabel="1" readonly="1"/>
+                        <button name="action_enable_bridge" type="object" string="Turn on the Bridge"
+                                class="btn-primary btn-lg mb-3" invisible="bridge_enabled"/>
                         <button name="action_show_code" type="object" string="Show pairing code"
-                                class="btn-primary btn-lg mb-3" invisible="has_pair_code or has_approval"/>
+                                class="btn-primary btn-lg mb-3" invisible="has_pair_code or has_approval or not bridge_enabled"/>
                     </div>
 
                     <div class="alert alert-info" role="alert" invisible="not has_pair_code">
