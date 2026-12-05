@@ -354,11 +354,25 @@ class TestPairingUx(HardeningCase):
         for lang in text_mod.LANGS:
             self.assertNotIn(self.Wizard._name, text_mod.MESSAGES["page_title"][lang])
         self.assertNotIn(self.Wizard._name, wizard.display_name)
+        # The address names the menu's action, not the model.
+        self.assertEqual(self.Wizard._reopen()["id"], self.env.ref(discuss.PAIRING_ACTION_XMLID).id)
         arch = self.env.ref("styd_odoo_bridge.view_styd_bridge_channel_wizard_form").arch
         self.assertIn('<h1><field name="page_title"', arch)
         # The Discuss step 0 points at the same screen's one-click button.
         self.assertIn("Turn on the Bridge", text_mod.say("setup_step_bridge", "en"))
         self.assertIn('string="Turn on the Bridge"', arch)
+
+    def test_u27_poll_widget_matches_this_owl(self):
+        """Odoo 20 runs Owl 3, which refuses a static props declaration: the screen
+        would not open at all."""
+        from odoo import release
+        from odoo.tools import file_open
+        with file_open("styd_odoo_bridge/static/src/js/pairing_poll.js") as fh:
+            js = fh.read()
+        self.assertIn("styd_pairing_poll", js)
+        if release.version_info[0] >= 20:
+            self.assertNotIn("static props", js)
+            self.assertIn("useProps(", js)
 
     def test_u24_screen_texts_in_seven_languages(self):
         keys = ("page_title", "page_intro", "page_step_code", "page_step_styd", "page_step_approve", "page_step_bridge",

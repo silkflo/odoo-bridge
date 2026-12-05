@@ -599,6 +599,8 @@ class StydOdooBridgeChannelWizard(models.TransientModel):
         view_id = self.env.ref("styd_odoo_bridge.view_styd_bridge_channel_wizard_form").id
         action = {
             "type": "ir.actions.act_window",
+            # The menu's own action: the address shows it, not the model's technical name.
+            "id": self.env.ref(discuss_mod.PAIRING_ACTION_XMLID).id,
             "name": text_mod.say("page_title", self._lang()),
             "res_model": self._name,
             "view_mode": "form",
