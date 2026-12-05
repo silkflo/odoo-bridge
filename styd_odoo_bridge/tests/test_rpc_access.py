@@ -33,7 +33,7 @@ if MAJOR >= 19:
     SETUP_ACTIONS |= {"action_open_bridge_status"}
 STATUS_ACTIONS = {"action_refresh_status", "action_open_access_logs", "action_open_connection_setup"}
 CHANNEL_ACTIONS = {"action_refresh", "action_show_code", "action_cancel_code", "action_unpair", "action_rotate",
-                   "action_forget", "action_approve", "action_refuse"}
+                   "action_forget", "action_approve", "action_refuse", "action_disconnect", "poll_pairing"}
 DISCUSS_CHANNEL = "discuss.channel" if MAJOR >= 17 else "mail.channel"
 
 # Every public method this module defines on an Odoo model (each is guarded).
