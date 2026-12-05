@@ -287,7 +287,7 @@ def decide_url(rec, token, decision):
 # Fields of the screen that only show things (filled by default_get on Odoo 15
 # to 18, recomputed by the form on 19 and 20).
 PAGE_FIELDS = ("pair_code", "has_pair_code", "intro_html", "steps_html", "code_title_html", "code_note_html",
-               "bridge_off_html", "owner_admin_html", "poll_key", "poll_watch", "pairings_html", "bridge_enabled")
+               "owner_admin_html", "poll_key", "poll_watch", "pairings_html", "bridge_enabled")
 # How often the screen asks whether something changed, and for how long at most.
 POLL_INTERVAL_S = 3
 
@@ -317,7 +317,6 @@ class StydOdooBridgeChannelWizard(models.TransientModel):
     steps_html = fields.Html(compute="_compute_page", sanitize=False)
     code_title_html = fields.Html(compute="_compute_page", sanitize=False)
     code_note_html = fields.Html(compute="_compute_page", sanitize=False)
-    bridge_off_html = fields.Html(compute="_compute_page", sanitize=False)
     owner_admin_html = fields.Html(compute="_compute_page", sanitize=False)
     # What the screen shows, as one string, and whether it waits for something:
     # the screen reloads itself when the string changes (poll_pairing).
@@ -431,20 +430,23 @@ class StydOdooBridgeChannelWizard(models.TransientModel):
         code = self._visible_code()
         key, watch = self._poll_state() if is_admin else ("", False)
         waiting = bool(self._waiting_pairing())
-        current = 3 if waiting else (2 if code else 1)
+        # Step 0 only while the Bridge is off: a fresh install starts there.
+        current = 0 if not enabled else (3 if waiting else (2 if code else 1))
+        keys = (("page_step_bridge",) if not enabled else ()) + (
+            "page_step_code", "page_step_styd", "page_step_approve")
+        first = 0 if not enabled else 1
         steps = Markup("").join(
             (Markup('<li class="mb-1"><strong>%s</strong></li>') if n == current else Markup('<li class="mb-1">%s</li>'))
             % say(step, lang)
-            for n, step in enumerate(("page_step_code", "page_step_styd", "page_step_approve"), 1))
+            for n, step in enumerate(keys, first))
         return {
             "pair_code": code or False,
             "has_pair_code": bool(code),
             "intro_html": Markup('<p class="text-muted mb-2">%s</p>') % say("page_intro", lang),
-            "steps_html": Markup('<ol class="mb-2" style="font-size: 1.15rem;">%s</ol>') % steps,
+            "steps_html": Markup('<ol start="%s" class="mb-2" style="font-size: 1.15rem;">%s</ol>') % (first, steps),
             "code_title_html": Markup('<h3 class="mb-1">%s</h3>') % say("page_code_title", lang),
             "code_note_html": Markup('<p class="mb-1">%s</p><p class="mb-0"><strong>%s</strong></p>') % (
                 say("page_code_wait", lang), say("page_code_never_share", lang)),
-            "bridge_off_html": Markup("<p class='mb-0'>%s</p>") % say("page_bridge_off", lang),
             "owner_admin_html": Markup("<p class='mb-0'>%s</p>") % say("page_owner_admin", lang),
             "poll_key": key,
             "poll_watch": watch,
@@ -625,6 +627,14 @@ class StydOdooBridgeChannelWizard(models.TransientModel):
     # -- buttons ----------------------------------------------------------------
     def action_refresh(self):
         self._check_admin()
+        return self._reopen()
+
+    def action_enable_bridge(self):
+        """Step 0: switch the Bridge on (what Connection Setup and Settings do)."""
+        self._check_admin()
+        self.env["styd.odoo.bridge.service"]._icp_set(executor_mod.ICP_ENABLED, "True")
+        _logger.info("STYD channel: Bridge switched on from the pairing screen by uid %s", self.env.uid)
+        self.env["styd.odoo.bridge.channel"]._trigger_keeper()
         return self._reopen()
 
     def action_show_code(self):
