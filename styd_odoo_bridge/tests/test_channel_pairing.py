@@ -99,13 +99,16 @@ class TestChannelPairing(ChannelCase):
             self.Wizard.create({}).action_show_code()
 
     def test_12_form_opens_with_state(self):
+        code, row = self._show_code()
         self.make_pairing(label="Acme <b>Corp</b>")
         names = ("pair_code", "has_pair_code", "pairings_html", "bridge_enabled", "owner_user_id")
+        # The code shows only with the attempt that made it, while it waits (0.11.1).
+        ctx = {"styd_pair_code": code, "styd_pair_attempt": row.pair_attempt}
         if int(release.version_info[0]) >= 17:
-            values = self.Wizard.with_context(styd_pair_code="K7QX-M2PR").onchange({}, [], {f: {} for f in names})["value"]
+            values = self.Wizard.with_context(**ctx).onchange({}, [], {f: {} for f in names})["value"]
         else:
-            values = self.Wizard.with_context(styd_pair_code="K7QX-M2PR").onchange({}, [], {f: "1" for f in names})["value"]
-        self.assertEqual(values["pair_code"], "K7QX-M2PR")
+            values = self.Wizard.with_context(**ctx).onchange({}, [], {f: "1" for f in names})["value"]
+        self.assertEqual(values["pair_code"], code)
         self.assertTrue(values["has_pair_code"])
         self.assertTrue(values["bridge_enabled"])
         self.assertIn("Acme &lt;b&gt;Corp&lt;/b&gt;", values["pairings_html"], "labels are escaped")

@@ -178,10 +178,12 @@ class TestPairingApproval(HardeningCase):
         self.assertEqual(row.claimant_email_domain, "acme.example")
         self.assertTrue(self.hub.pairings[row.pairing_id], "the ack went out as before")
         self.assertNotIn(row, self.Pairing.search(self.Pairing._approved_domain()))
-        # Every Settings administrator is told, in their chat with the assistant.
+        # The administrator who showed the code is asked, in their chat with the
+        # assistant, with Approve / Refuse buttons (0.11.1).
         bot = self.env.ref(discuss.BOT_XMLID)
         msgs = self.env["mail.message"].sudo().search([("author_id", "=", bot.id), ("model", "=", CHANNEL)])
-        self.assertTrue(any("ws_42" in str(m.body) and "acme.example" in str(m.body) for m in msgs))
+        self.assertTrue(any("acme.example" in str(m.body) and "/styd_bridge/pairing/decide" in str(m.body)
+                            for m in msgs))
         chat = self.env["styd.discuss.question"].sudo()._bot_chat(self.admin)
         self.assertIn(self.admin.partner_id, discuss.member_partners(chat))
 
@@ -246,7 +248,9 @@ class TestPairingApproval(HardeningCase):
         arch = self.env.ref("styd_odoo_bridge.view_styd_bridge_channel_wizard_form").arch
         self.assertIn("action_approve", arch)
         self.assertIn("action_refuse", arch)
-        self.assertIn("Never share this code", arch)
+        self.assertIn("action_disconnect", arch)
+        note = str(self.Wizard.default_get(["code_note_html"])["code_note_html"])
+        self.assertIn("Never share this code", note)
 
 
 # ---------------------------------------------------------------------------
@@ -543,8 +547,9 @@ class TestOwnerAndContext(HardeningCase):
         self.assertTrue(wizard.owner_is_admin)
         wizard.owner_user_id = self.plain
         self.assertFalse(wizard.owner_is_admin)
-        arch = self.env.ref("styd_odoo_bridge.view_styd_bridge_channel_wizard_form").arch
-        self.assertIn("dedicated Odoo user", arch)
+        # The warning is in the user's language since 0.11.1 (a text of the wizard).
+        note = str(self.Wizard.default_get(["owner_admin_html"])["owner_admin_html"])
+        self.assertIn("dedicated Odoo user", note)
         # Administrators stay allowed as members (owner decision).
         row = self.bound_pairing()
         self.assertTrue(self.run_request(row, member=self.admin)["ok"])

@@ -334,17 +334,35 @@ in the chat that opens for the answer.
 ## 11. Pairing approval, and copies of the database [M]
 
 **Approval.** Typing the code in STYD does not open the connection by itself. Once the hub has sent `paired`
-and the module has acknowledged it (proof of possession), the module keeps the pairing **waiting for an
-administrator's approval**:
+and the module has acknowledged it (proof of possession, `pair_done` received), the module approves it or
+keeps it **waiting for an administrator's approval**:
 
-- Every Odoo administrator (Settings) gets one line from the assistant: the STYD workspace's name and id, the
-  e-mail domain of the person who typed the code, and where to decide (Speak To Your Database > Connect
-  without opening a port).
-- Until an administrator clicks **Approve** there, every request is answered
+- **Automatic approval (0.11.1).** `paired` may carry `claimant_email`: the e-mail address of the STYD user
+  who typed the code, sent **only once STYD has verified it** (optional; older STYD versions omit it, and
+  `claimant_email_domain` stays as before). The module records which Odoo administrator showed the code.
+  When `claimant_email` equals, exactly and ignoring case, the e-mail or the login of that administrator
+  (still an active Settings administrator), the pairing is approved at once: one access log row
+  (`pairing:approve`, reason `approved_auto`, "approved automatically: same verified email"), and one line
+  in that administrator's chat with the assistant. In every other case (no `claimant_email`, another
+  address, a code shown by someone unknown or no longer an administrator) the pairing waits, as below.
+  Anything in `claimant_email` that is not one plain address is dropped.
+- **Waiting.** The administrator who showed the code gets the request in their chat with the assistant:
+  "<workspace> (typed by <e-mail or e-mail domain>) wants to connect", with **Approve** and **Refuse**
+  buttons. They are links to this Odoo (`GET /styd_bridge/pairing/decide`, logged-in user) carrying a
+  one-time token (only its hash is stored); they act only for that administrator, once, while the pairing
+  waits, then open the pairing screen. When that administrator is unknown (a code shown before 0.11.1) or no
+  longer one, every Odoo administrator gets the former line with the pairing screen's button instead.
+- The pairing screen (Speak To Your Database > Connect without opening a port) shows the request at the top
+  with **Approve** / **Refuse**, and refreshes itself every few seconds while a code or a request waits. The
+  code shows only while it waits: never once it is typed, cancelled, replaced or expired. Once connected it
+  shows "Connected without opening a port: <workspace>, since <time>" and **Disconnect**.
+- Until the pairing is approved (automatically or by an administrator), every request is answered
   `{"t":"result","ok":false,"error":{"code":"pairing_not_approved"}}`, and the assistant uses no such pairing:
   no question is sent, and a `discuss_answer` for it is not posted (`discuss.delivered` code
   `pairing_not_approved`).
-- **Refuse** unpairs it, like **Unpair** (the signed unpair event, then every secret is cleared).
+- **Refuse** unpairs it, like **Unpair** and **Disconnect** (the signed unpair event, then every secret is
+  cleared). Approvals, refusals and unpairs made in Odoo each leave one access log row (`pairing:approve`,
+  `pairing:refuse`, `pairing:unpair`; never a secret).
 - STYD reads `pairing_not_approved` as "waiting for the Odoo administrator": never as a failed connection
   or a refused key. Reads work as soon as the pairing is approved; nothing else changes.
 
