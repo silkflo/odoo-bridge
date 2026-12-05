@@ -7,10 +7,12 @@ channel wizard, which copies those fields (never the secret) into its own form.
 """
 
 import datetime
+import hashlib
+import hmac
 import logging
 import time
 
-from odoo import api, fields, models
+from odoo import SUPERUSER_ID, api, fields, models
 
 from . import bridge_channel_protocol as proto
 
@@ -43,8 +45,21 @@ class StydOdooBridgePairing(models.Model):
     workspace_ref = fields.Char(string="STYD workspace id", readonly=True, copy=False)
     claimant_email_domain = fields.Char(readonly=True, copy=False,
                                         help="Email domain of the STYD user who typed the code.")
+    # Sent by STYD only once it verified it; missing from older STYD versions.
+    claimant_email = fields.Char(readonly=True, copy=False,
+                                 help="Verified email of the STYD user who typed the code.")
+    # The Odoo administrator who showed the code: the only user a pairing may be
+    # approved automatically for, and the one asked in Discuss.
+    requested_uid = fields.Integer(string="Code shown by (uid)", readonly=True, copy=False)
     approved_at = fields.Datetime(copy=False)
     approved_uid = fields.Integer(copy=False)
+    approved_how = fields.Selection(
+        selection=[("auto", "Automatically (same verified email)"), ("page", "On the pairing screen"),
+                   ("discuss", "From Discuss")],
+        copy=False, readonly=True)
+    # Hash of the one-time token behind the Approve / Refuse buttons posted in
+    # Discuss (the token itself is only in that message). Cleared once used.
+    decision_token_hash = fields.Char(copy=False, prefetch=False)
     # The database this pairing belongs to (recorded when the code is shown). A
     # copy of the database (another uuid or creation date) never streams.
     db_uuid = fields.Char(copy=False, readonly=True)
@@ -160,11 +175,88 @@ class StydOdooBridgePairing(models.Model):
             _logger.warning("STYD channel: %s pairing(s) belong to another database (copy); not connected", len(todo))
         return rows
 
+    # ------------------------------------------------------------------
+    # approval (automatic on the same verified email, or by an administrator)
+    # ------------------------------------------------------------------
+    def _requester(self):
+        """The Odoo administrator who showed the code, while they still are one
+        (active, internal, Settings administrator); else an empty recordset."""
+        self.ensure_one()
+        Users = self.env["res.users"].sudo()
+        user = Users.browse(self.requested_uid).exists() if self.requested_uid else Users
+        if not user or user.id == SUPERUSER_ID or not user.active or user.share \
+                or not user.has_group("base.group_system"):
+            return Users
+        return user
+
+    def _same_verified_email(self):
+        """The automatic approval rule. STYD sent the verified email of the person
+        who typed the code, and it is exactly (case-insensitive) the email or the
+        login of the administrator who showed the code. Only for a pairing waiting
+        for approval, acknowledged by the hub, of this database."""
+        self.ensure_one()
+        email = (self.claimant_email or "").strip().lower()
+        if not email or self.state != "waiting_approval" or not self.ack_confirmed \
+                or not self._database_matches():
+            return False
+        user = self._requester()
+        if not user:
+            return False
+        theirs = {(user.email or "").strip().lower(), (user.login or "").strip().lower()} - {""}
+        return email in theirs
+
+    def _approve(self, uid, how):
+        """Approved (``how``: auto, page or discuss): STYD may read from now on.
+        One row in the access log."""
+        self.ensure_one()
+        now = fields.Datetime.now()
+        self.write({
+            "state": "active",
+            "approved_at": now,
+            "approved_uid": uid,
+            "approved_how": how,
+            "decision_token_hash": False,
+            "status_code": "paired",
+            "status_since": now,
+        })
+        detail = {
+            "auto": "approved automatically: same verified email",
+            "page": "approved by an administrator on the pairing screen",
+            "discuss": "approved by an administrator from Discuss",
+        }[how]
+        self._audit("approve", "granted", "approved_auto" if how == "auto" else "approved", detail, uid)
+        _logger.info("STYD channel: pairing %s approved (%s) for uid %s", self.pairing_id, how, uid)
+
+    def _audit(self, op, outcome, reason_code, detail, uid=0):
+        """One access log row for a pairing decision (never a secret)."""
+        self.ensure_one()
+        self.env["styd.odoo.bridge.access.log"].sudo().create({
+            "endpoint": "pairing:%s" % op,
+            "method": "PAIRING",
+            "outcome": outcome,
+            "reason_code": reason_code,
+            "http_status": 0,
+            "member_uid": uid or 0,
+            "pairing_ref": self.pairing_id,
+            "detail": detail,
+        })
+
+    @api.model
+    def _token_hash(self, token):
+        return hashlib.sha256(("styd-bridge-decide-v1\n%s" % token).encode("utf-8")).hexdigest()
+
+    def _token_matches(self, token):
+        self.ensure_one()
+        if not self.decision_token_hash or not isinstance(token, str) or not token:
+            return False
+        return hmac.compare_digest(self.decision_token_hash, self._token_hash(token))
+
     def _revoke(self, reason):
         """Unpaired (either side): drop every secret, keep the row to show "pair again"."""
         self.write({
             "state": "revoked",
             "approved_at": False,
+            "decision_token_hash": False,
             "secret": False,
             "pending_secret": False,
             "pending_rotation_id": False,

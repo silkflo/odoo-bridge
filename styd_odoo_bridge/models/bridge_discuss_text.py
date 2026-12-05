@@ -120,13 +120,13 @@ MESSAGES = {
         "pt": "No Speak To Your Database: Settings > Connections > Switch to the outbound connection (ou Connect without opening a port), e escreva o código.",
     },
     "setup_step_approve": {
-        "en": "Come back here and click Approve.",
-        "fr": "Revenez ici et cliquez sur Approve.",
-        "es": "Vuelva aquí y haga clic en Approve.",
-        "de": "Kommen Sie hierher zurück und klicken Sie auf Approve.",
-        "it": "Torni qui e clicchi su Approve.",
-        "nl": "Kom hier terug en klik op Approve.",
-        "pt": "Volte aqui e clique em Approve.",
+        "en": "Approved: automatically if it's you (same email), otherwise click Approve.",
+        "fr": "Approuvé : automatiquement si c'est vous (même e-mail), sinon cliquez sur Approve.",
+        "es": "Aprobado: automáticamente si es usted (mismo correo), si no, haga clic en Approve.",
+        "de": "Genehmigt: automatisch, wenn Sie es sind (gleiche E-Mail), sonst klicken Sie auf Approve.",
+        "it": "Approvato: automaticamente se è lei (stessa email), altrimenti clicchi su Approve.",
+        "nl": "Goedgekeurd: automatisch als u het bent (zelfde e-mail), anders klikt u op Approve.",
+        "pt": "Aprovado: automaticamente se for você (mesmo e-mail), senão clique em Approve.",
     },
     "token_connected": {
         "en": "AI apps already work (this Odoo is connected by token).",
@@ -334,6 +334,163 @@ MESSAGES = {
         "it": "Clicchi su Approve, o su Refuse se non ha avviato questo abbinamento. Nulla viene letto prima della sua approvazione.",
         "nl": "Klik op Approve, of op Refuse als u deze koppeling niet hebt gestart. Er wordt niets gelezen vóór uw goedkeuring.",
         "pt": "Clique em Approve, ou em Refuse se não iniciou esta ligação. Nada é lido antes da sua aprovação.",
+    },
+    # The pairing screen (Connect without opening a port), in the user's language.
+    # Button names stay in English: they are the screen's own buttons.
+    "page_intro": {
+        "en": "Odoo connects out to Speak To Your Database. No port to open, no firewall change. Read-only.",
+        "fr": "Odoo se connecte vers Speak To Your Database. Aucun port à ouvrir, aucun pare-feu à modifier. Lecture seule.",
+        "es": "Odoo se conecta hacia Speak To Your Database. Sin abrir puertos ni cambiar el cortafuegos. Solo lectura.",
+        "de": "Odoo verbindet sich nach außen mit Speak To Your Database. Kein Port, keine Firewall-Änderung. Nur Lesezugriff.",
+        "it": "Odoo si collega verso Speak To Your Database. Nessuna porta da aprire, nessun firewall da cambiare. Sola lettura.",
+        "nl": "Odoo maakt zelf verbinding met Speak To Your Database. Geen poort openen, geen firewall wijzigen. Alleen lezen.",
+        "pt": "O Odoo liga-se ao Speak To Your Database. Sem abrir portas nem mudar a firewall. Só leitura.",
+    },
+    "page_step_code": {
+        "en": "Show the code.",
+        "fr": "Affichez le code.",
+        "es": "Muestre el código.",
+        "de": "Zeigen Sie den Code an.",
+        "it": "Mostri il codice.",
+        "nl": "Toon de code.",
+        "pt": "Mostre o código.",
+    },
+    "page_step_styd": {
+        "en": "Type it in Speak To Your Database: Settings > Connections > Connect without opening a port.",
+        "fr": "Saisissez-le dans Speak To Your Database : Settings > Connections > Connect without opening a port.",
+        "es": "Escríbalo en Speak To Your Database: Settings > Connections > Connect without opening a port.",
+        "de": "Geben Sie ihn in Speak To Your Database ein: Settings > Connections > Connect without opening a port.",
+        "it": "Lo digiti in Speak To Your Database: Settings > Connections > Connect without opening a port.",
+        "nl": "Typ hem in Speak To Your Database: Settings > Connections > Connect without opening a port.",
+        "pt": "Escreva-o no Speak To Your Database: Settings > Connections > Connect without opening a port.",
+    },
+    "page_step_approve": {
+        "en": "Approved: automatically if it's you (same email), or in one click.",
+        "fr": "Approuvé : automatiquement si c'est vous (même e-mail), ou en un clic.",
+        "es": "Aprobado: automáticamente si es usted (mismo correo), o con un clic.",
+        "de": "Genehmigt: automatisch, wenn Sie es sind (gleiche E-Mail), oder mit einem Klick.",
+        "it": "Approvato: automaticamente se è lei (stessa email), o con un clic.",
+        "nl": "Goedgekeurd: automatisch als u het bent (zelfde e-mail), of met één klik.",
+        "pt": "Aprovado: automaticamente se for você (mesmo e-mail), ou com um clique.",
+    },
+    "page_bridge_off": {
+        "en": "The Bridge is switched off. Switch it on in Connection Setup first.",
+        "fr": "Le Bridge est désactivé. Activez-le d'abord dans Connection Setup.",
+        "es": "El Bridge está desactivado. Actívelo primero en Connection Setup.",
+        "de": "Die Bridge ist ausgeschaltet. Schalten Sie sie zuerst in Connection Setup ein.",
+        "it": "Il Bridge è disattivato. Lo attivi prima in Connection Setup.",
+        "nl": "De Bridge staat uit. Zet hem eerst aan in Connection Setup.",
+        "pt": "O Bridge está desligado. Ligue-o primeiro em Connection Setup.",
+    },
+    "page_code_title": {
+        "en": "Type this code in Speak To Your Database within 15 minutes:",
+        "fr": "Saisissez ce code dans Speak To Your Database dans les 15 minutes :",
+        "es": "Escriba este código en Speak To Your Database en menos de 15 minutos:",
+        "de": "Geben Sie diesen Code innerhalb von 15 Minuten in Speak To Your Database ein:",
+        "it": "Digiti questo codice in Speak To Your Database entro 15 minuti:",
+        "nl": "Typ deze code binnen 15 minuten in Speak To Your Database:",
+        "pt": "Escreva este código no Speak To Your Database dentro de 15 minutos:",
+    },
+    "page_code_wait": {
+        "en": "This page updates by itself once the code is typed.",
+        "fr": "Cette page se met à jour toute seule une fois le code saisi.",
+        "es": "Esta página se actualiza sola en cuanto se escribe el código.",
+        "de": "Diese Seite aktualisiert sich von selbst, sobald der Code eingegeben ist.",
+        "it": "Questa pagina si aggiorna da sola quando il codice è stato digitato.",
+        "nl": "Deze pagina werkt zichzelf bij zodra de code is getypt.",
+        "pt": "Esta página atualiza-se sozinha quando o código for escrito.",
+    },
+    "page_code_never_share": {
+        "en": "Never share this code, not even in a screenshot: whoever types it first connects. It works once.",
+        "fr": "Ne partagez jamais ce code, même en capture d'écran : la première personne qui le saisit se connecte. Il ne sert qu'une fois.",
+        "es": "No comparta nunca este código, ni en una captura: quien lo escriba primero se conecta. Solo sirve una vez.",
+        "de": "Geben Sie diesen Code nie weiter, auch nicht als Screenshot: Wer ihn zuerst eingibt, verbindet sich. Er gilt nur einmal.",
+        "it": "Non condivida mai questo codice, neanche in uno screenshot: chi lo digita per primo si collega. Vale una sola volta.",
+        "nl": "Deel deze code nooit, ook niet in een schermafbeelding: wie hem eerst typt, maakt verbinding. Hij werkt één keer.",
+        "pt": "Nunca partilhe este código, nem numa captura de ecrã: quem o escrever primeiro liga-se. Só funciona uma vez.",
+    },
+    "page_request": {
+        "en": "{name} (typed by {who}) wants to connect.",
+        "fr": "{name} (saisi par {who}) demande à se connecter.",
+        "es": "{name} (escrito por {who}) pide conectarse.",
+        "de": "{name} (eingegeben von {who}) möchte sich verbinden.",
+        "it": "{name} (digitato da {who}) chiede di collegarsi.",
+        "nl": "{name} (getypt door {who}) wil verbinding maken.",
+        "pt": "{name} (escrito por {who}) pede para se ligar.",
+    },
+    "page_request_note": {
+        "en": "Nothing is read before you approve. Refuse if you did not type the code.",
+        "fr": "Rien n'est lu avant votre approbation. Refusez si vous n'avez pas saisi le code.",
+        "es": "No se lee nada antes de su aprobación. Rechace si no escribió el código.",
+        "de": "Vor Ihrer Genehmigung wird nichts gelesen. Lehnen Sie ab, wenn Sie den Code nicht eingegeben haben.",
+        "it": "Nulla viene letto prima della sua approvazione. Rifiuti se non ha digitato lei il codice.",
+        "nl": "Er wordt niets gelezen vóór uw goedkeuring. Weiger als u de code niet hebt getypt.",
+        "pt": "Nada é lido antes da sua aprovação. Recuse se não escreveu o código.",
+    },
+    "page_request_ref": {
+        "en": "Workspace id {ref}, code typed at {time}.",
+        "fr": "Id de l'espace {ref}, code saisi le {time}.",
+        "es": "Id del espacio {ref}, código escrito el {time}.",
+        "de": "Arbeitsbereich-ID {ref}, Code eingegeben am {time}.",
+        "it": "Id dello spazio {ref}, codice digitato il {time}.",
+        "nl": "Werkruimte-id {ref}, code getypt op {time}.",
+        "pt": "Id do espaço {ref}, código escrito em {time}.",
+    },
+    "page_connected": {
+        "en": "Connected without opening a port: {name}, since {time}.",
+        "fr": "Connecté sans ouvrir de port : {name}, depuis le {time}.",
+        "es": "Conectado sin abrir ningún puerto: {name}, desde {time}.",
+        "de": "Verbunden ohne offenen Port: {name}, seit {time}.",
+        "it": "Collegato senza aprire porte: {name}, dal {time}.",
+        "nl": "Verbonden zonder poort te openen: {name}, sinds {time}.",
+        "pt": "Ligado sem abrir portas: {name}, desde {time}.",
+    },
+    "page_connected_auto": {
+        "en": "Approved automatically: same verified email.",
+        "fr": "Approuvé automatiquement : même e-mail vérifié.",
+        "es": "Aprobado automáticamente: mismo correo verificado.",
+        "de": "Automatisch genehmigt: gleiche bestätigte E-Mail.",
+        "it": "Approvato automaticamente: stessa email verificata.",
+        "nl": "Automatisch goedgekeurd: zelfde geverifieerde e-mail.",
+        "pt": "Aprovado automaticamente: mesmo e-mail verificado.",
+    },
+    "page_owner_admin": {
+        "en": "The connector owner is an Odoo administrator. A dedicated Odoo user with only the access it needs is safer.",
+        "fr": "Le propriétaire du connecteur est administrateur Odoo. Un utilisateur Odoo dédié, avec juste les accès nécessaires, est plus sûr.",
+        "es": "El propietario del conector es administrador de Odoo. Un usuario de Odoo dedicado, solo con los accesos necesarios, es más seguro.",
+        "de": "Der Connector-Eigentümer ist Odoo-Administrator. Ein eigener Odoo-Benutzer mit nur den nötigen Rechten ist sicherer.",
+        "it": "Il proprietario del connettore è amministratore Odoo. Un utente Odoo dedicato, con solo gli accessi necessari, è più sicuro.",
+        "nl": "De eigenaar van de connector is Odoo-beheerder. Een aparte Odoo-gebruiker met alleen de nodige rechten is veiliger.",
+        "pt": "O proprietário do conector é administrador do Odoo. Um utilizador do Odoo dedicado, só com os acessos necessários, é mais seguro.",
+    },
+    # Discuss: a pairing request for the administrator who showed the code, with
+    # Approve / Refuse buttons; and the line once it was approved automatically.
+    "pairing_request": {
+        "en": "{name} (typed by {who}) wants to connect to this Odoo.",
+        "fr": "{name} (saisi par {who}) demande à se connecter à cet Odoo.",
+        "es": "{name} (escrito por {who}) pide conectarse a este Odoo.",
+        "de": "{name} (eingegeben von {who}) möchte sich mit diesem Odoo verbinden.",
+        "it": "{name} (digitato da {who}) chiede di collegarsi a questo Odoo.",
+        "nl": "{name} (getypt door {who}) wil verbinding maken met deze Odoo.",
+        "pt": "{name} (escrito por {who}) pede para se ligar a este Odoo.",
+    },
+    "pairing_request_note": {
+        "en": "Nothing is read before you approve.",
+        "fr": "Rien n'est lu avant votre approbation.",
+        "es": "No se lee nada antes de su aprobación.",
+        "de": "Vor Ihrer Genehmigung wird nichts gelesen.",
+        "it": "Nulla viene letto prima della sua approvazione.",
+        "nl": "Er wordt niets gelezen vóór uw goedkeuring.",
+        "pt": "Nada é lido antes da sua aprovação.",
+    },
+    "pairing_auto_approved": {
+        "en": "Connected: {name} (typed by {who}) was approved automatically, same verified email as yours. Ask me a question here.",
+        "fr": "Connecté : {name} (saisi par {who}) a été approuvé automatiquement, même e-mail vérifié que le vôtre. Posez-moi une question ici.",
+        "es": "Conectado: {name} (escrito por {who}) se aprobó automáticamente, mismo correo verificado que el suyo. Hágame una pregunta aquí.",
+        "de": "Verbunden: {name} (eingegeben von {who}) wurde automatisch genehmigt, gleiche bestätigte E-Mail wie Ihre. Stellen Sie mir hier eine Frage.",
+        "it": "Collegato: {name} (digitato da {who}) è stato approvato automaticamente, stessa email verificata della sua. Mi faccia una domanda qui.",
+        "nl": "Verbonden: {name} (getypt door {who}) is automatisch goedgekeurd, zelfde geverifieerde e-mail als de uwe. Stel mij hier een vraag.",
+        "pt": "Ligado: {name} (escrito por {who}) foi aprovado automaticamente, mesmo e-mail verificado que o seu. Faça-me aqui uma pergunta.",
     },
     "yes": {"en": "Yes", "fr": "Oui", "es": "Sí", "de": "Ja", "it": "Sì", "nl": "Ja", "pt": "Sim"},
     "no": {"en": "No", "fr": "Non", "es": "No", "de": "Nein", "it": "No", "nl": "Nee", "pt": "Não"},
@@ -644,6 +801,33 @@ def guide_line(keys, lang, url=None, link_key=None, steps=(), tail=(), values=No
     for key in tail:
         html += Markup("<p>%s</p>") % say(key, lang, **values)
     return html
+
+
+def claimant(email, domain):
+    """Who typed the code, as the screens show it: the verified email STYD sent,
+    else the email domain, else "-". Data from STYD: addresses never links."""
+    return delink(email or domain or "-")
+
+
+def pairing_request_line(lang, name, who, approve_url, refuse_url):
+    """The pairing request for the administrator who showed the code: one line,
+    then Approve and Refuse as buttons (links to this Odoo, built by the module,
+    carrying a one-time token), then one short note."""
+    for url in (approve_url, refuse_url):
+        if not url.startswith("/") or url.startswith("//"):
+            raise ValueError("pairing_request_line: the link must be a path on this Odoo")
+    html = Markup("<p>%s</p>") % say("pairing_request", lang, name=delink(name or "-"), who=who)
+    html += Markup('<p><a href="%s" class="btn btn-primary" role="button"><strong>Approve</strong></a> '
+                   '<a href="%s" class="btn btn-secondary" role="button">Refuse</a></p>') % (approve_url, refuse_url)
+    html += Markup("<p>%s</p>") % say("pairing_request_note", lang)
+    return html
+
+
+def pairing_auto_approved_line(lang, name, who, url=None):
+    """Once a pairing was approved automatically: one line, and the pairing
+    screen as a button (to see it or disconnect)."""
+    return guide_line(["pairing_auto_approved"], lang, url, "open_pairing_screen",
+                      values={"name": delink(name or "-"), "who": who})
 
 
 def pairing_waiting_line(lang, name, ref, domain, url=None):
