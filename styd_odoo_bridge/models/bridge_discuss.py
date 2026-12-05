@@ -66,9 +66,10 @@ AUDIENCES = ("all", "group", "users")
 DEFAULT_RATE_USER_HOUR = 30
 DEFAULT_RATE_DB_HOUR = 300
 BURST_USER_PER_MINUTE = 3
-# The bot's free lines ("ask your admin", "switched off", rate limits): at most
-# one per user per minute, each leaving one "blocked" row.
-FREE_LINE_PERIOD_S = 60
+# Every message for the bot gets a reply. The setup steps (several lines) are
+# posted in full at most once per this period in a conversation; in between, one
+# short line with the same button.
+GUIDE_PERIOD_S = 600
 # Set by the module itself (with sudo) when it posts as the bot: any other post
 # with the bot as author is refused.
 BOT_POST_CTX = "styd_discuss_bot_post"
@@ -248,6 +249,7 @@ class StydDiscussQuestion(models.Model):
     sent_at = fields.Datetime()
     finished_at = fields.Datetime()
     outcome_code = fields.Char()
+    guide_shown = fields.Char(help="The setup steps posted in full for this message, if any.")
 
     _question_id_unique = models.Constraint("unique(question_id)", "A question id is stored once.")
 
@@ -347,13 +349,11 @@ class StydDiscussQuestion(models.Model):
 
         def reply(key):
             # Free lines say nothing private: posted where the user asked (as a reply
-            # to the question when others read that conversation). At most one per
-            # user per minute, so a user cannot make the bot post without end.
-            if self._free_line_recent(user):
-                return
-            self.create(dict(base, state="blocked", outcome_code=key, finished_at=fields.Datetime.now()))
+            # to the question when others read that conversation). One line for each
+            # message, never silence; the bot never answers its own posts.
+            row = self.create(dict(base, state="blocked", outcome_code=key, finished_at=fields.Datetime.now()))
             if key == "not_connected":
-                body = self._not_connected_line(user, lang, settings)
+                body = self._not_connected_line(user, lang, settings, row=row)
             else:
                 body = text_mod.bot_line(key, lang)
             self._post_bot(channel, body, parent=None if own_chat else message)
@@ -396,11 +396,15 @@ class StydDiscussQuestion(models.Model):
         return question
 
     @api.model
-    def _not_connected_line(self, user, lang, settings=None):
+    def _not_connected_line(self, user, lang, settings=None, row=None):
         """The bot's line when Discuss cannot reach STYD, saying what is missing
         and the next step. An Odoo administrator gets the steps and a link to the
         screen; anyone else is told what to ask their administrator. Reads only
-        this module's own settings and pairing states (no secret)."""
+        this module's own settings and pairing states (no secret).
+
+        ``row`` is the question this line replies to: setup steps already posted
+        in full in its conversation less than GUIDE_PERIOD_S ago are replaced by
+        one short line with the same button."""
         settings = settings or self._settings()
         Pairing = self.env["styd.odoo.bridge.pairing"].sudo()
         approved = Pairing.search(Pairing._approved_domain())
@@ -420,18 +424,25 @@ class StydDiscussQuestion(models.Model):
             return text_mod.guide_line(["ask_admin_setup"], lang)
         pairing_url = screen_url(self.env, PAIRING_ACTION_XMLID)
         if Pairing.search_count(Pairing._streamable_domain(states=("waiting_approval",))):
-            return text_mod.guide_line(["approve_pairing"], lang, pairing_url, "open_pairing_screen",
-                                       steps=("approve_step",))
-        # The token sentence only when a token is set: AI apps work, Discuss not yet.
-        tail = ("token_connected",) if self.env["styd.odoo.bridge.service"].sudo()._token_is_configured() else ()
-        return text_mod.guide_line(["setup_needed"], lang, pairing_url, "open_pairing_screen",
-                                   steps=("setup_step_code", "setup_step_styd", "setup_step_approve"), tail=tail)
+            guide, steps, tail = "approve_pairing", ("approve_step",), ()
+        else:
+            guide, steps = "setup_needed", ("setup_step_code", "setup_step_styd", "setup_step_approve")
+            # The token sentence only when a token is set: AI apps work, Discuss not yet.
+            tail = ("token_connected",) if self.env["styd.odoo.bridge.service"].sudo()._token_is_configured() else ()
+        if row:
+            if row._guide_recent(guide):
+                return text_mod.guide_line(["setup_repeat"], lang, pairing_url, "open_pairing_screen")
+            row.guide_shown = guide
+        return text_mod.guide_line([guide], lang, pairing_url, "open_pairing_screen", steps=steps, tail=tail)
 
-    @api.model
-    def _free_line_recent(self, user):
-        since = fields.Datetime.now() - datetime.timedelta(seconds=FREE_LINE_PERIOD_S)
-        return bool(self.search_count([("user_id", "=", user.id), ("state", "=", "blocked"),
-                                       ("create_date", ">=", since)]))
+    def _guide_recent(self, guide):
+        """Whether these setup steps were posted in full to this user, in this
+        conversation, less than GUIDE_PERIOD_S ago."""
+        self.ensure_one()
+        since = fields.Datetime.now() - datetime.timedelta(seconds=GUIDE_PERIOD_S)
+        return bool(self.search_count([
+            ("user_id", "=", self.user_id.id), ("channel_id", "=", self.channel_id.id),
+            ("guide_shown", "=", guide), ("finished_at", ">=", since)]))
 
     @api.model
     def _trigger(self, at=None):
@@ -452,7 +463,7 @@ class StydDiscussQuestion(models.Model):
     def _say(self, key):
         self.ensure_one()
         if key == "not_connected":
-            body = self._not_connected_line(self.user_id, self.lang)
+            body = self._not_connected_line(self.user_id, self.lang, row=self)
         else:
             body = text_mod.bot_line(key, self.lang)
         self._post_bot(self.channel_id, body)
@@ -808,23 +819,42 @@ class DiscussChannel(models.Model):
         except Exception:
             # The user's own message is never lost because of the assistant.
             _logger.exception("STYD discuss: could not take a question")
+            self._styd_discuss_failed(message, msg_vals)
         return res
 
-    def _styd_discuss_take(self, message, msg_vals):
-        """A comment by an internal user, in a direct chat with the bot or
-        mentioning it, becomes a question. Anything else is ignored: the bot's
-        own posts, other bots, notifications, emails, chatter on records."""
+    def _styd_discuss_asker(self, msg_vals):
+        """The user whose message is for the assistant: a comment by an internal
+        user, in a direct chat with the bot or mentioning it. None for anything
+        else: the bot's own posts, other bots, notifications, emails, chatter on
+        records."""
         if len(self) != 1 or msg_vals.get("message_type") != "comment":
-            return
-        Question = self.env["styd.discuss.question"].sudo()
-        bot = Question._bot(create=False)
+            return None
+        bot = self.env["styd.discuss.question"].sudo()._bot(create=False)
         author_id = msg_vals.get("author_id")
         if not bot or not author_id or author_id == bot.id:
-            return
+            return None
         user = self.env.user
         if not user or user._is_public() or user.id == SUPERUSER_ID or user.partner_id.id != author_id:
-            return
+            return None
         direct = self.channel_type == "chat" and bot in member_partners(self)
         mentioned = bot.id in set(msg_vals.get("partner_ids") or ())
-        if direct or mentioned:
-            Question._receive(self, message, user)
+        return user if direct or mentioned else None
+
+    def _styd_discuss_take(self, message, msg_vals):
+        """A message for the assistant becomes a question, or gets a free line."""
+        user = self._styd_discuss_asker(msg_vals)
+        if user:
+            self.env["styd.discuss.question"].sudo()._receive(self, message, user)
+
+    def _styd_discuss_failed(self, message, msg_vals):
+        """Taking the message failed: not silence either, one line saying so."""
+        try:
+            with self.env.cr.savepoint():
+                user = self._styd_discuss_asker(msg_vals)
+                if user:
+                    Question = self.env["styd.discuss.question"].sudo()
+                    own_chat = self.channel_type == "chat" and Question._bot() in member_partners(self)
+                    Question._post_bot(self, text_mod.bot_line("error", user.lang),
+                                       parent=None if own_chat else message)
+        except Exception:
+            _logger.exception("STYD discuss: could not say that taking a question failed")

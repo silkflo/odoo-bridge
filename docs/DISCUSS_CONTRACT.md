@@ -275,6 +275,13 @@ All answered by the bot in the asker's language, **free** (no call to STYD, no p
 | Only a mention, no question | A one-line example question |
 | Rate limits: 3 per user per minute, 30 per user per hour, 300 per database per hour (the hourly ones set by the admin) | "You have asked many questions…" / "This Odoo has reached its limit…" |
 
+**A user's message never gets silence.** Each message for the bot gets a line, free ones included: one per
+message the user wrote (the bot never answers its own posts). The setup steps of the "not connected" case
+(an Odoo administrator, no pairing yet or one waiting for approval) are posted in full at most once per
+10 minutes to a user in a conversation; in between, the bot says "Not connected yet: follow the steps above,
+or open the pairing screen." with the same button. Different steps are posted in full at once. If taking a
+message fails, the message is kept and the bot says that something went wrong.
+
 Ignored entirely (no question, no line): the bot's own posts, notifications, emails, messages by other bots,
 messages on records' chatter (only `discuss.channel` is watched), a message in a channel that does not
 mention the bot.
