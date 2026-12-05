@@ -280,7 +280,7 @@ message the user wrote (the bot never answers its own posts). The setup steps of
 (an Odoo administrator, no pairing yet or one waiting for approval) are posted in full at most once per
 10 minutes to a user in a conversation; in between, the bot says "Not connected yet: follow the steps above,
 or open the pairing screen." with the same button. Different steps are posted in full at once. While the
-Bridge is off (as after installing), the steps start with switching on Bridge Enabled in Connection Setup, and
+Bridge is off (as after installing), the steps start with "on the pairing screen, click Turn on the Bridge", and
 the line saying AI apps already work through the token is left out. If taking a
 message fails, the message is kept and the bot says that something went wrong.
 
