@@ -2,6 +2,9 @@
 next step (administrator or not), Settings warns next to the Discuss switch, and
 Connection Setup shows the outbound connection first."""
 
+import datetime
+from unittest.mock import patch
+
 from markupsafe import escape
 
 from odoo import Command
@@ -163,7 +166,7 @@ class TestDiscussGuide(DiscussCase):
 
     def test_g07_texts_and_link_rules(self):
         import string
-        keys = ("setup_needed", "setup_step_code", "setup_step_styd", "setup_step_approve", "token_connected",
+        keys = ("setup_needed", "setup_repeat", "setup_step_code", "setup_step_styd", "setup_step_approve", "token_connected",
                 "approve_pairing", "approve_step", "ask_admin_setup", "bridge_off", "choose_workspace",
                 "open_pairing_screen", "open_setup_screen", "pairing_waiting", "pairing_check", "pairing_decide")
         fields_of = lambda t: {f for _, f, _, _ in string.Formatter().parse(t) if f}
@@ -209,6 +212,85 @@ class TestDiscussGuide(DiscussCase):
             "Check it: workspace id ws_123, code typed by someone at acme.example.",
             "Click Approve, or Refuse if you did not start this pairing. Nothing is read before you approve.",
         ])
+
+    # -- every message gets a reply --------------------------------------------------------
+    def say_to_bot(self, chat, user, text, mention=False):
+        """One message from ``user``; the bot's reply to it (exactly one)."""
+        before = len(self.bot_bodies(chat))
+        self.ask(user, chat, text, mention=mention)
+        bodies = self.bot_bodies(chat)
+        self.assertEqual(len(bodies), before + 1, "one reply to %r" % text)
+        return bodies[-1]
+
+    def later(self, seconds):
+        """As if the bot's earlier replies were ``seconds`` older."""
+        for row in self.Question.search([("finished_at", "!=", False)]):
+            row.finished_at = row.finished_at - datetime.timedelta(seconds=seconds)
+
+    def assert_steps(self, body, guide="setup_needed"):
+        self.assertEqual(self.lines(body)[0], text_mod.say(guide, "fr_FR"))
+        self.assertIn("<ol>", body)
+        self.assert_pairing_link(body)
+
+    def assert_short(self, body):
+        self.assertEqual(self.lines(body), self.says("setup_repeat") + [self.link_line("open_pairing_screen")])
+        self.assert_pairing_link(body)
+
+    def test_g11_several_messages_each_get_a_reply_and_the_steps_come_once_per_period(self):
+        self.assertEqual(text_mod.say("setup_repeat", "en"),
+                         "Not connected yet: follow the steps above, or open the pairing screen.")
+        chat = self.dm(self.boss)
+        self.assert_steps(self.say_to_bot(chat, self.boss, "Ventes du mois ?"))
+        for text in ("hi", "hi", "Ventes ?", "?"):
+            self.assert_short(self.say_to_bot(chat, self.boss, text))
+        self.later(discuss.GUIDE_PERIOD_S - 60)
+        self.assert_short(self.say_to_bot(chat, self.boss, "hi"))
+        # The period counts from the last full steps, not from the last short line.
+        self.later(61)
+        self.assert_steps(self.say_to_bot(chat, self.boss, "hi"))
+        self.assert_short(self.say_to_bot(chat, self.boss, "hi"))
+        # Other steps (a pairing now waits for approval) are not "the steps above".
+        self.make_pairing(state="waiting_approval")
+        self.assert_steps(self.say_to_bot(chat, self.boss, "hi"), "approve_pairing")
+        self.assert_short(self.say_to_bot(chat, self.boss, "hi"))
+        rows = self.Question.search([("channel_id", "=", chat.id)])
+        self.assertEqual(len(rows), len(self.bot_bodies(chat)))
+        self.assertEqual(rows.filtered("guide_shown").mapped("guide_shown").count("setup_needed"), 2)
+        self.assertFalse(rows.filtered(lambda r: r.state != "blocked"), "nothing is sent to STYD")
+
+    def test_g12_steps_above_means_in_the_same_conversation(self):
+        chat = self.dm(self.boss)
+        self.assert_steps(self.say_to_bot(chat, self.boss, "hi"))
+        room = self.env["discuss.channel"].sudo().create({"name": "STYD guide room", "channel_type": "channel"})
+        self.join(room, self.boss.partner_id)
+        self.assert_steps(self.say_to_bot(room, self.boss, "hi", mention=True))
+        self.assert_short(self.say_to_bot(room, self.boss, "hi", mention=True))
+        self.assert_short(self.say_to_bot(chat, self.boss, "hi"))
+
+    def test_g13_not_an_admin_gets_the_one_line_every_time(self):
+        chat = self.dm(self.asker)
+        for text in ("Ventes ?", "hi", "hi"):
+            self.assertEqual(self.lines(self.say_to_bot(chat, self.asker, text)), self.says("ask_admin_setup"))
+
+    def test_g14_the_job_does_not_repeat_the_steps_either(self):
+        chat = self.dm(self.boss)
+        self.assert_steps(self.say_to_bot(chat, self.boss, "hi"))
+        row = self.make_pairing()
+        self.ask(self.boss, chat, "Ventes ?")
+        row._revoke("admin")
+        before = len(self.bot_bodies(chat))
+        self.run_job()
+        self.assertEqual(len(self.bot_bodies(chat)), before + 1)
+        self.assert_short(self.bot_bodies(chat)[-1])
+
+    def test_g15_a_message_the_assistant_fails_on_still_gets_a_line(self):
+        chat = self.dm(self.boss)
+        Question = type(self.env["styd.discuss.question"])
+        with patch.object(Question, "_receive", side_effect=ValueError("boom")), \
+                self.assertLogs(discuss._logger, "ERROR"):
+            message = self.ask(self.boss, chat, "Ventes ?")
+        self.assertTrue(message.exists(), "the user's message is kept")
+        self.assertEqual(self.bot_texts(chat), [text_mod.say("error", "fr_FR")])
 
     # -- the settings warning --------------------------------------------------------------
     def test_g08_settings_warn_next_to_the_discuss_switch(self):
