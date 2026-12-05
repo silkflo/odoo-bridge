@@ -374,6 +374,8 @@ class StydOdooBridgeChannelWizard(models.TransientModel):
         # without dependencies are not recomputed), so give the display values here.
         display = dict(
             self._page_values(),
+            # The breadcrumb and tab of the new form: the title, not "New".
+            display_name=text_mod.say("page_title", self._lang()),
             approval_row_id=waiting.id or 0,
             approval_html=self._render_approval(waiting) if waiting else False,
             has_approval=bool(waiting),
