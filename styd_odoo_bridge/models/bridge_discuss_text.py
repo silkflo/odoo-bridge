@@ -86,6 +86,74 @@ MESSAGES = {
         "nl": "Deze Odoo is nu niet verbonden met Speak To Your Database. Vraag het uw Odoo-beheerder.",
         "pt": "Este Odoo não está ligado ao Speak To Your Database neste momento. Fale com o seu administrador do Odoo.",
     },
+    # Not connected, said by what is actually missing (Discuss needs the outbound
+    # connection; the token path serves AI apps only). Menu and button names stay
+    # in English: they are the module's own screen names.
+    "setup_outbound": {
+        "en": "Discuss needs the outbound connection (no port to open). Open Speak To Your Database > Connection Setup > Connect without opening a port, click Show pairing code, enter the code in Speak To Your Database (Settings > Connections > Connect without opening a port), then approve it here.",
+        "fr": "Discuss a besoin de la connexion sortante (aucun port à ouvrir). Ouvrez Speak To Your Database > Connection Setup > Connect without opening a port, cliquez sur Show pairing code, saisissez le code dans Speak To Your Database (Settings > Connections > Connect without opening a port), puis approuvez-le ici.",
+        "es": "Discuss necesita la conexión saliente (sin abrir ningún puerto). Abra Speak To Your Database > Connection Setup > Connect without opening a port, haga clic en Show pairing code, introduzca el código en Speak To Your Database (Settings > Connections > Connect without opening a port) y luego apruébelo aquí.",
+        "de": "Discuss braucht die ausgehende Verbindung (kein Port zu öffnen). Öffnen Sie Speak To Your Database > Connection Setup > Connect without opening a port, klicken Sie auf Show pairing code, geben Sie den Code in Speak To Your Database ein (Settings > Connections > Connect without opening a port) und genehmigen Sie die Kopplung dann hier.",
+        "it": "Discuss richiede la connessione in uscita (nessuna porta da aprire). Apra Speak To Your Database > Connection Setup > Connect without opening a port, clicchi su Show pairing code, inserisca il codice in Speak To Your Database (Settings > Connections > Connect without opening a port), poi lo approvi qui.",
+        "nl": "Discuss heeft de uitgaande verbinding nodig (geen poort te openen). Open Speak To Your Database > Connection Setup > Connect without opening a port, klik op Show pairing code, voer de code in bij Speak To Your Database (Settings > Connections > Connect without opening a port) en keur de koppeling daarna hier goed.",
+        "pt": "O Discuss precisa da ligação de saída (sem abrir nenhuma porta). Abra Speak To Your Database > Connection Setup > Connect without opening a port, clique em Show pairing code, introduza o código no Speak To Your Database (Settings > Connections > Connect without opening a port) e depois aprove-a aqui.",
+    },
+    "token_connected": {
+        "en": "This Odoo is connected to Speak To Your Database by token, so AI apps work.",
+        "fr": "Cet Odoo est connecté à Speak To Your Database par jeton : les applications d'IA fonctionnent.",
+        "es": "Este Odoo está conectado a Speak To Your Database mediante token: las aplicaciones de IA funcionan.",
+        "de": "Dieses Odoo ist per Token mit Speak To Your Database verbunden: KI-Apps funktionieren.",
+        "it": "Questo Odoo è collegato a Speak To Your Database tramite token: le app di IA funzionano.",
+        "nl": "Deze Odoo is via een token met Speak To Your Database verbonden: AI-apps werken.",
+        "pt": "Este Odoo está ligado ao Speak To Your Database por token: as aplicações de IA funcionam.",
+    },
+    "approve_pairing": {
+        "en": "Discuss needs the outbound connection, and a pairing is waiting for your approval: approve the pairing in Speak To Your Database > Connect without opening a port.",
+        "fr": "Discuss a besoin de la connexion sortante, et un appairage attend votre approbation : approuvez l'appairage dans Speak To Your Database > Connect without opening a port.",
+        "es": "Discuss necesita la conexión saliente y hay una vinculación esperando su aprobación: apruebe la vinculación en Speak To Your Database > Connect without opening a port.",
+        "de": "Discuss braucht die ausgehende Verbindung, und eine Kopplung wartet auf Ihre Genehmigung: Genehmigen Sie die Kopplung unter Speak To Your Database > Connect without opening a port.",
+        "it": "Discuss richiede la connessione in uscita e un abbinamento attende la sua approvazione: approvi l'abbinamento in Speak To Your Database > Connect without opening a port.",
+        "nl": "Discuss heeft de uitgaande verbinding nodig en een koppeling wacht op uw goedkeuring: keur de koppeling goed in Speak To Your Database > Connect without opening a port.",
+        "pt": "O Discuss precisa da ligação de saída e uma ligação aguarda a sua aprovação: aprove a ligação em Speak To Your Database > Connect without opening a port.",
+    },
+    "ask_admin_setup": {
+        "en": "Discuss needs the outbound connection to Speak To Your Database, and it is not set up yet. Please ask your Odoo administrator to set up the outbound connection in Speak To Your Database > Connection Setup.",
+        "fr": "Discuss a besoin de la connexion sortante vers Speak To Your Database, qui n'est pas encore configurée. Demandez à votre administrateur Odoo de configurer la connexion sortante dans Speak To Your Database > Connection Setup.",
+        "es": "Discuss necesita la conexión saliente a Speak To Your Database, que aún no está configurada. Pida a su administrador de Odoo que configure la conexión saliente en Speak To Your Database > Connection Setup.",
+        "de": "Discuss braucht die ausgehende Verbindung zu Speak To Your Database, die noch nicht eingerichtet ist. Bitten Sie Ihren Odoo-Administrator, die ausgehende Verbindung unter Speak To Your Database > Connection Setup einzurichten.",
+        "it": "Discuss richiede la connessione in uscita verso Speak To Your Database, che non è ancora configurata. Chieda al suo amministratore Odoo di configurare la connessione in uscita in Speak To Your Database > Connection Setup.",
+        "nl": "Discuss heeft de uitgaande verbinding met Speak To Your Database nodig, en die is nog niet ingesteld. Vraag uw Odoo-beheerder de uitgaande verbinding in te stellen in Speak To Your Database > Connection Setup.",
+        "pt": "O Discuss precisa da ligação de saída ao Speak To Your Database, que ainda não está configurada. Peça ao seu administrador do Odoo para configurar a ligação de saída em Speak To Your Database > Connection Setup.",
+    },
+    "bridge_off": {
+        "en": "The Speak To Your Database Bridge is switched off, so Discuss cannot ask. Switch on Bridge Enabled in Speak To Your Database > Connection Setup.",
+        "fr": "Le Bridge Speak To Your Database est désactivé, Discuss ne peut donc pas poser de questions. Activez Bridge Enabled dans Speak To Your Database > Connection Setup.",
+        "es": "El Bridge de Speak To Your Database está desactivado, así que Discuss no puede preguntar. Active Bridge Enabled en Speak To Your Database > Connection Setup.",
+        "de": "Die Speak To Your Database Bridge ist ausgeschaltet, daher kann Discuss nicht fragen. Schalten Sie Bridge Enabled unter Speak To Your Database > Connection Setup ein.",
+        "it": "Il Bridge di Speak To Your Database è disattivato, quindi Discuss non può fare domande. Attivi Bridge Enabled in Speak To Your Database > Connection Setup.",
+        "nl": "De Speak To Your Database Bridge staat uit, dus Discuss kan niets vragen. Zet Bridge Enabled aan in Speak To Your Database > Connection Setup.",
+        "pt": "O Bridge do Speak To Your Database está desligado, por isso o Discuss não pode perguntar. Ative Bridge Enabled em Speak To Your Database > Connection Setup.",
+    },
+    "choose_workspace": {
+        "en": "This Odoo is paired with several Speak To Your Database workspaces. Choose the one answering in Discuss in Settings > Speak To Your Database > Workspace answering in Discuss.",
+        "fr": "Cet Odoo est appairé à plusieurs espaces Speak To Your Database. Choisissez celui qui répond dans Discuss dans Paramètres > Speak To Your Database > Workspace answering in Discuss.",
+        "es": "Este Odoo está vinculado a varios espacios de Speak To Your Database. Elija el que responde en Discuss en Ajustes > Speak To Your Database > Workspace answering in Discuss.",
+        "de": "Dieses Odoo ist mit mehreren Speak To Your Database-Arbeitsbereichen gekoppelt. Wählen Sie den, der in Discuss antwortet, unter Einstellungen > Speak To Your Database > Workspace answering in Discuss.",
+        "it": "Questo Odoo è abbinato a più spazi Speak To Your Database. Scelga quello che risponde in Discuss in Impostazioni > Speak To Your Database > Workspace answering in Discuss.",
+        "nl": "Deze Odoo is gekoppeld aan meerdere Speak To Your Database-werkruimtes. Kies de werkruimte die in Discuss antwoordt in Instellingen > Speak To Your Database > Workspace answering in Discuss.",
+        "pt": "Este Odoo está ligado a vários espaços do Speak To Your Database. Escolha o que responde no Discuss em Definições > Speak To Your Database > Workspace answering in Discuss.",
+    },
+    "open_pairing_screen": {
+        "en": "Open Connect without opening a port", "fr": "Ouvrir Connect without opening a port",
+        "es": "Abrir Connect without opening a port", "de": "Connect without opening a port öffnen",
+        "it": "Apri Connect without opening a port", "nl": "Connect without opening a port openen",
+        "pt": "Abrir Connect without opening a port",
+    },
+    "open_setup_screen": {
+        "en": "Open Connection Setup", "fr": "Ouvrir Connection Setup", "es": "Abrir Connection Setup",
+        "de": "Connection Setup öffnen", "it": "Apri Connection Setup", "nl": "Connection Setup openen",
+        "pt": "Abrir Connection Setup",
+    },
     "rate_user": {
         "en": "You have asked many questions in a short time. Please try again in a few minutes.",
         "fr": "Vous avez posé beaucoup de questions en peu de temps. Réessayez dans quelques minutes.",
@@ -476,6 +544,19 @@ def render_answer(answer, user_lang, secrets=()):
 def bot_line(key, lang):
     """One of the bot's own lines, as a message body."""
     return Markup("<p>%s</p>") % say(key, lang)
+
+
+
+def guide_line(keys, lang, url=None, link_key=None):
+    """The bot's "not connected" line: one or more of its own texts, and a link
+    to one of the module's own screens. ``url`` is built by the module (a path
+    on this Odoo, never a value from STYD or from a user)."""
+    html = Markup(" ").join(say(key, lang) for key in keys)
+    if url and link_key:
+        if not url.startswith("/") or url.startswith("//"):
+            raise ValueError("guide_line: the link must be a path on this Odoo")
+        html += Markup(' <a href="%s">%s</a>') % (url, say(link_key, lang))
+    return Markup("<p>%s</p>") % html
 
 
 def pairing_waiting_line(lang, name, ref, domain):

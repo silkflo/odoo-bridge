@@ -51,6 +51,8 @@ BOT_XMLID = "styd_odoo_bridge.partner_styd_bot"
 BOT_NAME = "Speak To Your Database"
 BOT_IMAGE = "styd_odoo_bridge/static/description/icon.png"
 CRON_XMLID = "styd_odoo_bridge.ir_cron_styd_discuss"
+PAIRING_ACTION_XMLID = "styd_odoo_bridge.action_styd_bridge_channel"
+SETUP_ACTION_XMLID = "styd_odoo_bridge.action_styd_bridge_setup"
 
 ICP_DISCUSS_ENABLED = "styd_odoo_bridge.discuss_enabled"
 ICP_DISCUSS_AUDIENCE = "styd_odoo_bridge.discuss_audience"
@@ -138,6 +140,15 @@ def members_field(Channel):
 
 def member_partners(channel):
     return channel.sudo()[members_field(channel)].partner_id
+
+
+def screen_url(env, action_xmlid):
+    """Path of one of the module's own screens (an action of this module), for
+    the bot's "not connected" line; None if the action is missing."""
+    action = env.ref(action_xmlid, raise_if_not_found=False)
+    if not action:
+        return None
+    return "/odoo/action-%d" % action.id
 
 
 def channel_record(Channel, result):
@@ -344,7 +355,11 @@ class StydDiscussQuestion(models.Model):
             if self._free_line_recent(user):
                 return
             self.create(dict(base, state="blocked", outcome_code=key, finished_at=fields.Datetime.now()))
-            self._post_bot(channel, text_mod.bot_line(key, lang), parent=None if own_chat else message)
+            if key == "not_connected":
+                body = self._not_connected_line(user, lang, settings)
+            else:
+                body = text_mod.bot_line(key, lang)
+            self._post_bot(channel, body, parent=None if own_chat else message)
 
         if not settings["enabled"]:
             reply("disabled")
@@ -384,6 +399,37 @@ class StydDiscussQuestion(models.Model):
         return question
 
     @api.model
+    def _not_connected_line(self, user, lang, settings=None):
+        """The bot's line when Discuss cannot reach STYD, saying what is missing
+        and the next step. An Odoo administrator gets the steps and a link to the
+        screen; anyone else is told what to ask their administrator. Reads only
+        this module's own settings and pairing states (no secret)."""
+        settings = settings or self._settings()
+        Pairing = self.env["styd.odoo.bridge.pairing"].sudo()
+        approved = Pairing.search(Pairing._approved_domain())
+        is_admin = user.sudo().has_group("base.group_system")
+        if approved:
+            # Paired: what is left is local (the bridge switch, the workspace
+            # choice) or on STYD's side.
+            if is_admin and not settings["bridge_enabled"]:
+                return text_mod.guide_line(["bridge_off"], lang, screen_url(self.env, SETUP_ACTION_XMLID),
+                                           "open_setup_screen")
+            ref = settings["pairing_ref"]
+            chosen = approved.filtered(lambda p: p.pairing_id == ref) if ref else approved
+            if is_admin and len(chosen) != 1:
+                return text_mod.guide_line(["choose_workspace"], lang)
+            return text_mod.bot_line("not_connected", lang)
+        if not is_admin:
+            return text_mod.guide_line(["ask_admin_setup"], lang)
+        pairing_url = screen_url(self.env, PAIRING_ACTION_XMLID)
+        if Pairing.search_count(Pairing._streamable_domain(states=("waiting_approval",))):
+            return text_mod.guide_line(["approve_pairing"], lang, pairing_url, "open_pairing_screen")
+        keys = ["setup_outbound"]
+        if self.env["styd.odoo.bridge.service"].sudo()._token_is_configured():
+            keys.insert(0, "token_connected")
+        return text_mod.guide_line(keys, lang, pairing_url, "open_pairing_screen")
+
+    @api.model
     def _free_line_recent(self, user):
         since = fields.Datetime.now() - datetime.timedelta(seconds=FREE_LINE_PERIOD_S)
         return bool(self.search_count([("user_id", "=", user.id), ("state", "=", "blocked"),
@@ -407,7 +453,11 @@ class StydDiscussQuestion(models.Model):
 
     def _say(self, key):
         self.ensure_one()
-        self._post_bot(self.channel_id, text_mod.bot_line(key, self.lang))
+        if key == "not_connected":
+            body = self._not_connected_line(self.user_id, self.lang)
+        else:
+            body = text_mod.bot_line(key, self.lang)
+        self._post_bot(self.channel_id, body)
 
     def _finish(self, state, code, say_key=None):
         self.ensure_one()
