@@ -340,8 +340,28 @@ class TestPairingUx(HardeningCase):
         code, _row = self.show_code()
         self.assertTrue(code)
 
+    def test_u26_title_in_the_users_language(self):
+        """Breadcrumb, browser tab and heading: the screen's title, never the model's technical name."""
+        wizard = self.Wizard.create({})
+        self.assertEqual(wizard.display_name, "Connect without opening a port")
+        self.assertEqual(self.Wizard._reopen()["name"], "Connect without opening a port")
+        self.assertEqual(self.Wizard.default_get(["page_title"])["page_title"], "Connect without opening a port")
+        self.env["res.lang"]._activate_lang("fr_FR")
+        fr = text_mod.MESSAGES["page_title"]["fr"]
+        self.assertEqual(wizard.with_context(lang="fr_FR").display_name, fr)
+        self.assertEqual(self.Wizard.with_context(lang="fr_FR")._reopen()["name"], fr)
+        self.assertEqual(self.Wizard.with_context(lang="fr_FR").default_get(["page_title"])["page_title"], fr)
+        for lang in text_mod.LANGS:
+            self.assertNotIn(self.Wizard._name, text_mod.MESSAGES["page_title"][lang])
+        self.assertNotIn(self.Wizard._name, wizard.display_name)
+        arch = self.env.ref("styd_odoo_bridge.view_styd_bridge_channel_wizard_form").arch
+        self.assertIn('<h1><field name="page_title"', arch)
+        # The Discuss step 0 points at the same screen's one-click button.
+        self.assertIn("Turn on the Bridge", text_mod.say("setup_step_bridge", "en"))
+        self.assertIn('string="Turn on the Bridge"', arch)
+
     def test_u24_screen_texts_in_seven_languages(self):
-        keys = ("page_intro", "page_step_code", "page_step_styd", "page_step_approve", "page_step_bridge",
+        keys = ("page_title", "page_intro", "page_step_code", "page_step_styd", "page_step_approve", "page_step_bridge",
                 "page_code_title", "page_code_wait", "page_code_never_share", "page_request", "page_request_note",
                 "page_request_ref", "page_connected", "page_connected_auto", "page_owner_admin",
                 "pairing_request", "pairing_request_note", "pairing_auto_approved", "setup_step_approve")

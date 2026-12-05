@@ -178,7 +178,7 @@ class TestDiscussGuide(DiscussCase):
                 self.assertEqual(fields_of(t), fields_of(texts["en"]), (key, lang))
         # The screen and button names the steps point to stay in English in every language.
         for key, names in (("setup_step_code", ["Show pairing code"]), ("setup_step_approve", ["Approve"]),
-                           ("setup_step_bridge", ["Bridge Enabled", "Connection Setup", "Save Settings"]),
+                           ("setup_step_bridge", ["Turn on the Bridge"]),
                            ("setup_step_styd", ["Settings > Connections > Switch to the outbound connection",
                                                 "Connect without opening a port"]),
                            ("approve_step", ["Approve", "Refuse"]), ("pairing_decide", ["Approve", "Refuse"])):
@@ -301,8 +301,7 @@ class TestDiscussGuide(DiscussCase):
 
     def test_g16_with_the_bridge_off_the_steps_start_by_switching_it_on(self):
         self.assertEqual(text_mod.say("setup_step_bridge", "en"),
-                         "The Bridge is off: switch on Bridge Enabled in Speak To Your Database > Connection "
-                         "Setup, click Save Settings, then open the pairing screen.")
+                         "The Bridge is off: on the pairing screen, click Turn on the Bridge.")
         self.icp.set_param("styd_odoo_bridge.token_hash", "0" * 64)
         self.icp.set_param("styd_odoo_bridge.enabled", False)  # as on a fresh install
         chat = self.dm(self.boss)
