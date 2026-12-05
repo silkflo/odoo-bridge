@@ -2,7 +2,7 @@
 Odoo administrator; timesheet lines follow the HR rules; channel answers only
 reach internal users; bot answers carry no link; only the module posts as the
 bot; fixed error messages; member rights and the owner as explicit arguments;
-one free bot line per user per minute; the Discuss pairing list for admins only."""
+a free bot line for every message; the Discuss pairing list for admins only."""
 
 import inspect
 import json
@@ -478,13 +478,14 @@ class TestDiscussHardening(DiscussCase):
         self.Question._post_bot(chat, text_mod.bot_line("looking", "en_US"))
         self.assertTrue(self.bot_bodies(chat))
 
-    def test_d05_one_free_line_per_minute(self):
+    def test_d05_every_message_gets_its_free_line(self):
         self.icp.set_param(discuss.ICP_DISCUSS_ENABLED, False)
         chat = self.dm(self.asker)
         for _i in range(3):
             self.ask(self.asker, chat, "Ventes ?")
-        self.assertEqual(len(self.bot_bodies(chat)), 1)
-        self.assertEqual(self.Question.search_count([("user_id", "=", self.asker.id), ("state", "=", "blocked")]), 1)
+        # One line per message, never more: the bot does not answer its own lines.
+        self.assertEqual(len(self.bot_bodies(chat)), 3)
+        self.assertEqual(self.Question.search_count([("user_id", "=", self.asker.id), ("state", "=", "blocked")]), 3)
 
     def test_d06_pairing_selection_for_admins_only(self):
         Settings = self.env["res.config.settings"]
