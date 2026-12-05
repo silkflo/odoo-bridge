@@ -318,8 +318,30 @@ class TestPairingUx(HardeningCase):
         with self.assertRaises(AccessError):
             self.Wizard.with_user(self.plain).create({"connected_row_id": row.id}).action_disconnect()
 
+    def test_u25_step_zero_turns_the_bridge_on(self):
+        """A fresh install never stops at "Enable the Bridge first": step 0 and its button."""
+        self.icp.set_param("styd_odoo_bridge.enabled", "False")
+        values = self.Wizard.default_get(["steps_html", "bridge_enabled"])
+        self.assertFalse(values["bridge_enabled"])
+        steps = str(values["steps_html"])
+        self.assertIn('start="0"', steps)
+        self.assertIn("<strong>%s</strong>" % text_mod.say("page_step_bridge", "en_US"), steps, "step 0 is current")
+        arch = self.env.ref("styd_odoo_bridge.view_styd_bridge_channel_wizard_form").arch
+        self.assertIn("action_enable_bridge", arch)
+        with self.assertRaises(AccessError):
+            self.env["styd.odoo.bridge.channel.wizard"].with_user(self.plain).action_enable_bridge()
+        self.assertEqual(self.icp.get_param("styd_odoo_bridge.enabled"), "False")
+        self.Wizard.create({}).action_enable_bridge()
+        self.assertEqual(self.icp.get_param("styd_odoo_bridge.enabled"), "True")
+        values = self.Wizard.default_get(["steps_html", "bridge_enabled"])
+        self.assertTrue(values["bridge_enabled"])
+        self.assertIn('start="1"', str(values["steps_html"]))
+        self.assertNotIn(text_mod.say("page_step_bridge", "en_US"), str(values["steps_html"]))
+        code, _row = self.show_code()
+        self.assertTrue(code)
+
     def test_u24_screen_texts_in_seven_languages(self):
-        keys = ("page_intro", "page_step_code", "page_step_styd", "page_step_approve", "page_bridge_off",
+        keys = ("page_intro", "page_step_code", "page_step_styd", "page_step_approve", "page_step_bridge",
                 "page_code_title", "page_code_wait", "page_code_never_share", "page_request", "page_request_note",
                 "page_request_ref", "page_connected", "page_connected_auto", "page_owner_admin",
                 "pairing_request", "pairing_request_note", "pairing_auto_approved", "setup_step_approve")
