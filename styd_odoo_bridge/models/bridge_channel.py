@@ -295,15 +295,19 @@ class PairingStore:
         with self.registry.cursor() as cr:
             self._env(cr)["styd.odoo.bridge.pairing"].sudo().browse(row_id).exists().unlink()
 
-    def notify_admins(self, row_id):
-        """Tell every Odoo administrator that a pairing waits for approval. Never raises."""
+    def after_paired(self, row_id):
+        """The hub confirmed the pairing: approved at once when the typer's
+        verified email is the email of the administrator who showed the code,
+        else that administrator is asked (Discuss). Never raises."""
         try:
             with self.registry.cursor() as cr:
-                rec = self._env(cr)["styd.odoo.bridge.pairing"].sudo().browse(row_id).exists()
+                env = self._env(cr)
+                rec = env["styd.odoo.bridge.pairing"].sudo().browse(row_id).exists()
                 if rec:
-                    self._env(cr)["styd.odoo.bridge.channel.wizard"]._notify_waiting(rec)
+                    return env["styd.odoo.bridge.channel.wizard"]._after_paired(rec)
         except Exception:
-            _logger.warning("STYD channel: could not notify the administrators of a new pairing")
+            _logger.warning("STYD channel: could not approve or announce a new pairing")
+        return None
 
     def persist_seen(self, request_id, now_ms):
         try:

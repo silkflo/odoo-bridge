@@ -1,15 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <!-- Connect without opening a port: pair this database with a STYD workspace
-         over the outbound channel. The secret is never shown; the code is shown once. -->
+         over the outbound channel. The secret is never shown; the code is shown once,
+         only while it waits. Texts come from the wizard, in the user's language;
+         button names stay in English (the bot's messages name them). -->
     <record id="view_styd_bridge_channel_wizard_form" model="ir.ui.view">
         <field name="name">styd.odoo.bridge.channel.wizard.form</field>
         <field name="model">styd.odoo.bridge.channel.wizard</field>
         <field name="arch" type="xml">
             <form string="Speak To Your Database &#8212; Connect without opening a port">
                 <header>
+                    <!-- Pair one more workspace while one is connected (the steps show the
+                         main button otherwise). -->
                     <button name="action_show_code" type="object" string="Show pairing code"
-                            class="btn-primary" invisible="has_pair_code"/>
+                            invisible="has_pair_code or not is_connected"/>
                     <button name="action_cancel_code" type="object" string="Cancel the code"
                             invisible="not has_pair_code"/>
                     <button name="action_refresh" type="object" string="Refresh"/>
@@ -18,64 +22,64 @@
                     <field name="has_pair_code" invisible="1"/>
                     <field name="bridge_enabled" invisible="1"/>
                     <field name="has_approval" invisible="1"/>
+                    <field name="is_connected" invisible="1"/>
                     <field name="owner_is_admin" invisible="1"/>
+                    <field name="poll_watch" invisible="1"/>
                     <field name="approval_row_id" invisible="1" force_save="1"/>
+                    <field name="connected_row_id" invisible="1" force_save="1"/>
+                    <!-- Reloads the screen when a code is typed, approved, refused or expires. -->
+                    <field name="poll_key" widget="styd_pairing_poll" nolabel="1" readonly="1"/>
                     <div class="oe_title">
                         <h1>Connect without opening a port</h1>
-                        <p class="text-muted">
-                            Odoo opens a secure connection out to Speak To Your Database. You open no
-                            port, need no public address and change no firewall. Questions are read
-                            as each person's own Odoo user, once their Speak To Your Database account is
-                            linked to it. Read-only.
-                        </p>
+                        <field name="intro_html" nolabel="1" readonly="1"/>
                     </div>
 
-                    <div class="alert alert-warning" role="alert" invisible="bridge_enabled">
-                        The Bridge is switched off. Enable it in <strong>Connection Setup</strong> first.
-                    </div>
-
-                    <div class="alert alert-success" role="alert" invisible="not has_pair_code">
-                        <h3 class="mb-1">Type this code in Speak To Your Database within 15 minutes:</h3>
-                        <h1><field name="pair_code" readonly="1" nolabel="1"/></h1>
-                        <p class="mb-0">
-                            Open Speak To Your Database &#8594; Settings &#8594; Connections, choose
-                            <strong>Connect without opening a port</strong> and type the code.
-                            It is shown only once and works once. Then click <strong>Refresh</strong> and
-                            approve the pairing below: nothing is read before you approve it.
-                        </p>
-                        <p class="mb-0 mt-2">
-                            <strong>Never share this code</strong>, not in a screen share, a screenshot or a
-                            support ticket: whoever types it first connects their workspace to this Odoo.
-                            Speak To Your Database will never ask you for it.
-                        </p>
-                    </div>
-
+                    <!-- 1. A request waiting: at the top, decided in one click. -->
                     <div class="alert alert-warning" role="alert" invisible="not has_approval">
-                        <h3 class="mb-1">A pairing is waiting for your approval</h3>
-                        <p>
-                            STYD reads nothing until you approve. Approve only if you typed the code yourself
-                            in this workspace; otherwise refuse.
-                        </p>
                         <field name="approval_html" nolabel="1" readonly="1"/>
                         <div class="mt-2">
                             <button name="action_approve" type="object" string="Approve"
-                                    class="btn-primary me-2"/>
+                                    class="btn-primary btn-lg me-2"/>
                             <button name="action_refuse" type="object" string="Refuse"
-                                    class="btn-danger"
+                                    class="btn-danger btn-lg"
                                     confirm="Refusing unpairs this STYD workspace. Continue?"/>
                         </div>
                     </div>
 
-                    <group string="Pairing">
+                    <!-- 2. Connected: no code any more, the workspace and Disconnect. -->
+                    <div class="alert alert-success" role="alert" invisible="not is_connected">
+                        <field name="connected_html" nolabel="1" readonly="1"/>
+                        <div class="mt-2">
+                            <button name="action_disconnect" type="object" string="Disconnect"
+                                    class="btn-secondary"
+                                    confirm="Disconnecting unpairs this STYD workspace from Odoo. Continue?"/>
+                        </div>
+                    </div>
+
+                    <div class="alert alert-warning" role="alert" invisible="bridge_enabled">
+                        <field name="bridge_off_html" nolabel="1" readonly="1"/>
+                    </div>
+
+                    <!-- 3. Not connected yet: three numbered steps. -->
+                    <div invisible="is_connected and not has_pair_code">
+                        <field name="steps_html" nolabel="1" readonly="1"/>
+                        <button name="action_show_code" type="object" string="Show pairing code"
+                                class="btn-primary btn-lg mb-3" invisible="has_pair_code or has_approval"/>
+                    </div>
+
+                    <div class="alert alert-info" role="alert" invisible="not has_pair_code">
+                        <field name="code_title_html" nolabel="1" readonly="1"/>
+                        <h1><field name="pair_code" readonly="1" nolabel="1"/></h1>
+                        <field name="code_note_html" nolabel="1" readonly="1"/>
+                    </div>
+
+                    <separator string="Details"/>
+                    <group>
                         <field name="owner_user_id" options="{'no_create': True}"/>
                     </group>
                     <div class="alert alert-info" role="alert" invisible="not owner_is_admin">
-                        The connector owner is an Odoo administrator. STYD reads as this user for members who
-                        are not linked to an Odoo user, so we suggest a dedicated Odoo user for Speak To Your
-                        Database, with only the access it needs.
+                        <field name="owner_admin_html" nolabel="1" readonly="1"/>
                     </div>
-
-                    <separator string="Pairings"/>
                     <field name="pairings_html" nolabel="1" readonly="1"/>
                     <group>
                         <field name="pairing_choice"/>
