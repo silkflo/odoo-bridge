@@ -361,6 +361,7 @@ class TestPairingUx(HardeningCase):
         self.assertEqual(self.Wizard._reopen()["id"], self.env.ref(discuss.PAIRING_ACTION_XMLID).id)
         arch = self.env.ref("styd_odoo_bridge.view_styd_bridge_channel_wizard_form").arch
         self.assertIn('<h1><field name="page_title"', arch)
+        self.assertIn('name="display_name"', arch, "Odoo 15/16 fill only the view's fields on a new form")
         # The Discuss step 0 points at the same screen's one-click button.
         self.assertIn("Turn on the Bridge", text_mod.say("setup_step_bridge", "en"))
         self.assertIn('string="Turn on the Bridge"', arch)
