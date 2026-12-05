@@ -279,7 +279,9 @@ All answered by the bot in the asker's language, **free** (no call to STYD, no p
 message the user wrote (the bot never answers its own posts). The setup steps of the "not connected" case
 (an Odoo administrator, no pairing yet or one waiting for approval) are posted in full at most once per
 10 minutes to a user in a conversation; in between, the bot says "Not connected yet: follow the steps above,
-or open the pairing screen." with the same button. Different steps are posted in full at once. If taking a
+or open the pairing screen." with the same button. Different steps are posted in full at once. While the
+Bridge is off (as after installing), the steps start with switching on Bridge Enabled in Connection Setup, and
+the line saying AI apps already work through the token is left out. If taking a
 message fails, the message is kept and the bot says that something went wrong.
 
 Ignored entirely (no question, no line): the bot's own posts, notifications, emails, messages by other bots,
