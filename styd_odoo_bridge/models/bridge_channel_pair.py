@@ -286,7 +286,7 @@ def decide_url(rec, token, decision):
 
 # Fields of the screen that only show things (filled by default_get on Odoo 15
 # to 18, recomputed by the form on 19 and 20).
-PAGE_FIELDS = ("pair_code", "has_pair_code", "intro_html", "steps_html", "code_title_html", "code_note_html",
+PAGE_FIELDS = ("page_title", "pair_code", "has_pair_code", "intro_html", "steps_html", "code_title_html", "code_note_html",
                "owner_admin_html", "poll_key", "poll_watch", "pairings_html", "bridge_enabled")
 # How often the screen asks whether something changed, and for how long at most.
 POLL_INTERVAL_S = 3
@@ -313,6 +313,7 @@ class StydOdooBridgeChannelWizard(models.TransientModel):
     # refused, cancelled or expired).
     pair_code = fields.Char(compute="_compute_page", string="Pairing code")
     has_pair_code = fields.Boolean(compute="_compute_page")
+    page_title = fields.Char(compute="_compute_page")
     intro_html = fields.Html(compute="_compute_page", sanitize=False)
     steps_html = fields.Html(compute="_compute_page", sanitize=False)
     code_title_html = fields.Html(compute="_compute_page", sanitize=False)
@@ -393,6 +394,14 @@ class StydOdooBridgeChannelWizard(models.TransientModel):
             for fname in PAGE_FIELDS:
                 record[fname] = values[fname]
 
+    @api.depends_context("lang")
+    def _compute_display_name(self):
+        # The breadcrumb and the browser tab: the screen's title in the user's
+        # language, never the technical "model,id" of this transient record.
+        title = text_mod.say("page_title", self._lang())
+        for record in self:
+            record.display_name = title
+
     @api.depends("approval_row_id")
     def _compute_approval(self):
         for record in self:
@@ -440,6 +449,7 @@ class StydOdooBridgeChannelWizard(models.TransientModel):
             % say(step, lang)
             for n, step in enumerate(keys, first))
         return {
+            "page_title": say("page_title", lang),
             "pair_code": code or False,
             "has_pair_code": bool(code),
             "intro_html": Markup('<p class="text-muted mb-2">%s</p>') % say("page_intro", lang),
@@ -589,7 +599,7 @@ class StydOdooBridgeChannelWizard(models.TransientModel):
         view_id = self.env.ref("styd_odoo_bridge.view_styd_bridge_channel_wizard_form").id
         action = {
             "type": "ir.actions.act_window",
-            "name": _("Connect without opening a port"),
+            "name": text_mod.say("page_title", self._lang()),
             "res_model": self._name,
             "view_mode": "form",
             "view_id": view_id,

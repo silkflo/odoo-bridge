@@ -30,7 +30,7 @@
                     <!-- Reloads the screen when a code is typed, approved, refused or expires. -->
                     <field name="poll_key" widget="styd_pairing_poll" nolabel="1" readonly="1"/>
                     <div class="oe_title">
-                        <h1>Connect without opening a port</h1>
+                        <h1><field name="page_title" nolabel="1" readonly="1"/></h1>
                         <field name="intro_html" nolabel="1" readonly="1"/>
                     </div>
 
