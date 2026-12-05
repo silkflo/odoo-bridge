@@ -1,14 +1,47 @@
 import hashlib
+import logging
+import re
 from datetime import datetime, timezone
 
 from odoo import models, release
 
+from .. import upgrade_guard
 from . import bridge_tz
+from .bridge_orm import model_has_access
+
+_logger = logging.getLogger(__name__)
+
+
+class DirectoryPageError(ValueError):
+    """A ``cursor`` or ``limit`` the user directory cannot use (answered 400)."""
+
+    def __init__(self, code, message):
+        super().__init__(code)
+        self.code = code
+        self.message = message
+
+
+DIRECTORY_CURSOR_RE = re.compile(r"^[0-9]{1,18}$")
+DIRECTORY_LIMIT_RE = re.compile(r"^[0-9]{1,6}$")
+LIKE_SPECIAL_RE = re.compile(r"([\\%_])")
 
 
 class StydOdooBridgeService(models.AbstractModel):
     _name = "styd.odoo.bridge.service"
     _description = "Speak To Your Database Bridge Service"
+
+    def _register_hook(self):
+        """Every registry load: drop the column DEFAULTs an upgrade left behind
+        when it stopped between its pre- and end- steps (upgrade_guard). A
+        single read when there is nothing to do; never blocks the load."""
+        res = super()._register_hook()
+        try:
+            with self.env.cr.savepoint():
+                if upgrade_guard.load_record(self.env.cr) is not None:
+                    upgrade_guard.drop_defaults(self.env.cr, leftover=True)
+        except Exception:
+            _logger.exception("STYD upgrade guard: could not drop the DEFAULTs left by an upgrade")
+        return res
 
     BRIDGE_VERSION = "0.3.0"
 
@@ -340,7 +373,14 @@ class StydOdooBridgeService(models.AbstractModel):
         self._icp_set("styd_odoo_bridge.token", False)
         return True
 
-    def _get_connector_owner_user_id(self):
+    def _get_connector_owner_user_id(self, owner_uid=None):
+        # The outbound channel runs owner-only reads for the pairing's own owner
+        # (the connector owner chosen at pairing), passed as an explicit argument.
+        if owner_uid:
+            try:
+                return int(owner_uid)
+            except Exception:
+                return None
         raw = self._get_icp().get_param("styd_odoo_bridge.connector_owner_user_id", default="")
         if not raw:
             return None
@@ -349,8 +389,8 @@ class StydOdooBridgeService(models.AbstractModel):
         except Exception:
             return None
 
-    def _get_connector_owner(self):
-        user_id = self._get_connector_owner_user_id()
+    def _get_connector_owner(self, owner_uid=None):
+        user_id = self._get_connector_owner_user_id(owner_uid)
         if not user_id:
             raise ValueError(
                 "Bridge connector owner is not configured. "
@@ -371,7 +411,7 @@ class StydOdooBridgeService(models.AbstractModel):
     def _get_database_uuid(self):
         return self._get_icp().get_param("database.uuid", default="") or None
 
-    def _get_bridge_tz(self):
+    def _get_bridge_tz(self, owner_uid=None):
         """IANA time zone the bridge reports and applies with tz_mode="company".
 
         Odoo has no company time zone field, so this uses, in order: the
@@ -379,7 +419,7 @@ class StydOdooBridgeService(models.AbstractModel):
         partner, the main company partner's time zone, then UTC.
         """
         candidates = []
-        user_id = self._get_connector_owner_user_id()
+        user_id = self._get_connector_owner_user_id(owner_uid)
         if user_id:
             user = self.env["res.users"].sudo().browse(user_id)
             if user.exists():
@@ -423,7 +463,15 @@ class StydOdooBridgeService(models.AbstractModel):
             "odoo_user_directory_v1",
             "odoo_capability_snapshot_v1",
             "tz_aware_v1",
+            "odoo_user_directory_paging_v1",
         ]
+
+    def _get_module_version(self):
+        """This add-on's own version, ``x.y.z`` from its manifest (the same value as
+        the channel hello's ``module_version``). ``bridge_version`` is the version of
+        the HTTP payloads and does not change with the add-on."""
+        from .bridge_channel import module_version
+        return module_version()
 
     def _get_group_xmlid_map(self, groups):
         xmlid_map = {}
@@ -512,10 +560,10 @@ class StydOdooBridgeService(models.AbstractModel):
 
         return {
             "model": model_name,
-            "read": bool(model.check_access_rights("read", raise_exception=False)),
-            "write": bool(model.check_access_rights("write", raise_exception=False)),
-            "create": bool(model.check_access_rights("create", raise_exception=False)),
-            "unlink": bool(model.check_access_rights("unlink", raise_exception=False)),
+            "read": model_has_access(model, "read"),
+            "write": model_has_access(model, "write"),
+            "create": model_has_access(model, "create"),
+            "unlink": model_has_access(model, "unlink"),
         }
 
     def _build_model_access_payload(self, user):
@@ -841,7 +889,7 @@ class StydOdooBridgeService(models.AbstractModel):
                 })
         return payload    
 
-    def _build_configuration_hints_payload(self):
+    def _build_configuration_hints_payload(self, owner_uid=None):
         return {
             "base_url": self._get_base_url(),
             "database_uuid": self._get_database_uuid(),
@@ -849,7 +897,7 @@ class StydOdooBridgeService(models.AbstractModel):
             "odoo_series": self._get_odoo_series(),
             "edition": self._get_edition(),
             "multi_company_enabled": self.env["res.company"].sudo().search_count([]) > 1,
-            "timezone": self._get_bridge_tz(),
+            "timezone": self._get_bridge_tz(owner_uid),
         }
 
     def _build_business_capability_snapshot(self, installed_modules):
@@ -897,13 +945,39 @@ class StydOdooBridgeService(models.AbstractModel):
             "multi_company": len(company_scope.get("allowed_company_ids", [])) > 1,
         }
 
-    def _build_user_directory_payload(self):
-        users = self.env["res.users"].sudo().search(
-            [("active", "=", True)],
-            limit=self.USER_DIRECTORY_LIMIT,
-            order="name asc",
-        )
+    def _directory_after_id(self, cursor):
+        """The user id a directory page starts after (0: the first page)."""
+        if cursor is None or cursor == "":
+            return 0
+        if not isinstance(cursor, str) or not DIRECTORY_CURSOR_RE.match(cursor):
+            raise DirectoryPageError("invalid_cursor", "cursor must be the next_cursor of the previous page.")
+        return int(cursor)
 
+    def _directory_page_size(self, limit):
+        """Users per page: USER_DIRECTORY_LIMIT by default, and at most."""
+        if limit is None or limit == "":
+            return self.USER_DIRECTORY_LIMIT
+        if isinstance(limit, str) and DIRECTORY_LIMIT_RE.match(limit):
+            limit = int(limit)
+        if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
+            raise DirectoryPageError("invalid_limit", "limit must be a whole number, 1 or more.")
+        return min(limit, self.USER_DIRECTORY_LIMIT)
+
+    def _build_user_directory_page(self, cursor=None, limit=None):
+        """One page of the active users, in id order: ``(users, next_cursor)``.
+        ``next_cursor`` is None on the last page; any other value is passed back
+        as ``cursor`` to read the next page."""
+        after_id = self._directory_after_id(cursor)
+        size = self._directory_page_size(limit)
+        users = self.env["res.users"].sudo().search(
+            [("active", "=", True), ("id", ">", after_id)], limit=size + 1, order="id asc")
+        next_cursor = str(users[size - 1].id) if len(users) > size else None
+        return self._build_directory_users(users[:size]), next_cursor
+
+    def _build_user_directory_payload(self, cursor=None, limit=None):
+        return self._build_user_directory_page(cursor=cursor, limit=limit)[0]
+
+    def _build_directory_users(self, users):
         payload = []
         for user in users:
             partner = user.partner_id.sudo() if user.partner_id else None
@@ -926,27 +1000,29 @@ class StydOdooBridgeService(models.AbstractModel):
 
         return payload
 
-    def _build_health_payload(self):
+    def _build_health_payload(self, owner_uid=None):
         return {
             "ok": True,
             "bridge_version": self.BRIDGE_VERSION,
+            "module_version": self._get_module_version(),
             "odoo_version": self._get_odoo_version(),
             "odoo_series": self._get_odoo_series(),
             "edition": self._get_edition(),
             "database_uuid": self._get_database_uuid(),
             "server_time_utc": self._utc_now_iso(),
-            "timezone": self._get_bridge_tz(),
+            "timezone": self._get_bridge_tz(owner_uid),
             "supported_features": self._get_supported_features(),
         }
 
-    def _build_security_snapshot_payload(self):
-        user = self._get_connector_owner()
+    def _build_security_snapshot_payload(self, owner_uid=None):
+        user = self._get_connector_owner(owner_uid)
 
         company_scope = self._build_company_scope_payload(user)
         model_access = self._build_model_access_payload(user)
 
         payload = {
             "bridge_version": self.BRIDGE_VERSION,
+            "module_version": self._get_module_version(),
             "snapshot_version": 1,
             "generated_at_utc": self._utc_now_iso(),
             "instance": {
@@ -965,15 +1041,43 @@ class StydOdooBridgeService(models.AbstractModel):
 
         return payload
 
-    def _build_user_directory_snapshot_payload(self):
+    def _build_user_directory_snapshot_payload(self, cursor=None, limit=None):
+        """/users/directory body: one page of active users (``next_cursor`` null on
+        the last page). Without ``cursor``, the first page."""
+        users, next_cursor = self._build_user_directory_page(cursor=cursor, limit=limit)
         return {
             "bridge_version": self.BRIDGE_VERSION,
             "snapshot_version": 1,
             "generated_at_utc": self._utc_now_iso(),
-            "users": self._build_user_directory_payload(),
+            "users": users,
+            "next_cursor": next_cursor,
         }
 
-    def _build_capability_snapshot_payload(self):
+    def _build_user_search_payload(self, query):
+        """/users/search body: active users whose login, name or email contains
+        the query (any case), searched among all users, at most
+        USER_DIRECTORY_LIMIT of them in id order (``truncated`` when more match)."""
+        q = str(query or "").strip()
+        domain = [("active", "=", True)]
+        if q:
+            pattern = "%" + LIKE_SPECIAL_RE.sub(r"\\\1", q) + "%"
+            domain += ["|", "|", ("login", "=ilike", pattern), ("name", "=ilike", pattern),
+                       ("email", "=ilike", pattern)]
+        found = self.env["res.users"].sudo().search(
+            domain, limit=self.USER_DIRECTORY_LIMIT + 1, order="id asc")
+        users = self._build_directory_users(found[:self.USER_DIRECTORY_LIMIT])
+
+        return {
+            "bridge_version": self.BRIDGE_VERSION,
+            "snapshot_version": 1,
+            "generated_at_utc": self._utc_now_iso(),
+            "query": query or "",
+            "count": len(users),
+            "truncated": len(found) > self.USER_DIRECTORY_LIMIT,
+            "users": users,
+        }
+
+    def _build_capability_snapshot_payload(self, owner_uid=None):
         installed_modules = self._build_installed_modules_payload()
         available_models = self._build_available_models_payload()
         fields_payload = self._build_fields_payload()
@@ -990,13 +1094,13 @@ class StydOdooBridgeService(models.AbstractModel):
                 "odoo_version": self._get_odoo_version(),
                 "odoo_series": self._get_odoo_series(),
                 "edition": self._get_edition(),
-                "timezone": self._get_bridge_tz(),
+                "timezone": self._get_bridge_tz(owner_uid),
             },
             "installed_modules": installed_modules,
             "available_models": available_models,
             "fields": fields_payload,
             "relations": relations_payload,
             "selection_values": selection_values_payload,
-            "configuration_hints": self._build_configuration_hints_payload(),
+            "configuration_hints": self._build_configuration_hints_payload(owner_uid),
             "business_capability_snapshot": self._build_business_capability_snapshot(installed_modules),
         }
