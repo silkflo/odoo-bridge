@@ -7,7 +7,7 @@ from odoo.tests.common import TransactionCase
 
 from odoo.addons.styd_odoo_bridge.models.bridge_orm import StydOrmError
 
-EXPECTED_MANIFEST_VERSION = "16.0.0.10.2"
+EXPECTED_MANIFEST_VERSION = "16.0.0.11.1"
 
 
 @tagged("post_install", "-at_install")
@@ -341,6 +341,15 @@ class TestStydOrmBridge(TransactionCase):
             "project.project", "project.task", "project.tags",
             "mrp.production", "mrp.workorder", "mrp.bom", "mrp.bom.line", "mrp.routing",
             "maintenance.equipment", "maintenance.request", "maintenance.team",
+            # What STYD reads on an API key
+            "pos.order", "pos.order.line", "pos.session", "pos.config", "pos.payment",
+            "pos.payment.method", "report.pos.order", "restaurant.table",
+            "account.bank.statement", "account.bank.statement.line", "account.partial.reconcile",
+            "account.analytic.line", "account.analytic.account", "account.analytic.plan",
+            "stock.valuation.layer", "mrp.workcenter", "mrp.workcenter.productivity",
+            "mrp.workcenter.productivity.loss", "mrp.routing.workcenter", "mrp.unbuild",
+            "project.task.type", "project.project.stage", "project.milestone", "project.update",
+            "res.currency.rate",
         }
         self.assertEqual(set(self.orm.MODEL_ALLOWLIST), expected)
         forbidden = {
