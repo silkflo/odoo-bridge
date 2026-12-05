@@ -1,5 +1,3 @@
-import datetime
-import decimal
 import hashlib
 import hmac
 import json
@@ -8,27 +6,15 @@ import logging
 from odoo import SUPERUSER_ID, api, http
 from odoo.http import request
 
+from odoo.addons.styd_odoo_bridge.models.bridge_service import DirectoryPageError
 from odoo.addons.styd_odoo_bridge.models.bridge_orm import (
     ORM_ACCESS_MODE,
+    ORM_INTERNAL_CTX_KEYS,
     StydOrmError,
+    _json_default,
 )
 
 _logger = logging.getLogger(__name__)
-
-
-def _json_default(value):
-    """Best-effort JSON serializer for ORM values (dates, bytes, Decimal).
-
-    Existing Phase 1-3 payloads contain only plain JSON types, so this is never
-    invoked for them and their serialized output is byte-for-byte unchanged.
-    """
-    if isinstance(value, (datetime.datetime, datetime.date)):
-        return value.isoformat()
-    if isinstance(value, (bytes, bytearray, memoryview)):
-        return None
-    if isinstance(value, decimal.Decimal):
-        return float(value)
-    return str(value)
 
 
 class StydBridgeApi(http.Controller):
@@ -225,30 +211,17 @@ class StydBridgeApi(http.Controller):
 
         return {"ok": True}
 
+    def _clean_model(self, name):
+        """``name`` with sudo, and without the module's internal context keys
+        (member rights, the connector owner): a request never sets them."""
+        model = request.env[name].sudo()
+        return model.with_context({k: v for k, v in model.env.context.items() if k not in ORM_INTERNAL_CTX_KEYS})
+
     def _get_service(self):
-        return request.env["styd.odoo.bridge.service"].sudo()
+        return self._clean_model("styd.odoo.bridge.service")
 
     def _build_user_search_payload(self, service, query):
-        directory = service._build_user_directory_snapshot_payload()
-        users = directory.get("users", [])
-
-        q = str(query or "").strip().lower()
-        if q:
-            users = [
-                user for user in users
-                if q in str(user.get("login") or "").lower()
-                or q in str(user.get("name") or "").lower()
-                or q in str(user.get("email") or "").lower()
-            ]
-
-        return {
-            "bridge_version": directory.get("bridge_version"),
-            "snapshot_version": directory.get("snapshot_version"),
-            "generated_at_utc": directory.get("generated_at_utc"),
-            "query": query or "",
-            "count": len(users),
-            "users": users,
-        }
+        return service._build_user_search_payload(query)
 
     @http.route(
         "/styd_bridge/v1/health",
@@ -320,7 +293,11 @@ class StydBridgeApi(http.Controller):
         service = self._get_service()
 
         try:
-            payload = service._build_user_directory_snapshot_payload()
+            payload = service._build_user_directory_snapshot_payload(
+                cursor=kwargs.get("cursor"), limit=kwargs.get("limit"))
+        except DirectoryPageError as exc:
+            self._audit_log(endpoint, "denied", exc.code, 400)
+            return self._error_response(exc.code, exc.message, status=400)
         except Exception as exc:
             self._audit_log(endpoint, "error", "user_directory_build_failed", 500, str(exc))
             return self._error_response(
@@ -393,7 +370,7 @@ class StydBridgeApi(http.Controller):
     # Read-only ORM endpoints (Phase 5B MVP)
     # ------------------------------------------------------------------
     def _get_orm(self):
-        return request.env["styd.odoo.bridge.orm"].sudo()
+        return self._clean_model("styd.odoo.bridge.orm")
 
     def _parse_json_body(self):
         """Parse the request body as a JSON object. Returns {} for an empty
@@ -499,6 +476,8 @@ class StydBridgeApi(http.Controller):
                 order=body.get("order"),
                 tz=body.get("tz"),
                 tz_mode=body.get("tz_mode"),
+                lang=body.get("lang"),
+                company_ids=body.get("company_ids"),
             )
         except StydOrmError as exc:
             self._audit_log(endpoint, "denied", exc.code, 400, "model=%s" % str(model)[:64])
@@ -543,6 +522,8 @@ class StydBridgeApi(http.Controller):
                 order=body.get("order"),
                 tz=body.get("tz"),
                 tz_mode=body.get("tz_mode"),
+                lang=body.get("lang"),
+                company_ids=body.get("company_ids"),
             )
         except StydOrmError as exc:
             self._audit_log(endpoint, "denied", exc.code, 400, "model=%s" % str(model)[:64])
