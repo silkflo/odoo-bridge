@@ -95,6 +95,18 @@
                                     rights, once their Speak To Your Database account is linked to that Odoo user.
                                     The assistant needs the outbound channel to be paired. Off by default.
                                 </div>
+                                <field name="styd_discuss_pairing_missing" invisible="1"/>
+                                <div class="alert alert-warning mt-2 mb-0" role="alert"
+                                     id="styd_discuss_needs_outbound"
+                                     attrs="{'invisible': ['|', ('styd_discuss_enabled', '=', False), ('styd_discuss_pairing_missing', '=', False)]}">
+                                    <strong>Discuss needs the outbound connection</strong> (no port to open).
+                                    Show a pairing code, enter it in Speak To Your Database, then approve the pairing.
+                                    <div class="mt-2">
+                                        <button name="%(styd_odoo_bridge.action_styd_bridge_channel)d" type="action"
+                                                string="Set up the outbound connection" icon="fa-arrow-right"
+                                                class="btn-link p-0"/>
+                                    </div>
+                                </div>
                             </div>
                         </div>
 
