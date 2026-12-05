@@ -1,6 +1,6 @@
 import secrets
 
-from odoo import api, fields, models
+from odoo import _, api, fields, models
 from odoo.exceptions import AccessError
 
 
@@ -50,10 +50,10 @@ class StydOdooBridgeSetupWizard(models.TransientModel):
     has_generated_token = fields.Boolean(compute="_compute_generated_token")
 
     def _check_admin(self):
-        """Buttons and form values are for Odoo administrators only: they run
-        through sudo helpers, so an RPC call by anyone else is refused."""
+        """Every button and the form's values are for Odoo administrators only:
+        they run through sudo helpers, so an RPC call by anyone else is refused."""
         if not (self.env.su or self.env.user._is_system()):
-            raise AccessError("Only an Odoo administrator can manage the Speak To Your Database Bridge.")
+            raise AccessError(_("Only an Odoo administrator can manage the Speak To Your Database Bridge."))
 
     @api.model
     def default_get(self, fields_list):
@@ -192,3 +192,9 @@ class StydOdooBridgeSetupWizard(models.TransientModel):
         # Revoking the token disables the bridge as a safe default.
         self._set_param("styd_odoo_bridge.enabled", "False")
         return self._reopen()
+
+    def action_open_access_logs(self):
+        self._check_admin()
+        return self.env["ir.actions.actions"]._for_xml_id(
+            "styd_odoo_bridge.action_styd_bridge_access_log"
+        )

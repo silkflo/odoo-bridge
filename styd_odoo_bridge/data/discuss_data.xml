@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- The Discuss assistant's bot (styd_odoo_bridge.partner_styd_bot) is not a
+         record of this file: res.partner has required fields from modules this
+         one does not depend on (account), and an upgrade loads this module before
+         them. It is created from code once every module is loaded: see
+         ensure_bot in models/bridge_discuss.py. -->
+
+    <!-- The Discuss job: sends pending questions out over the outbound channel,
+         posts the answers that arrived, closes questions with no answer in time.
+         A new question or answer triggers it at once; the minute is a fallback. -->
+    <record id="ir_cron_styd_discuss" model="ir.cron">
+        <field name="name">Speak To Your Database: Discuss assistant</field>
+        <field name="model_id" ref="model_styd_discuss_question"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_process()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">minutes</field>
+        <field name="numbercall">-1</field>
+        <field name="active" eval="True"/>
+    </record>
+</odoo>
