@@ -13,6 +13,7 @@ import logging
 import time
 
 from odoo import SUPERUSER_ID, api, fields, models
+from odoo.tools import email_normalize
 
 from . import bridge_channel_protocol as proto
 
@@ -20,6 +21,25 @@ _logger = logging.getLogger(__name__)
 
 # States the leader streams (a pairing waiting for approval refuses every request).
 STREAM_STATES = ("active", "waiting_approval")
+# Channel conditions under which an approved pairing does not work (STYD does not
+# know it, another database holds it, the module is too old, a copy).
+BROKEN_STATUS = ("not_paired", "pairing_moved", "module_too_old", "protocol_unsupported", "database_copied")
+# Settings > Speak To Your Database > Workspace answering in Discuss (a pairing id).
+ICP_DISCUSS_PAIRING = "styd_odoo_bridge.discuss_pairing_id"
+
+
+def _param(env):
+    """The chosen "Workspace answering in Discuss" (a pairing id, or "")."""
+    icp = env["ir.config_parameter"].sudo()
+    value = icp.get_str(ICP_DISCUSS_PAIRING) if hasattr(icp, "get_str") else icp.get_param(ICP_DISCUSS_PAIRING)
+    return (value or "").strip()
+
+
+def _set_param(env, value):
+    icp = env["ir.config_parameter"].sudo()
+    # ``set_str`` since Odoo 20 (``set_param`` before).
+    return icp.set_str(ICP_DISCUSS_PAIRING, value) if hasattr(icp, "set_str") \
+        else icp.set_param(ICP_DISCUSS_PAIRING, value)
 
 
 class StydOdooBridgePairing(models.Model):
@@ -178,6 +198,107 @@ class StydOdooBridgePairing(models.Model):
         return rows
 
     # ------------------------------------------------------------------
+    # one pairing per STYD workspace (0.11.2)
+    # ------------------------------------------------------------------
+    def _is_broken(self):
+        """STYD does not know this pairing, or it cannot work here: never shown as
+        connected."""
+        self.ensure_one()
+        return (self.status_code or "") in BROKEN_STATUS
+
+    def _same_workspace(self, other):
+        """``other`` is a pairing of the same STYD workspace as this one. The
+        workspace id STYD sends decides. A row without one (an older STYD) matches
+        on the workspace name only when it does not work anyway (unpaired, or STYD
+        does not know it): a working pairing is never taken for another one."""
+        self.ensure_one()
+        if self.workspace_ref and other.workspace_ref:
+            return self.workspace_ref == other.workspace_ref
+        name = (self.workspace_label or "").strip()
+        if not name or name != (other.workspace_label or "").strip():
+            return False
+        return other.state == "revoked" or other._is_broken()
+
+    def _retire_replaced(self):
+        """This pairing was just approved: every OLDER row of the same STYD workspace
+        (a restore or a new pairing of that workspace) is removed, with one access
+        log row each. Nothing is sent to STYD (it already dropped the old pairing
+        when the connection was archived or restored). Returns how many."""
+        self.ensure_one()
+        if self.state != "active":
+            return 0
+        older = self.search([("id", "<", self.id), ("state", "in", ("waiting_approval", "active", "revoked"))])
+        retired = older.filtered(lambda p: self._same_workspace(p))
+        chosen = _param(self.env)
+        for old in retired:
+            old._audit("retire", "denied", "replaced",
+                       "replaced by a newer pairing of the same STYD workspace (%s)" % self.pairing_id)
+            _logger.info("STYD channel: pairing %s retired, replaced by %s", old.pairing_id, self.pairing_id)
+            if chosen and chosen == old.pairing_id:
+                _set_param(self.env, self.pairing_id)
+        retired.unlink()
+        self._sync_discuss_pairing()
+        return len(retired)
+
+    @api.model
+    def _retire_duplicates(self):
+        """Upgrade to 0.11.2: for each approved pairing of this database, newest
+        first, the older rows of the same workspace are removed (see
+        ``_retire_replaced``). Rows of other workspaces stay. Returns how many."""
+        count = 0
+        db = self._current_database()
+        for rec in self.search([("state", "=", "active")], order="id desc"):
+            if rec.exists() and rec._database_matches(db):
+                count += rec._retire_replaced()
+        self._sync_discuss_pairing()
+        return count
+
+    def _workspace_key(self):
+        self.ensure_one()
+        name = (self.workspace_label or "").strip()
+        return self.workspace_ref or ("name:%s" % name if name else "id:%s" % self.pairing_id)
+
+    @api.model
+    def _discuss_workspaces(self):
+        """The approved pairings Discuss may ask through: one per STYD workspace
+        (its newest approved pairing that works, else its newest)."""
+        rows = self.search(self._approved_domain(), order="id desc")
+        healthy = rows.filtered(lambda p: not p._is_broken())
+        out, seen = self.browse(), set()
+        for p in healthy + (rows - healthy):
+            key = p._workspace_key()
+            if key not in seen:
+                seen.add(key)
+                out |= p
+        return out
+
+    @api.model
+    def _discuss_pairing(self, ref=None):
+        """The pairing Discuss asks through: the workspace chosen in Settings while
+        it is approved, else the only workspace's; None when several workspaces are
+        approved and none of them is chosen."""
+        if ref is None:
+            ref = _param(self.env)
+        workspaces = self._discuss_workspaces()
+        if ref:
+            chosen = self.search([("pairing_id", "=", ref)] + self._approved_domain(), limit=1)
+            if chosen:
+                key = chosen._workspace_key()
+                return workspaces.filtered(lambda p: p._workspace_key() == key)[:1] or chosen
+        return workspaces if len(workspaces) == 1 else None
+
+    @api.model
+    def _sync_discuss_pairing(self):
+        """Keep "Workspace answering in Discuss" right: the only approved workspace
+        when there is one; emptied when the chosen one is gone and several remain."""
+        ref = _param(self.env)
+        pairing = self._discuss_pairing(ref)
+        value = pairing.pairing_id if pairing else ""
+        if value != ref:
+            _set_param(self.env, value)
+        return value
+
+    # ------------------------------------------------------------------
     # approval (automatic on the same verified email, or by an administrator)
     # ------------------------------------------------------------------
     def _requester(self):
@@ -197,15 +318,25 @@ class StydOdooBridgePairing(models.Model):
         login of the administrator who showed the code. Only for a pairing waiting
         for approval, acknowledged by the hub, of this database."""
         self.ensure_one()
+        return not self._auto_approve_blocker()
+
+    def _auto_approve_blocker(self):
+        """Why this pairing is not approved automatically, or "" when it is:
+        ``no_email`` (STYD sent no verified email for the person who typed the
+        code), ``not_requester`` (whoever showed the code is no longer an Odoo
+        administrator), ``other_email`` (another email than theirs), ``state``."""
+        self.ensure_one()
+        if self.state != "waiting_approval" or not self.ack_confirmed or not self._database_matches():
+            return "state"
         email = (self.claimant_email or "").strip().lower()
-        if not email or self.state != "waiting_approval" or not self.ack_confirmed \
-                or not self._database_matches():
-            return False
+        if not email:
+            return "no_email"
         user = self._requester()
         if not user:
-            return False
-        theirs = {(user.email or "").strip().lower(), (user.login or "").strip().lower()} - {""}
-        return email in theirs
+            return "not_requester"
+        theirs = {(email_normalize(user.email or "") or (user.email or "").strip()).lower(),
+                  (user.login or "").strip().lower()} - {""}
+        return "" if email in theirs else "other_email"
 
     def _approve(self, uid, how):
         """Approved (``how``: auto, page or discuss): STYD may read from now on.
@@ -228,6 +359,8 @@ class StydOdooBridgePairing(models.Model):
         }[how]
         self._audit("approve", "granted", "approved_auto" if how == "auto" else "approved", detail, uid)
         _logger.info("STYD channel: pairing %s approved (%s) for uid %s", self.pairing_id, how, uid)
+        # A restore or a new pairing of the same workspace: the older rows go.
+        self._retire_replaced()
 
     def _audit(self, op, outcome, reason_code, detail, uid=0):
         """One access log row for a pairing decision (never a secret)."""
@@ -269,6 +402,7 @@ class StydOdooBridgePairing(models.Model):
             "status_code": "revoked",
             "status_since": fields.Datetime.now(),
         })
+        self._sync_discuss_pairing()
 
     @api.autovacuum
     def _gc_expired_pair_sessions(self):

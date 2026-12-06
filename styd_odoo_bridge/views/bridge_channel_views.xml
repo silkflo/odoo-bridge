@@ -16,7 +16,10 @@
                             attrs="{'invisible': ['|', '|', ('has_pair_code', '=', True), ('is_connected', '=', False), ('bridge_enabled', '=', False)]}"/>
                     <button name="action_cancel_code" type="object" string="Cancel the code"
                             attrs="{'invisible': [('has_pair_code', '=', False)]}"/>
-                    <button name="action_refresh" type="object" string="Refresh"/>
+                    <!-- The screen refreshes itself while a code waits; this is the
+                         same reload by hand. -->
+                    <button name="action_refresh" type="object" string="I typed the code — show the approval"
+                            attrs="{'invisible': [('has_pair_code', '=', False)]}"/>
                 </header>
                 <sheet>
                     <field name="has_pair_code" invisible="1"/>
@@ -25,6 +28,7 @@
                     <field name="is_connected" invisible="1"/>
                     <field name="owner_is_admin" invisible="1"/>
                     <field name="poll_watch" invisible="1"/>
+                    <field name="has_stale" invisible="1"/>
                     <!-- The title of the new form (breadcrumb, browser tab): Odoo 15 and 16
                          only fill what the view lists. -->
                     <field name="display_name" invisible="1"/>
@@ -57,6 +61,12 @@
                                     class="btn-secondary"
                                     confirm="Disconnecting unpairs this STYD workspace from Odoo. Continue?"/>
                         </div>
+                    </div>
+
+                    <!-- 2b. Approved pairings STYD does not know any more (an archived
+                         connection): a warning, never "Connected". -->
+                    <div class="alert alert-warning" role="alert" attrs="{'invisible': [('has_stale', '=', False)]}">
+                        <field name="stale_html" nolabel="1" readonly="1"/>
                     </div>
 
                     <!-- 3. Not connected yet: three numbered steps (step 0, Turn on the
