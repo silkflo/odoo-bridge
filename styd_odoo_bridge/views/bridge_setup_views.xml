@@ -75,7 +75,8 @@
                         <li>In Speak To Your Database, open <strong>Settings</strong> &#8594;
                             <strong>Connections</strong> &#8594; <strong>Connect without opening a port</strong>
                             and enter the code.</li>
-                        <li>Back in Odoo, click <strong>Refresh</strong> and <strong>Approve</strong> the pairing.</li>
+                        <li>Back in Odoo, the pairing screen shows the request by itself: click
+                            <strong>Approve</strong>.</li>
                     </ol>
                     <button name="%(styd_odoo_bridge.action_styd_bridge_channel)d" type="action"
                             string="Connect without opening a port" class="btn-primary"
