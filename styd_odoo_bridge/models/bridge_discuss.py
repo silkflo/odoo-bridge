@@ -52,6 +52,8 @@ BOT_IMAGE = "styd_odoo_bridge/static/description/icon.png"
 CRON_XMLID = "styd_odoo_bridge.ir_cron_styd_discuss"
 PAIRING_ACTION_XMLID = "styd_odoo_bridge.action_styd_bridge_channel"
 SETUP_ACTION_XMLID = "styd_odoo_bridge.action_styd_bridge_setup"
+# Settings, opened on Speak To Your Database (the Discuss assistant settings).
+SETTINGS_ACTION_XMLID = "styd_odoo_bridge.action_styd_bridge_settings"
 
 ICP_DISCUSS_ENABLED = "styd_odoo_bridge.discuss_enabled"
 ICP_DISCUSS_AUDIENCE = "styd_odoo_bridge.discuss_audience"
@@ -63,6 +65,9 @@ ICP_RATE_DB_HOUR = "styd_odoo_bridge.discuss_rate_db_hour"
 ICP_ANSWER_IN_CHANNEL = "styd_odoo_bridge.discuss_answer_in_channel"
 
 AUDIENCES = ("all", "group", "users")
+# Lines that ask to change a setting of this module: an Odoo administrator gets
+# this version instead, with the button to Settings > Speak To Your Database.
+SETTINGS_LINES = {"disabled": "disabled_admin", "not_allowed": "not_allowed_admin"}
 DEFAULT_RATE_USER_HOUR = 30
 DEFAULT_RATE_DB_HOUR = 300
 BURST_USER_PER_MINUTE = 3
@@ -304,14 +309,12 @@ class StydDiscussQuestion(models.Model):
 
     @api.model
     def _resolve_pairing(self, settings):
-        """The pairing the assistant asks through: the chosen one, or the only one."""
+        """The pairing the assistant asks through: the workspace chosen in
+        Settings, or the only one (one row per STYD workspace: an older pairing
+        of the same workspace never makes it "several")."""
         if not settings["bridge_enabled"]:
             return None
-        Pairing = self.env["styd.odoo.bridge.pairing"].sudo()
-        pairings = Pairing.search(Pairing._approved_domain())
-        if settings["pairing_ref"]:
-            pairings = pairings.filtered(lambda p: p.pairing_id == settings["pairing_ref"])
-        return pairings if len(pairings) == 1 else None
+        return self.env["styd.odoo.bridge.pairing"].sudo()._discuss_pairing(settings["pairing_ref"]) or None
 
     @api.model
     def _rate_limit_key(self, user, settings):
@@ -356,6 +359,11 @@ class StydDiscussQuestion(models.Model):
             row = self.create(dict(base, state="blocked", outcome_code=key, finished_at=fields.Datetime.now()))
             if key == "not_connected":
                 body = self._not_connected_line(user, lang, settings, row=row)
+            elif key in SETTINGS_LINES and user.sudo().has_group("base.group_system"):
+                # An Odoo administrator gets the setting to change and the button
+                # to Settings; anyone else is told to ask them.
+                body = text_mod.guide_line([SETTINGS_LINES[key]], lang, screen_url(self.env, SETTINGS_ACTION_XMLID),
+                                           "open_settings")
             else:
                 body = text_mod.bot_line(key, lang)
             self._post_bot(channel, body, parent=None if own_chat else message)
@@ -417,10 +425,11 @@ class StydDiscussQuestion(models.Model):
             if is_admin and not settings["bridge_enabled"]:
                 return text_mod.guide_line(["bridge_off"], lang, screen_url(self.env, SETUP_ACTION_XMLID),
                                            "open_setup_screen")
-            ref = settings["pairing_ref"]
-            chosen = approved.filtered(lambda p: p.pairing_id == ref) if ref else approved
-            if is_admin and len(chosen) != 1:
-                return text_mod.guide_line(["choose_workspace"], lang)
+            # Several workspaces and none chosen: an administrator gets the
+            # setting and the button to Settings.
+            if is_admin and not Pairing._discuss_pairing(settings["pairing_ref"]):
+                return text_mod.guide_line(["choose_workspace"], lang, screen_url(self.env, SETTINGS_ACTION_XMLID),
+                                           "open_settings")
             return text_mod.bot_line("not_connected", lang)
         if not is_admin:
             return text_mod.guide_line(["ask_admin_setup"], lang)

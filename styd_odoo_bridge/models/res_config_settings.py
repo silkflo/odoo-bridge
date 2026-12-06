@@ -94,7 +94,8 @@ class ResConfigSettings(models.TransientModel):
         selection="_styd_discuss_pairing_selection",
         string="Workspace answering in Discuss",
         config_parameter="styd_odoo_bridge.discuss_pairing_id",
-        help="Needed only when this Odoo is paired with several Speak To Your Database workspaces.",
+        help="Set by itself when this Odoo is paired with one Speak To Your Database workspace; "
+             "choose one when it is paired with several.",
     )
     styd_discuss_rate_user_hour = fields.Integer(
         string="Questions per user per hour",
@@ -112,9 +113,12 @@ class ResConfigSettings(models.TransientModel):
         # called by others).
         if not self.env.user._is_system():
             return []
-        Pairing = self.env["styd.odoo.bridge.pairing"].sudo()
-        return [(p.pairing_id, p.workspace_label or p.pairing_id)
-                for p in Pairing.search([("state", "=", "active"), ("pairing_id", "!=", False)])]
+        # One line per approved STYD workspace of this database (its newest
+        # pairing): a restored connection is not listed twice.
+        workspaces = self.env["styd.odoo.bridge.pairing"].sudo()._discuss_workspaces()
+        names = [p.workspace_label or p.pairing_id for p in workspaces]
+        return [(p.pairing_id, name if names.count(name) == 1 else "%s (%s)" % (name, p.workspace_ref or p.pairing_id))
+                for p, name in zip(workspaces, names)]
 
     def _styd_discuss_has_pairing(self):
         Pairing = self.env["styd.odoo.bridge.pairing"].sudo()
@@ -170,6 +174,10 @@ class ResConfigSettings(models.TransientModel):
         res["styd_discuss_user_ids"] = [(6, 0, users.ids)]
         # Computed without dependencies: given here too, so a new form shows it.
         res["styd_discuss_pairing_missing"] = not self._styd_discuss_has_pairing()
+        # The workspace answering in Discuss: the chosen one while it is approved,
+        # else the only one (never an old pairing that is no longer listed).
+        pairing = self.env["styd.odoo.bridge.pairing"].sudo()._discuss_pairing()
+        res["styd_discuss_pairing"] = pairing.pairing_id if pairing else False
         return res
 
     def set_values(self):
