@@ -19,3 +19,4 @@ from . import test_join_link
 from . import test_contract_more
 from . import test_upgrade_safe_data
 from . import test_pairing_ux
+from . import test_pairing_restore

@@ -143,7 +143,9 @@ class TestDiscussGuide(DiscussCase):
         self.icp.set_param("styd_odoo_bridge.enabled", "True")
         other = self.make_pairing(label="Other")
         line = self.Question._not_connected_line(self.boss, "fr_FR")
-        self.assertEqual(self.lines(line), self.says("choose_workspace"))
+        # 0.11.2: the setting to change comes with the button to Settings.
+        self.assertEqual(self.lines(line), self.says("choose_workspace") + [self.link_line("open_settings")])
+        self.assert_action_link(line, discuss.SETTINGS_ACTION_XMLID, "open_settings")
         # Paired, a workspace chosen, nothing missing in Odoo (STYD said "not paired"): the plain line.
         self.icp.set_param(discuss.ICP_DISCUSS_PAIRING, other.pairing_id)
         for user in (self.boss, self.asker):
@@ -169,7 +171,8 @@ class TestDiscussGuide(DiscussCase):
         keys = ("setup_needed", "setup_repeat", "setup_step_bridge", "setup_step_code", "setup_step_styd",
                 "setup_step_approve", "token_connected",
                 "approve_pairing", "approve_step", "ask_admin_setup", "bridge_off", "choose_workspace",
-                "open_pairing_screen", "open_setup_screen", "pairing_waiting", "pairing_check", "pairing_decide")
+                "open_pairing_screen", "open_setup_screen", "pairing_waiting", "pairing_check", "pairing_decide",
+                "open_settings", "disabled_admin", "not_allowed_admin")
         fields_of = lambda t: {f for _, f, _, _ in string.Formatter().parse(t) if f}
         for key in keys:
             texts = text_mod.MESSAGES[key]
