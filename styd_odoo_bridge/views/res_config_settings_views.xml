@@ -148,7 +148,8 @@
                             <div class="o_setting_right_pane">
                                 <label for="styd_discuss_pairing"/>
                                 <div class="text-muted">
-                                    Only when this Odoo is paired with several Speak To Your Database workspaces.
+                                    Set by itself when this Odoo is paired with one Speak To Your Database
+                                    workspace. Choose one when it is paired with several.
                                 </div>
                                 <field name="styd_discuss_pairing"/>
                             </div>
