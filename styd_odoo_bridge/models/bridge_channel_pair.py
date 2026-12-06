@@ -287,9 +287,22 @@ def decide_url(rec, token, decision):
 # Fields of the screen that only show things (filled by default_get on Odoo 15
 # to 18, recomputed by the form on 19 and 20).
 PAGE_FIELDS = ("page_title", "pair_code", "has_pair_code", "intro_html", "steps_html", "code_title_html", "code_note_html",
-               "owner_admin_html", "poll_key", "poll_watch", "pairings_html", "bridge_enabled")
+               "owner_admin_html", "poll_key", "poll_watch", "pairings_html", "bridge_enabled", "stale_html", "has_stale")
 # How often the screen asks whether something changed, and for how long at most.
 POLL_INTERVAL_S = 3
+# Why a pairing waiting for approval was not approved automatically (the
+# approval box and the access log say it).
+AUTO_BLOCKER_TEXT = {
+    "no_email": "page_auto_no_email",
+    "other_email": "page_auto_other_email",
+    "not_requester": "page_auto_not_requester",
+}
+AUTO_BLOCKER_DETAIL = {
+    "no_email": "not approved automatically: STYD sent no verified email for the person who typed the code",
+    "other_email": "not approved automatically: the verified email is not the one of the administrator "
+                   "who showed the code",
+    "not_requester": "not approved automatically: whoever showed the code is no longer an administrator",
+}
 
 
 # ---------------------------------------------------------------------------
@@ -319,6 +332,10 @@ class StydOdooBridgeChannelWizard(models.TransientModel):
     code_title_html = fields.Html(compute="_compute_page", sanitize=False)
     code_note_html = fields.Html(compute="_compute_page", sanitize=False)
     owner_admin_html = fields.Html(compute="_compute_page", sanitize=False)
+    # Approved pairings STYD does not know (or that cannot work here): a warning,
+    # never the green "Connected" box.
+    stale_html = fields.Html(compute="_compute_page", sanitize=False)
+    has_stale = fields.Boolean(compute="_compute_page")
     # What the screen shows, as one string, and whether it waits for something:
     # the screen reloads itself when the string changes (poll_pairing).
     poll_key = fields.Char(compute="_compute_page")
@@ -441,6 +458,7 @@ class StydOdooBridgeChannelWizard(models.TransientModel):
         code = self._visible_code()
         key, watch = self._poll_state() if is_admin else ("", False)
         waiting = bool(self._waiting_pairing())
+        stale = self._stale_pairings()
         # Step 0 only while the Bridge is off: a fresh install starts there.
         current = 0 if not enabled else (3 if waiting else (2 if code else 1))
         keys = (("page_step_bridge",) if not enabled else ()) + (
@@ -464,6 +482,8 @@ class StydOdooBridgeChannelWizard(models.TransientModel):
             "poll_watch": watch,
             "pairings_html": self._render_pairings() if is_admin else Markup(""),
             "bridge_enabled": enabled,
+            "stale_html": self._render_stale(stale) if stale else False,
+            "has_stale": bool(stale),
         }
 
     def _visible_code(self):
@@ -508,14 +528,24 @@ class StydOdooBridgeChannelWizard(models.TransientModel):
         return self._pairings()
 
     def _connected_pairing(self):
-        """The newest approved pairing of this database."""
+        """The newest approved pairing of this database that STYD knows (one STYD
+        does not know is never shown as connected: see ``_stale_pairings``)."""
         if not self.env.user._is_system():
             return self._pairings()
         db = self._pairings()._current_database()
         for rec in self._pairings().search([("state", "=", "active")], order="id desc"):
-            if rec._database_matches(db):
+            if rec._database_matches(db) and not rec._is_broken():
                 return rec
         return self._pairings()
+
+    def _stale_pairings(self):
+        """Approved pairings of this database that do not work (STYD does not know
+        them, or the module is too old): shown as a warning."""
+        if not self.env.user._is_system():
+            return self._pairings()
+        db = self._pairings()._current_database()
+        return self._pairings().search([("state", "=", "active")], order="id desc").filtered(
+            lambda p: p._database_matches(db) and p._is_broken())
 
     def _approval_row(self):
         self.ensure_one()
@@ -525,7 +555,7 @@ class StydOdooBridgeChannelWizard(models.TransientModel):
     def _connected_row(self):
         self.ensure_one()
         rec = self._pairings().browse(self.connected_row_id).exists() if self.connected_row_id else self._pairings()
-        return rec if rec and rec.state == "active" else self._pairings()
+        return rec if rec and rec.state == "active" and not rec._is_broken() else self._pairings()
 
     def _render_approval(self, rec):
         """The request, at the top of the screen: who wants to connect."""
@@ -536,6 +566,22 @@ class StydOdooBridgeChannelWizard(models.TransientModel):
         html += Markup('<p class="mb-1">%s</p>') % text_mod.say("page_request_note", lang)
         html += Markup('<p class="text-muted small mb-0">%s</p>') % text_mod.say(
             "page_request_ref", lang, ref=rec.workspace_ref or "-", time=self._local_time(rec.paired_at))
+        # Why it was not approved automatically (the same verified email).
+        why = AUTO_BLOCKER_TEXT.get(rec._auto_approve_blocker())
+        if why:
+            html += Markup('<p class="text-muted small mb-0">%s</p>') % text_mod.say(why, lang)
+        return html
+
+    def _render_stale(self, recs):
+        lang = self._lang()
+        html = Markup("")
+        for rec in recs:
+            name = text_mod.delink(rec.workspace_label or rec.pairing_id or "-")
+            if rec.status_code == "not_paired":
+                html += Markup('<p class="mb-1"><strong>%s</strong></p>') % text_mod.say("page_stale", lang, name=name)
+            else:  # another database holds it, the module is too old, a copy
+                html += Markup('<p class="mb-1"><strong>%s</strong>: %s</p>') % (name, self._status_text(rec))
+        html += Markup('<p class="mb-0">%s</p>') % text_mod.say("page_stale_next", lang)
         return html
 
     def _render_connected(self, rec):
@@ -699,7 +745,7 @@ class StydOdooBridgeChannelWizard(models.TransientModel):
         self._check_admin()
         rec = self._approval_row()
         if not rec or not rec._database_matches():
-            raise UserError(_("This pairing is no longer waiting for approval. Click Refresh."))
+            raise UserError(_("This pairing is no longer waiting for approval. Reload the page."))
         rec._approve(self.env.uid, "page")
         self.env["styd.odoo.bridge.channel"]._trigger_keeper()
         return self._reopen()
@@ -710,7 +756,7 @@ class StydOdooBridgeChannelWizard(models.TransientModel):
         self._check_admin()
         rec = self._approval_row()
         if not rec:
-            raise UserError(_("This pairing is no longer waiting for approval. Click Refresh."))
+            raise UserError(_("This pairing is no longer waiting for approval. Reload the page."))
         unpair(self.env, rec, "refused", self.env.uid)
         return self._reopen()
 
@@ -720,7 +766,7 @@ class StydOdooBridgeChannelWizard(models.TransientModel):
         self._check_admin()
         rec = self._connected_row()
         if not rec:
-            raise UserError(_("This pairing is no longer connected. Click Refresh."))
+            raise UserError(_("This pairing is no longer connected. Reload the page."))
         unpair(self.env, rec, "admin", self.env.uid)
         return self._reopen()
 
@@ -734,10 +780,14 @@ class StydOdooBridgeChannelWizard(models.TransientModel):
         once when STYD sent the typer's verified email and it is the email (or
         login) of the administrator who showed the code; in every other case (no
         email, another email, an older STYD) that administrator approves it."""
-        if rec._same_verified_email():
+        blocker = rec._auto_approve_blocker()
+        if not blocker:
             rec._approve(rec.requested_uid, "auto")
             self._notify_auto_approved(rec)
             return "approved"
+        if blocker in AUTO_BLOCKER_DETAIL:
+            # The access log says why an administrator has to approve it.
+            rec._audit("auto_approve", "denied", "auto_" + blocker, AUTO_BLOCKER_DETAIL[blocker], rec.requested_uid)
         self._notify_waiting(rec)
         return "waiting"
 

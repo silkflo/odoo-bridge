@@ -101,7 +101,7 @@
                         </setting>
                         <setting
                             string="Workspace answering in Discuss"
-                            help="Only when this Odoo is paired with several Speak To Your Database workspaces."
+                            help="Set by itself when this Odoo is paired with one Speak To Your Database workspace. Choose one when it is paired with several."
                             id="styd_discuss_pairing_setting"
                             invisible="not styd_discuss_enabled"
                         >
@@ -126,5 +126,15 @@
                 </app>
             </xpath>
         </field>
+    </record>
+
+    <!-- Settings opened on Speak To Your Database: the button of the assistant's
+         replies that ask an administrator to change one of these settings. -->
+    <record id="action_styd_bridge_settings" model="ir.actions.act_window">
+        <field name="name">Settings</field>
+        <field name="res_model">res.config.settings</field>
+        <field name="view_mode">form</field>
+        <field name="target">inline</field>
+        <field name="context">{'module': 'styd_odoo_bridge', 'bin_size': False}</field>
     </record>
 </odoo>
