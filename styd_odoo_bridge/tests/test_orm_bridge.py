@@ -5,9 +5,9 @@ from odoo.modules.module import get_module_path
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
 
-from odoo.addons.styd_odoo_bridge.models.bridge_orm import StydOrmError
+from odoo.addons.styd_odoo_bridge.models.bridge_orm import ORM_OWN_RIGHTS_MODELS, StydOrmError
 
-EXPECTED_MANIFEST_VERSION = "20.0.0.11.2"
+EXPECTED_MANIFEST_VERSION = "20.0.0.12.0"
 
 
 @tagged("post_install", "-at_install")
@@ -43,12 +43,16 @@ class TestStydOrmBridge(TransactionCase):
         # res.users is deliberately NOT allowlisted (see bridge_orm.py); user
         # data is served only by the dedicated user-directory endpoints.
         self.assertNotIn("res.users", names)
-        # Optional-app models that are NOT installed in the base-only test DB are
-        # silently skipped (graceful), so they must not appear in the listing.
-        self.assertNotIn("sale.order", names)
-        self.assertNotIn("mrp.production", names)
+        # Optional-app models are listed exactly when their app is installed in this
+        # database, and silently skipped otherwise (graceful), whichever apps the
+        # test database has (Sales, Manufacturing...).
+        self.assertEqual(names, {m for m in self.orm.MODEL_ALLOWLIST if m in self.env})
+        for optional in ("sale.order", "mrp.production"):
+            self.assertEqual(optional in names, optional in self.env, optional)
         for m in models:
-            self.assertTrue(m["allowed"])
+            # (0.12: a model read as the connector owner's own user is "allowed"
+            #  only when that owner's rights allow it; none is set here.)
+            self.assertEqual(m["allowed"], m["model"] not in ORM_OWN_RIGHTS_MODELS, m["model"])
             self.assertIn("label", m)
             self.assertIn("transient", m)
 
@@ -350,6 +354,8 @@ class TestStydOrmBridge(TransactionCase):
             "mrp.workcenter.productivity.loss", "mrp.routing.workcenter", "mrp.unbuild",
             "project.task.type", "project.project.stage", "project.milestone", "project.update",
             "res.currency.rate",
+            # 0.12: read as the reader's own Odoo user, never sudo
+            "purchase.report", "product.supplierinfo",
         }
         self.assertEqual(set(self.orm.MODEL_ALLOWLIST), expected)
         forbidden = {

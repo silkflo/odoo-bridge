@@ -82,13 +82,21 @@ class TestHrRead(ChannelCase):
                 self.skipTest("hr_holidays and hr_attendance are not installed")
         Users = self.env["res.users"].with_context(no_reset_password=True)
         group_user = self.env.ref("base.group_user")
-        # Odoo 20: a new employee also gets the default user group, which brings the
-        # employee's own time off and attendance (the test sets the groups explicitly).
-        default_group = self.env.ref("base.default_user_group", raise_if_not_found=False)
+        # A plain employee: the groups Odoo's default user group brings WITHOUT demo data
+        # (hr_holidays_security.xml, hr_attendance_security.xml): own time off, own
+        # attendance. Not base.default_user_group itself: Odoo 20's demo data makes it
+        # imply Time Off Manager and HR Manager (hr_holidays_demo.xml, hr_demo.xml), and
+        # a Time Off Officer reads everyone's time off (rule hr_leave_rule_user_read).
+        own_groups = [self.env.ref(x, raise_if_not_found=False) for x in (
+            "hr_holidays.group_hr_holidays_employee", "hr_attendance.group_hr_attendance_own")]
         self.plain = Users.create({
             "name": "STYD HR plain", "login": "styd_hr_plain",
-            GROUPS: [Command.set([group_user.id] + (default_group.ids if default_group else []))],
+            GROUPS: [Command.set([group_user.id] + [g.id for g in own_groups if g])],
         })
+        for officer_group in ("hr.group_hr_user", "hr_holidays.group_hr_holidays_user",
+                              "hr_attendance.group_hr_attendance_officer"):
+            if self.env.ref(officer_group, raise_if_not_found=False):
+                self.assertFalse(self.plain.has_group(officer_group), "the plain employee is not an officer")
         officer_groups = [group_user, self.env.ref("hr.group_hr_user"),
                           self.env.ref("hr_holidays.group_hr_holidays_user")]
         attendance_officer = self.env.ref("hr_attendance.group_hr_attendance_officer", raise_if_not_found=False)

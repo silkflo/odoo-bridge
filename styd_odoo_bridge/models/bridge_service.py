@@ -7,6 +7,7 @@ from odoo import models, release
 
 from .. import upgrade_guard
 from . import bridge_tz
+from .bridge_orm import ORM_READ_CAPABILITIES
 
 _logger = logging.getLogger(__name__)
 
@@ -457,13 +458,15 @@ class StydOdooBridgeService(models.AbstractModel):
         return "enterprise" if module_count else "community"
 
     def _get_supported_features(self):
+        # 0.12: then the read capabilities (ORM_READ_CAPABILITIES, a closed list; STYD
+        # treats a name it does not know as absent, docs/CAPABILITIES_0_12.md).
         return [
             "security_snapshot_v1",
             "odoo_user_directory_v1",
             "odoo_capability_snapshot_v1",
             "tz_aware_v1",
             "odoo_user_directory_paging_v1",
-        ]
+        ] + list(ORM_READ_CAPABILITIES)
 
     def _get_module_version(self):
         """This add-on's own version, ``x.y.z`` from its manifest (the same value as

@@ -59,8 +59,9 @@ class TestReadGroupShape(TransactionCase):
         for case in CASES:
             result = self._bridge(case)
             self.assertEqual(
-                set(result), {"groups", "group_by", "aggregates", "returned_count", "limit"}
-                | ({"tz"} if case.get("tz") else set()),
+                set(result), {"groups", "group_by", "aggregates", "returned_count", "limit", "offset"}
+                | ({"tz"} if case.get("tz") else set())
+                | ({"groups_total"} if case["group_by"] else set()),  # 0.12: offset, groups_total
             )
             self.assertEqual(result["group_by"], case["group_by"])
             agg_names = [spec.split(":")[0] for spec in case["aggregates"]]
