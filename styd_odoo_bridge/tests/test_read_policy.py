@@ -9,7 +9,7 @@ from odoo.tests.common import TransactionCase
 from odoo.addons.styd_odoo_bridge.models.bridge_channel_executor import icp_set
 from odoo.addons.styd_odoo_bridge.models.bridge_orm import StydOrmError
 
-from .channel_common import GROUPS
+from .channel_common import GROUPS, english_fixture
 
 # The models STYD reads on an API key (HR has its own list).
 R2_MODELS = (
@@ -35,10 +35,11 @@ def _meta(**fields):
     return base
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestReadPolicy(TransactionCase):
     def setUp(self):
         super().setUp()
+        english_fixture(self)
         self.orm = self.env["styd.odoo.bridge.orm"].sudo()
 
     def assertCode(self, code, fn, *args, **kwargs):
@@ -205,7 +206,7 @@ class TestReadPolicy(TransactionCase):
                             group_by=["is_company"], company_ids=bad)
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestReadPolicyApps(TransactionCase):
     """Real reads when the apps are installed (the run with project and account)."""
 

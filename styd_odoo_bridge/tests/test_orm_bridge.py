@@ -5,9 +5,9 @@ from odoo.modules.module import get_module_path
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
 
-from odoo.addons.styd_odoo_bridge.models.bridge_orm import StydOrmError
+from odoo.addons.styd_odoo_bridge.models.bridge_orm import ORM_OWN_RIGHTS_MODELS, StydOrmError
 
-EXPECTED_MANIFEST_VERSION = "18.0.0.11.10"
+EXPECTED_MANIFEST_VERSION = "18.0.0.12.0"
 
 
 @tagged("post_install", "-at_install")
@@ -15,8 +15,9 @@ class TestStydOrmBridge(TransactionCase):
     """Unit tests for the read-only ORM bridge validators.
 
     These exercise the service-layer logic directly (no HTTP). They run on any
-    database, with or without business apps: only res.partner and res.company
-    are assumed to exist. The optional-app models (sale.order, account.move,
+    database, with or without business apps, demo data or a customer's own
+    modules: they create no record and read only what every database has (its
+    companies and their contacts). The optional-app models (sale.order, account.move,
     mrp.production, ...) are allowlisted and may or may not be installed; the
     graceful degradation of a missing one is asserted where one is missing.
     Full end-to-end coverage is left to the live STYD evals / manual curl checks
@@ -48,7 +49,9 @@ class TestStydOrmBridge(TransactionCase):
         for model_name in sorted(self.orm.MODEL_ALLOWLIST):
             self.assertEqual(model_name in names, model_name in self.env, model_name)
         for m in models:
-            self.assertTrue(m["allowed"])
+            # (0.12: a model read as the connector owner's own user is "allowed"
+            #  only when that owner's rights allow it; none is set here.)
+            self.assertEqual(m["allowed"], m["model"] not in ORM_OWN_RIGHTS_MODELS, m["model"])
             self.assertIn("label", m)
             self.assertIn("transient", m)
 
@@ -95,10 +98,11 @@ class TestStydOrmBridge(TransactionCase):
 
     # 5. search-read works for res.partner with safe fields
     def test_05_search_read_partner_safe(self):
-        self.env["res.partner"].create({"name": "STYD Test Partner"})
+        # The company's own contact: every database has it (no record is created).
+        name = self.env.company.partner_id.name
         result = self.orm._orm_search_read(
             "res.partner",
-            domain=[["name", "=", "STYD Test Partner"]],
+            domain=[["name", "=", name]],
             fields=["name", "email"],
             limit=10,
         )
@@ -127,7 +131,6 @@ class TestStydOrmBridge(TransactionCase):
 
     # 8. read-group works (company_type is not stored, so group on the stored "type")
     def test_08_read_group_partner(self):
-        self.env["res.partner"].create({"name": "STYD G1", "is_company": True})
         result = self.orm._orm_read_group(
             "res.partner",
             domain=[],
@@ -136,6 +139,7 @@ class TestStydOrmBridge(TransactionCase):
         )
         self.assertIn("groups", result)
         self.assertEqual(result["group_by"], ["type"])
+        self.assertGreaterEqual(result["returned_count"], 1, "the companies' own contacts")
         for g in result["groups"]:
             self.assertIn("count", g)
             self.assertIn("type", g)
@@ -193,7 +197,6 @@ class TestStydOrmBridge(TransactionCase):
 
     # 13. Phase 5H-D — an empty group_by is a VALID global aggregation (the fix).
     def test_13_read_group_empty_group_by_global(self):
-        self.env["res.partner"].create({"name": "STYD Global Agg"})
         result = self.orm._orm_read_group("res.partner", domain=[], group_by=[], aggregates=[])
         self.assertIn("groups", result)
         self.assertEqual(result["group_by"], [])
@@ -306,11 +309,12 @@ class TestStydOrmBridge(TransactionCase):
             "sale.order", "account.move", "mrp.production", "maintenance.request",
             "purchase.order", "crm.lead", "project.task", "stock.warehouse",
         ]
-        # Robust on any DB: assert only on those genuinely absent here.
+        # Robust on any DB: those genuinely absent here, plus one allowlisted name
+        # no database has, so the graceful path is always exercised (no skip).
+        absent = "x_styd_gate.absent_app_model"
+        self.patch(type(self.orm), "MODEL_ALLOWLIST", self.orm.MODEL_ALLOWLIST | {absent})
         missing = [m for m in candidates
-                   if m in self.orm.MODEL_ALLOWLIST and m not in self.env]
-        if not missing:
-            self.skipTest("all optional apps installed")
+                   if m in self.orm.MODEL_ALLOWLIST and m not in self.env] + [absent]
         listed = {m["model"] for m in self.orm._orm_list_models()}
         for model_name in missing:
             with self.assertRaises(StydOrmError) as cm:
@@ -351,6 +355,8 @@ class TestStydOrmBridge(TransactionCase):
             "mrp.workcenter.productivity.loss", "mrp.routing.workcenter", "mrp.unbuild",
             "project.task.type", "project.project.stage", "project.milestone", "project.update",
             "res.currency.rate",
+            # 0.12: read as the reader's own Odoo user, never sudo
+            "purchase.report", "product.supplierinfo",
         }
         self.assertEqual(set(self.orm.MODEL_ALLOWLIST), expected)
         forbidden = {
@@ -375,7 +381,6 @@ class TestStydOrmBridge(TransactionCase):
             self.assertFalse(hasattr(self.orm, "_" + writer), writer)
         self.assertEqual(self.orm.ACCESS_MODE, "sudo_company_scoped")
         # Behavioural: the read path leaves the row count unchanged.
-        self.env["res.partner"].create({"name": "STYD RO Probe"})
         before = self.env["res.partner"].search_count([])
         self.orm._orm_search_read("res.partner", fields=["name"], limit=50)
         self.orm._orm_read_group("res.partner", group_by=["type"], aggregates=[])

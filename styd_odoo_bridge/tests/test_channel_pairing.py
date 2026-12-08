@@ -14,7 +14,7 @@ from odoo.addons.styd_odoo_bridge.models import bridge_channel_protocol as proto
 from .channel_common import GROUPS, ChannelCase
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestChannelPairing(ChannelCase):
     def setUp(self):
         super().setUp()
@@ -53,7 +53,10 @@ class TestChannelPairing(ChannelCase):
     def test_01_secret_model_has_no_acl(self):
         Access = self.env["ir.access" if "ir.access" in self.env else "ir.model.access"].sudo()  # 20: ir.access
         for model in ("styd.odoo.bridge.pairing", "styd.odoo.bridge.channel.seen"):
-            self.assertFalse(Access.search([("model_id.model", "=", model)]), model)
+            # Its only row grants nothing (it keeps Odoo's "no access rules" warning out of the log).
+            rows = Access.search([("model_id.model", "=", model)])
+            self.assertFalse(rows.filtered(lambda a: a.perm_read or a.perm_write or a.perm_create or a.perm_unlink),
+                             model)
             with self.assertRaises(AccessError):
                 self.env[model].with_user(self.admin).search([])
         row = self.make_pairing()

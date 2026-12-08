@@ -16,7 +16,7 @@ from odoo.addons.styd_odoo_bridge.models.bridge_orm import ORM_HR_MODELS
 from .channel_common import GROUPS, ChannelCase, flush_env
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestChannelExecutor(ChannelCase):
     def setUp(self):
         super().setUp()

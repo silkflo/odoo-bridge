@@ -28,11 +28,21 @@ DATA_MODELS = {
 
 @tagged("post_install", "-at_install")
 class TestUpgradeSafeData(TransactionCase):
+    """Default: what the module ships, read as it is (no record, no schema change)."""
 
     def test_u01_data_files_create_technical_records_only(self):
         models = guard.data_record_models()
         self.assertNotIn("res.partner", models, "the bot partner is created from code, never from a data file")
         self.assertEqual({m: f for m, f in models.items() if m not in DATA_MODELS}, {})
+
+    def test_u05_registry_complete_at_runtime(self):
+        self.assertEqual(discuss._registry_lacks_required_columns(self.env, "res.partner"), [])
+
+
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
+class TestUpgradeSafeDataDeep(TransactionCase):
+    """Deep: the guard on a probe column added to ir_ui_view, and the bot contact
+    (which a customer's own required fields on contacts can keep from existing)."""
 
     def test_u02_foreign_required_fields_are_guarded(self):
         """With whatever is installed (account, website in the Docker tests), a
@@ -122,6 +132,3 @@ class TestUpgradeSafeData(TransactionCase):
         self.assertEqual(self.env.ref(discuss.BOT_XMLID), bot)
         self.assertEqual(Question._bot(), bot, "created once")
         self.assertEqual(self.env["res.partner"].sudo().search_count([("name", "=", discuss.BOT_NAME)]), 1)
-
-    def test_u05_registry_complete_at_runtime(self):
-        self.assertEqual(discuss._registry_lacks_required_columns(self.env, "res.partner"), [])

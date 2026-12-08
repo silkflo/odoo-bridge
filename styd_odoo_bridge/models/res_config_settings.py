@@ -1,6 +1,7 @@
 from odoo import _, fields, models
 from odoo.exceptions import AccessError, UserError
 
+from . import bridge_discuss
 from .bridge_orm import model_check_access
 
 
@@ -57,6 +58,12 @@ class ResConfigSettings(models.TransientModel):
     styd_discuss_pairing_missing = fields.Boolean(
         string="Discuss needs the outbound connection",
         compute="_compute_styd_discuss_pairing_missing",
+    )
+    # Shown next to the Discuss switch: the assistant's contact could not be created
+    # (the database requires more on every contact; see bridge_discuss.ensure_bot).
+    styd_discuss_contact_missing = fields.Boolean(
+        string="The assistant's contact is missing",
+        compute="_compute_styd_discuss_contact_missing",
     )
     styd_discuss_audience = fields.Selection(
         selection=[
@@ -128,6 +135,11 @@ class ResConfigSettings(models.TransientModel):
         missing = not self._styd_discuss_has_pairing()
         for record in self:
             record.styd_discuss_pairing_missing = missing
+
+    def _compute_styd_discuss_contact_missing(self):
+        missing = not self.env.ref(bridge_discuss.BOT_XMLID, raise_if_not_found=False)
+        for record in self:
+            record.styd_discuss_contact_missing = missing
 
     def _compute_styd_bridge_token_configured(self):
         service = self.env["styd.odoo.bridge.service"]

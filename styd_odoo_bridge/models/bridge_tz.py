@@ -49,6 +49,21 @@ def is_valid_tz(name):
     return get_tzinfo(name) is not None
 
 
+def is_exact_tz_name(name):
+    """True when ``name`` is a zone name exactly as Odoo knows it (case included):
+    Odoo cuts datetime groups by the context tz only for one of these names
+    (``pytz.all_timezones_set``; ``zoneinfo`` where pytz is gone)."""
+    if not isinstance(name, str):
+        return False
+    if pytz is not None:
+        return name in pytz.all_timezones_set
+    try:
+        from zoneinfo import available_timezones
+    except ImportError:
+        return False
+    return name in available_timezones()
+
+
 def localize(naive, tzinfo):
     # pytz zones must be attached with localize(); zoneinfo zones with replace().
     if hasattr(tzinfo, "localize"):
