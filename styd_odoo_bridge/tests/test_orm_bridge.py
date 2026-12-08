@@ -7,20 +7,20 @@ from odoo.tests.common import TransactionCase
 
 from odoo.addons.styd_odoo_bridge.models.bridge_orm import StydOrmError
 
-EXPECTED_MANIFEST_VERSION = "18.0.0.11.2"
+EXPECTED_MANIFEST_VERSION = "18.0.0.11.10"
 
 
 @tagged("post_install", "-at_install")
 class TestStydOrmBridge(TransactionCase):
     """Unit tests for the read-only ORM bridge validators.
 
-    These exercise the service-layer logic directly (no HTTP), so they run in
-    the module's test DB which only has `base`. The allowlisted models that are
-    actually installed there are the base ones (res.partner, res.users,
-    res.company); the optional-app models (sale.order, account.move,
-    mrp.production, ...) are allowlisted but NOT installed, which lets us assert
-    graceful degradation here and leaves full end-to-end coverage to the live
-    STYD evals / manual curl checks against a fully-featured sandbox.
+    These exercise the service-layer logic directly (no HTTP). They run on any
+    database, with or without business apps: only res.partner and res.company
+    are assumed to exist. The optional-app models (sale.order, account.move,
+    mrp.production, ...) are allowlisted and may or may not be installed; the
+    graceful degradation of a missing one is asserted where one is missing.
+    Full end-to-end coverage is left to the live STYD evals / manual curl checks
+    against a fully-featured sandbox.
     """
 
     def setUp(self):
@@ -43,10 +43,10 @@ class TestStydOrmBridge(TransactionCase):
         # res.users is deliberately NOT allowlisted (see bridge_orm.py); user
         # data is served only by the dedicated user-directory endpoints.
         self.assertNotIn("res.users", names)
-        # Optional-app models that are NOT installed in the base-only test DB are
-        # silently skipped (graceful), so they must not appear in the listing.
-        self.assertNotIn("sale.order", names)
-        self.assertNotIn("mrp.production", names)
+        # An allowlisted model is listed if and only if it is installed here; a
+        # missing optional app is silently skipped (graceful).
+        for model_name in sorted(self.orm.MODEL_ALLOWLIST):
+            self.assertEqual(model_name in names, model_name in self.env, model_name)
         for m in models:
             self.assertTrue(m["allowed"])
             self.assertIn("label", m)
@@ -309,7 +309,8 @@ class TestStydOrmBridge(TransactionCase):
         # Robust on any DB: assert only on those genuinely absent here.
         missing = [m for m in candidates
                    if m in self.orm.MODEL_ALLOWLIST and m not in self.env]
-        self.assertTrue(missing, "expected allowlisted-but-uninstalled models in a base-only DB")
+        if not missing:
+            self.skipTest("all optional apps installed")
         listed = {m["model"] for m in self.orm._orm_list_models()}
         for model_name in missing:
             with self.assertRaises(StydOrmError) as cm:
