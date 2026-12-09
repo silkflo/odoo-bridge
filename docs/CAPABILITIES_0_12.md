@@ -2,8 +2,9 @@
 
 Status: contract for the 0.12.0 release. Built and tested on Odoo 20.0 (`20.0.0.12.0`),
 Odoo 18.0 (`18.0.0.12.0`; [what differs on 18.0](#on-180)), Odoo 19.0 (`19.0.0.12.0`, this branch;
-[what differs on 19.0](#on-190)) and Odoo 17.0 (`17.0.0.12.0`; [what differs on 17.0](#on-170)).
-Branches 15.0 and 16.0 are still on 0.11.x; see [Porting to 15.0–19.0](#porting-to-150190).
+[what differs on 19.0](#on-190)), Odoo 17.0 (`17.0.0.12.0`; [what differs on 17.0](#on-170)) and
+Odoo 16.0 (`16.0.0.12.0`; eight of the nine names, [what differs on 16.0](#on-160)).
+Branch 15.0 is still on 0.11.x; see [Porting to 15.0–19.0](#porting-to-150190).
 
 0.12 lets the Bridge serve, natively and read-only, what STYD's API-key path already reads for
 `odoo_find` / `odoo_read` (STYD `BPLUS_ROUND_4.md` items 1, 2, 4, 6, 7a), with the same results and the
@@ -19,7 +20,7 @@ is `"0.12.0"`.
 
 | Name | Meaning |
 |---|---|
-| `read_group_order_v1` | read_group `order` may use `__count` (Odoo's count of each group) as well as a group_by entry or an aggregate field of the same request. Odoo sorts. |
+| `read_group_order_v1` | read_group `order` may use `__count` (Odoo's count of each group) as well as a group_by entry or an aggregate field of the same request. Odoo sorts. Not served by 16.0 (Odoo 16 refuses `__count` in its order). |
 | `read_group_paging_v1` | read_group takes `offset`; Odoo skips and cuts (`offset`, `limit`) after ordering. |
 | `groups_total_v1` | a read_group with a group_by answers `groups_total`: how many groups exist (not just how many came back). |
 | `date_buckets_v1` | group_by entries `field:day`, `field:week`, `field:month`, `field:quarter`, `field:year` on stored date / datetime fields, and the request key `context_tz`. |
@@ -27,7 +28,7 @@ is `"0.12.0"`.
 | `model_sale_report_v1` | `sale.report` is readable, never with sudo (section 4). |
 | `model_purchase_report_v1` | `purchase.report` is readable, never with sudo (section 4). |
 | `model_supplierinfo_v1` | `product.supplierinfo` is readable, never with sudo (section 4). |
-| `model_pos_config_v1` | `pos.config` is readable with at least the fields STYD reads today (section 4b). Served by 17.0, 18.0, 19.0 and 20.0. |
+| `model_pos_config_v1` | `pos.config` is readable with at least the fields STYD reads today (section 4b). Served by 16.0, 17.0, 18.0, 19.0 and 20.0. |
 
 The 0.11 names stay first, unchanged: `security_snapshot_v1`, `odoo_user_directory_v1`,
 `odoo_capability_snapshot_v1`, `tz_aware_v1`, `odoo_user_directory_paging_v1`.
@@ -68,7 +69,7 @@ All 0.11 keys are unchanged. New keys are optional; a 0.11 request reads exactly
 |---|---|
 | `group_by` | at most 2 entries. A plain field (as before), or `field:granularity` with `granularity` exactly one of `day`, `week`, `month`, `quarter`, `year` on a **stored** date or datetime field. No dotted path. A plain date / datetime field still groups by month, as before. |
 | `aggregates` | at most 5, `field:func`, `func` one of `sum`, `avg`, `min`, `max`. `sum` / `avg` on stored numeric fields (as before); `min` / `max` also on stored date and datetime fields. One aggregate per field (the result keys aggregates by field name, as STYD's `toBridgeGroup` does). |
-| `order` | comma-separated terms `name [asc|desc]`. `name` is exactly `__count`, one of this request's `group_by` entries, or the field name of one of this request's aggregates. Anything else is refused. |
+| `order` | comma-separated terms `name [asc|desc]`. `name` is exactly `__count`, one of this request's `group_by` entries, or the field name of one of this request's aggregates. Anything else is refused. (16.0: not `__count`, see [On 16.0](#on-160).) |
 | `offset` | whole number from 0 to 10000; absent or `""` means 0. |
 | `limit` | whole number from 1 to 200; absent means 80 (unchanged). |
 | `context_tz` | an IANA zone name (at most 64 characters, `^[A-Za-z][A-Za-z0-9_+-]*(?:/[A-Za-z0-9_+-]+){0,2}$`, and known to Odoo). Put in Odoo's context only: it cuts and names datetime buckets in that zone, as Odoo does on an API key. It never rewrites the domain and never converts a value. Not together with `tz` / `tz_mode`. |
@@ -95,7 +96,7 @@ All 0.11 keys are unchanged. New keys are optional; a 0.11 request reads exactly
 
 - A group is keyed exactly as STYD's `toBridgeGroup` keys an API-key row: a bucket by its spec
   (`"date:quarter"`) with Odoo's own label as value (on 20.0 `formatted_read_group`'s `[start, label]` →
-  `label`, the same on 19.0; on 18.0 and 17.0 the label `read_group` itself gives: `"14 Mar 2026"`, `"W11 2026"`, `"March 2026"`,
+  `label`, the same on 19.0; on 18.0, 17.0 and 16.0 the label `read_group` itself gives: `"14 Mar 2026"`, `"W11 2026"`, `"March 2026"`,
   `"Q1 2026"`, `"2026"`, in the request's `lang`);
   a many2one as `[id, display_name]`; an aggregate by field name; `count` is Odoo's `__count`.
 - min / max of a date: `"YYYY-MM-DD"`; of a datetime: `"YYYY-MM-DD HH:MM:SS"`, UTC as Odoo stores it
@@ -121,7 +122,8 @@ offending value, shortened.
 | `field_not_allowed` | `Aggregate function not allowed: X.` | not `sum`/`avg`/`min`/`max` (`count`, `median`…) |
 | `field_not_allowed` | `Aggregate field is not numeric/stored: X.` | `sum`/`avg` of a date; `min`/`max` of a char, many2one… |
 | `field_not_allowed` | `Duplicate aggregate field: X.` | two aggregates of one field |
-| `order_invalid` | `Order must reference a group_by or aggregate field: X.` | any other order name (`count`, `__COUNT`, a field not in the request) |
+| `field_not_allowed` | `min / max of a date that is also grouped needs Odoo 17: X.` | 16.0 only: `min` / `max` of a date or datetime field that is also in `group_by` |
+| `order_invalid` | `Order must reference a group_by or aggregate field: X.` | any other order name (`count`, `__COUNT`, a field not in the request; on 16.0 also `__count`) |
 | `order_invalid` | `Invalid order term.` / `Invalid sort direction.` | `nulls last`, `up`… |
 | `limit_exceeded` | `limit must be an integer.` / `limit must be between 1 and 200.` | |
 | `limit_exceeded` | `offset must be an integer from 0 to 10000.` | negative, above 10000, a string, a boolean, a float |
@@ -156,7 +158,7 @@ path.**
 - Company scoping is unchanged (the reader's allowed companies, plus the bridge's `company_id` filter).
 - STYD keeps its own rules on top (the cost fields of `COST_MARGIN_FIELDS`, the sales / purchase area).
 
-## 4b. pos.config (`model_pos_config_v1`, 17.0.0.12.0, 18.0.0.12.0, 19.0.0.12.0 and 20.0.0.12.0)
+## 4b. pos.config (`model_pos_config_v1`, 16.0.0.12.0, 17.0.0.12.0, 18.0.0.12.0, 19.0.0.12.0 and 20.0.0.12.0)
 
 The name promises what the Bridge already served; nothing in the read changes and no access is widened.
 
@@ -198,7 +200,7 @@ how the add-on asks Odoo, so that each answer is the one STYD's API-key path get
 - Field names are 18's (`product.supplierinfo.partner_id`, `sale.order.line.tax_id` in fixtures).
 - Tests: `tests/test_read_0_12.py` compares every answer with Odoo 18's own `read_group` output for
   the same read (deep tests, see `tools/release_gate/README.md`).
-- **`model_pos_config_v1`** (section 4b) is served by 17.0, 18.0, 19.0 and 20.0 alike.
+- **`model_pos_config_v1`** (section 4b) is served by 16.0, 17.0, 18.0, 19.0 and 20.0 alike.
 
 ## On 19.0
 
@@ -244,6 +246,43 @@ point 0.12 relies on.
   Odoo 17 makes one: 17's `group_pos_user` implies no user type, and a user with no user type cannot
   read `res.lang`, which sends Odoo 17's own `env.lang` into a loop.
 
+## On 16.0
+
+Eight of the nine names: every one but `read_group_order_v1`. Otherwise the same requests, the same
+refusals and the same response keys as 17.0, 18.0, 19.0 and 20.0, plus the one refusal below. STYD's
+API-key path on 16 calls the public `read_group(domain, aggregates, group_by, offset, limit, orderby,
+lazy=False)` over JSON-RPC, as on 17 and 18, and the add-on makes that very call: buckets, the paging
+and every label are Odoo 16's own (`_read_group_format_result`, the display formats of
+`_read_group_process_groupby`).
+
+- **No order by count** (`read_group_order_v1` is not advertised: option (a) of
+  [Porting](#porting-to-150190)). Odoo 16's `read_group` refuses `__count` in its order
+  (`_read_group_prepare` raises), as STYD's own JSON-RPC transport does on 16
+  (`ODOO_COUNT_ORDER_NEEDS_17`). The add-on refuses it before Odoo is asked, with the message any other
+  name gets (`order_invalid`, `Order must reference a group_by or aggregate field: __count.`), exactly
+  as 0.11 did on 16. STYD, seeing the name absent, does not send it and ranks its groups itself.
+- **min / max of a grouped date is refused.** Odoo 16's `read_group` leaves out any aggregate of a
+  field that is also grouped (17 returns it): `group_by: ["date:month"]` with `aggregates:
+  ["date:max"]` would come back empty. The add-on refuses that read (`field_not_allowed`, `min / max of
+  a date that is also grouped needs Odoo 17: date.`) rather than answer an empty value. A min / max of
+  another date field per bucket, and every aggregate 0.11 already served (a sum of a grouped number
+  still comes back as Odoo 16 gives it), are unchanged.
+- **`offset`** is Odoo 16's own; Odoo 16 applies it only with a limit, and the add-on always sends one.
+- **`groups_total`** counts Odoo's groups with `_read_group(domain, ["__count"], group_by, limit=10001,
+  lazy=False)`: Odoo 16 has no read of the group keys alone (no `_read_group_get_annoted_groupby`; its
+  `_read_group` is `read_group` ordered by ids, and `__count` asks for no aggregate).
+- **As on 17.0:** `context_tz` must be a zone name exactly as `pytz.all_timezones_set` has it (Odoo 16 cuts
+  datetime buckets by the context tz only for a name of `pytz.all_timezones`); min / max of a datetime
+  come back as `"YYYY-MM-DD HH:MM:SS"` (UTC).
+- **Field names** are 16's, the same as 17's in what 0.12 reads (`product.supplierinfo.partner_id`,
+  `stock.lot`; `sale.order.line.tax_id`, `purchase.order.line.taxes_id` in fixtures).
+- **HTTP routes** on 16 write no audit row (16.0's routes never did); a refused owner read answers 403
+  `access_denied` as on the other branches.
+- Tests: `tests/test_read_0_12.py` compares every answer with Odoo 16's own `read_group` output for
+  the same read (deep tests, see `tools/release_gate/README.md`), and checks that Odoo 16 itself
+  refuses `__count` in the order and leaves out a grouped field's aggregate. `TestPosConfigRead`'s
+  cashier is an internal user with Point of Sale rights, as on 17.0.
+
 ## Porting to 15.0–19.0
 
 Each branch should advertise only the names it really serves; STYD then keeps its fallback for the
@@ -262,7 +301,7 @@ rest. What Odoo lacks natively, and how the addon should cover it:
 
 How to cover the gaps:
 
-1. **Count order on 15 / 16.** Odoo refuses `__count` in `orderby`. Two honest options: (a) do not
+1. **Count order on 15 / 16.** Odoo refuses `__count` in `orderby` (16.0 took option (a)). Two honest options: (a) do not
    advertise `read_group_order_v1` there: STYD then refuses it unsent, as its own JSON-RPC transport
    does on 15 / 16 (`ODOO_COUNT_ORDER_NEEDS_17`), and ranks its window of 80 groups itself; or (b) read
    every group without `limit` / `offset` (capped at 10000; above that, refuse), sort in Python by
