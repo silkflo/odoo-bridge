@@ -1,9 +1,9 @@
 # Bridge 0.12: read capabilities (contract)
 
-Status: contract for the 0.12.0 release. Built and tested on Odoo 20.0 (`20.0.0.12.0`), Odoo 18.0
-(`18.0.0.12.0`; [what differs on 18.0](#on-180)) and Odoo 19.0 (`19.0.0.12.0`, this branch;
-[what differs on 19.0](#on-190)). Branches 15.0, 16.0 and 17.0 are still on 0.11.x; see
-[Porting to 15.0–19.0](#porting-to-150190).
+Status: contract for the 0.12.0 release. Built and tested on Odoo 20.0 (`20.0.0.12.0`),
+Odoo 18.0 (`18.0.0.12.0`; [what differs on 18.0](#on-180)), Odoo 19.0 (`19.0.0.12.0`, this branch;
+[what differs on 19.0](#on-190)) and Odoo 17.0 (`17.0.0.12.0`; [what differs on 17.0](#on-170)).
+Branches 15.0 and 16.0 are still on 0.11.x; see [Porting to 15.0–19.0](#porting-to-150190).
 
 0.12 lets the Bridge serve, natively and read-only, what STYD's API-key path already reads for
 `odoo_find` / `odoo_read` (STYD `BPLUS_ROUND_4.md` items 1, 2, 4, 6, 7a), with the same results and the
@@ -27,7 +27,7 @@ is `"0.12.0"`.
 | `model_sale_report_v1` | `sale.report` is readable, never with sudo (section 4). |
 | `model_purchase_report_v1` | `purchase.report` is readable, never with sudo (section 4). |
 | `model_supplierinfo_v1` | `product.supplierinfo` is readable, never with sudo (section 4). |
-| `model_pos_config_v1` | `pos.config` is readable with at least the fields STYD reads today (section 4b). Served by 18.0, 19.0 and 20.0. |
+| `model_pos_config_v1` | `pos.config` is readable with at least the fields STYD reads today (section 4b). Served by 17.0, 18.0, 19.0 and 20.0. |
 
 The 0.11 names stay first, unchanged: `security_snapshot_v1`, `odoo_user_directory_v1`,
 `odoo_capability_snapshot_v1`, `tz_aware_v1`, `odoo_user_directory_paging_v1`.
@@ -95,7 +95,7 @@ All 0.11 keys are unchanged. New keys are optional; a 0.11 request reads exactly
 
 - A group is keyed exactly as STYD's `toBridgeGroup` keys an API-key row: a bucket by its spec
   (`"date:quarter"`) with Odoo's own label as value (on 20.0 `formatted_read_group`'s `[start, label]` →
-  `label`, the same on 19.0; on 18.0 the label `read_group` itself gives: `"14 Mar 2026"`, `"W11 2026"`, `"March 2026"`,
+  `label`, the same on 19.0; on 18.0 and 17.0 the label `read_group` itself gives: `"14 Mar 2026"`, `"W11 2026"`, `"March 2026"`,
   `"Q1 2026"`, `"2026"`, in the request's `lang`);
   a many2one as `[id, display_name]`; an aggregate by field name; `count` is Odoo's `__count`.
 - min / max of a date: `"YYYY-MM-DD"`; of a datetime: `"YYYY-MM-DD HH:MM:SS"`, UTC as Odoo stores it
@@ -156,7 +156,7 @@ path.**
 - Company scoping is unchanged (the reader's allowed companies, plus the bridge's `company_id` filter).
 - STYD keeps its own rules on top (the cost fields of `COST_MARGIN_FIELDS`, the sales / purchase area).
 
-## 4b. pos.config (`model_pos_config_v1`, 18.0.0.12.0, 19.0.0.12.0 and 20.0.0.12.0)
+## 4b. pos.config (`model_pos_config_v1`, 17.0.0.12.0, 18.0.0.12.0, 19.0.0.12.0 and 20.0.0.12.0)
 
 The name promises what the Bridge already served; nothing in the read changes and no access is widened.
 
@@ -198,7 +198,7 @@ how the add-on asks Odoo, so that each answer is the one STYD's API-key path get
 - Field names are 18's (`product.supplierinfo.partner_id`, `sale.order.line.tax_id` in fixtures).
 - Tests: `tests/test_read_0_12.py` compares every answer with Odoo 18's own `read_group` output for
   the same read (deep tests, see `tools/release_gate/README.md`).
-- **`model_pos_config_v1`** (section 4b) is served by 18.0, 19.0 and 20.0 alike.
+- **`model_pos_config_v1`** (section 4b) is served by 17.0, 18.0, 19.0 and 20.0 alike.
 
 ## On 19.0
 
@@ -219,6 +219,30 @@ as on 20.0, so the add-on answers as that call does:
 - **Field names** are 19's (`sale.order.line.tax_ids`, `purchase.order.line.tax_ids` in fixtures).
 - Tests: `tests/test_read_0_12.py` compares every answer with Odoo 19's own `formatted_read_group`
   for the same read (deep tests, see `tools/release_gate/README.md`).
+
+## On 17.0
+
+Same names (all nine, `model_pos_config_v1` included), same requests, same refusals and the same
+response keys as 18.0, 19.0 and 20.0. STYD's API-key path on 17 calls the public `read_group(domain,
+aggregates, group_by, offset, limit, orderby, lazy=False)` over JSON-RPC, as on 18, and the add-on
+makes that very call: the code is 18.0's, and Odoo 17's `read_group` is the same as 18's in every
+point 0.12 relies on.
+
+- **As on 18.0:** buckets, `__count` in the order, the paging and every label are Odoo 17's own
+  (`_read_group_format_result`, `READ_GROUP_DISPLAY_FORMAT`); an order term on a field that is both a
+  bucket and an aggregate goes to the bucket (`order: "date desc"` with `group_by: ["date:month"]`
+  and `aggregates: ["date:max"]` orders by the month); `context_tz` must be a zone name exactly as
+  `pytz.all_timezones_set` has it; min / max of a datetime come back as `"YYYY-MM-DD HH:MM:SS"` (UTC).
+- **`groups_total`** counts Odoo's groups with `_read_group` on the group-by keys alone, the specs
+  from `_read_group_get_annoted_groupby` (Odoo 17's spelling; 18 renamed it
+  `_read_group_get_annotated_groupby`), up to 10000. This is the one line of code that differs from 18.0.
+- **Field names** are 17's, the same as 18's in what 0.12 reads (`product.supplierinfo.partner_id`;
+  `sale.order.line.tax_id`, `purchase.order.line.taxes_id` in fixtures).
+- Tests: `tests/test_read_0_12.py` compares every answer with Odoo 17's own `read_group` output for
+  the same read (deep tests, see `tools/release_gate/README.md`). `TestPosConfigRead`'s cashier is an
+  internal user with Point of Sale rights (`base.group_user` and `point_of_sale.group_pos_user`), as
+  Odoo 17 makes one: 17's `group_pos_user` implies no user type, and a user with no user type cannot
+  read `res.lang`, which sends Odoo 17's own `env.lang` into a loop.
 
 ## Porting to 15.0–19.0
 
