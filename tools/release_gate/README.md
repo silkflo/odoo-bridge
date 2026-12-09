@@ -89,9 +89,9 @@ What the gate asks of the module, the same on every branch:
 - **Deep tests that compare English texts** set their own users to English
   (`tests/channel_common.english_fixture`); (d) turns English off.
 
-Status: written and run on 18.0, 19.0 and 20.0 (19.0 with `--image odoo:19.0-20260528`). The (d)
+Status: written and run on 17.0, 18.0, 19.0 and 20.0 (19.0 with `--image odoo:19.0-20260528`). The (d)
 set-up, the demo switches (`--with-demo` on 19 and 20) and the chart loading are written for 15 to 20 but
-have only been exercised on 18.0, 19.0 and 20.0 so far. (d) loads France's chart for companies on the
+have only been exercised on 17.0, 18.0, 19.0 and 20.0 so far. (d) loads France's chart for companies on the
 second company: `fr`, or `fr_comp` on 20 (where `fr` is a hidden parent). Odoo 19 logs a core
 warning about `--http-interface` at every start, and Odoo 20 one about `markdown2`; the gate lists
 them apart, as every Odoo-core line.
