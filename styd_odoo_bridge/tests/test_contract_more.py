@@ -15,7 +15,7 @@ from .channel_common import ChannelCase
 from .test_discuss import DiscussCase
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestHubContract(ChannelCase):
     def test_c01_one_instance_per_process(self):
         first = self.make_stream(self.make_pairing())
@@ -61,7 +61,7 @@ class TestHubContract(ChannelCase):
         self.assertLessEqual(len(info["db_name"]), pair.PAIR_LABEL_MAX)
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestDiscussContract(DiscussCase):
     def test_c10_conversation_kinds_on_the_wire(self):
         self.assertEqual(discuss.wire_kind("chat"), "chat")

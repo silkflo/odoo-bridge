@@ -167,6 +167,30 @@ def odoo_series():
 
 
 # ---------------------------------------------------------------------------
+# no network under test
+# ---------------------------------------------------------------------------
+# Odoo runs the tests of every installed module on the customer's own database
+# (Odoo.sh builds). Under test the add-on never reaches out: no post to any hub but
+# a fake one on this machine, no channel thread from the keeper.
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def under_test():
+    """True while Odoo runs tests (``current_test`` on every version; the thread
+    flag Odoo sets on its test thread before 19)."""
+    if getattr(threading.current_thread(), "testing", False):
+        return True
+    return bool(getattr(odoo.modules.module, "current_test", None))
+
+
+def is_loopback_url(url):
+    try:
+        return (urllib.parse.urlsplit(url).hostname or "") in LOOPBACK_HOSTS
+    except ValueError:
+        return False
+
+
+# ---------------------------------------------------------------------------
 # HTTP to the hub
 # ---------------------------------------------------------------------------
 class HubClient:
@@ -189,7 +213,10 @@ class HubClient:
 
     def post(self, path, body, headers=None, timeout=POST_TIMEOUT):
         """Send ``body`` (bytes, sent as is) and return ``(status, json or None)``.
-        Network errors raise ``requests.RequestException``."""
+        Network errors raise ``requests.RequestException``; so does any post under
+        test to a hub that is not on this machine (see ``under_test``)."""
+        if under_test() and not is_loopback_url(self.base_url):
+            raise requests.ConnectionError("STYD bridge: no network under test")
         hdrs = {"Content-Type": "application/json"}
         hdrs.update(headers or {})
         r = self._session().post(
@@ -893,6 +920,10 @@ class StydOdooBridgeChannel(models.AbstractModel):
         (the advisory lock decides which process). Returns at once."""
         if not self._channel_wanted():
             return "idle"
+        if under_test():
+            # A test drives its own runner against a fake hub; the watchdog never
+            # starts a thread (nor reaches the real hub) while Odoo runs tests.
+            return "idle_under_test"
         state = ensure_runner(self.env.cr.dbname)
         _logger.debug("STYD channel keeper: pid=%s state=%s", os.getpid(), state)
         return state

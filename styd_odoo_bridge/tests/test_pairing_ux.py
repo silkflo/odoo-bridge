@@ -35,7 +35,7 @@ ADMIN_EMAIL = "Owner.Admin@Acme.example"
 AUTO_DETAIL = "approved automatically: same verified email"
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestPairingUx(HardeningCase):
     def setUp(self):
         super().setUp()
@@ -398,7 +398,7 @@ class TestPairingUx(HardeningCase):
             text_mod.pairing_request_line("en", "Acme", "x", "https://evil.example/a", "/b")
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestDecideRoute(HttpCase):
     """The Approve button of a Discuss request, over HTTP."""
 

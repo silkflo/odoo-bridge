@@ -67,7 +67,7 @@ class ModuleInfoCase(ChannelCase):
             self.assertLess(pages, 1000)
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestDirectoryPages(ModuleInfoCase):
     def test_p01_every_active_user_once_across_pages(self):
         made = self.make_users(7, "styd_page_user")
@@ -158,7 +158,7 @@ class TestDirectoryPages(ModuleInfoCase):
         self.assertIn("odoo_user_directory_paging_v1", self.Service._build_health_payload()["supported_features"])
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestModuleVersion(ModuleInfoCase):
     def test_v01_health_and_snapshot_carry_the_module_version(self):
         version = manifest_module_version()
@@ -181,7 +181,7 @@ class TestModuleVersion(ModuleInfoCase):
         self.assertEqual(out["body"]["bridge_version"], "0.3.0")
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestPublicUrl(ModuleInfoCase):
     def test_u01_clean_public_url(self):
         ok = {

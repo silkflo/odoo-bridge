@@ -2,3 +2,8 @@ id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
 access_styd_odoo_bridge_access_log_admin,styd.odoo.bridge.access.log admin read,model_styd_odoo_bridge_access_log,base.group_system,1,0,0,0
 access_styd_odoo_bridge_setup_wizard_admin,styd.odoo.bridge.setup.wizard admin,model_styd_odoo_bridge_setup_wizard,base.group_system,1,1,1,1
 access_styd_odoo_bridge_channel_wizard_admin,styd.odoo.bridge.channel.wizard admin,model_styd_odoo_bridge_channel_wizard,base.group_system,1,1,1,1
+access_styd_odoo_bridge_pairing_none,styd.odoo.bridge.pairing: no direct access (the module reads it as superuser),model_styd_odoo_bridge_pairing,base.group_system,0,0,0,0
+access_styd_odoo_bridge_channel_seen_none,styd.odoo.bridge.channel.seen: no direct access (the module reads it as superuser),model_styd_odoo_bridge_channel_seen,base.group_system,0,0,0,0
+access_styd_discuss_question_none,styd.discuss.question: no direct access (the module reads it as superuser),model_styd_discuss_question,base.group_system,0,0,0,0
+access_styd_discuss_welcome_none,styd.discuss.welcome: no direct access (the module reads it as superuser),model_styd_discuss_welcome,base.group_system,0,0,0,0
+access_styd_discuss_inbox_none,styd.discuss.inbox: no direct access (the module reads it as superuser),model_styd_discuss_inbox,base.group_system,0,0,0,0

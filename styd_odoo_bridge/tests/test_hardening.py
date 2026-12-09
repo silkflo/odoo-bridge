@@ -106,7 +106,7 @@ class HardeningCase(ChannelCase):
 # ---------------------------------------------------------------------------
 # the pairing is bound to its database
 # ---------------------------------------------------------------------------
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestPairingBoundToDatabase(HardeningCase):
     def test_h01_code_records_this_database(self):
         _code, row = self.show_code()
@@ -160,7 +160,7 @@ class TestPairingBoundToDatabase(HardeningCase):
 # ---------------------------------------------------------------------------
 # pairing approval
 # ---------------------------------------------------------------------------
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestPairingApproval(HardeningCase):
     def test_m01_paired_waits_for_an_admin(self):
         self.Pairing.search([]).unlink()
@@ -256,7 +256,7 @@ class TestPairingApproval(HardeningCase):
 # ---------------------------------------------------------------------------
 # timesheet lines follow the HR rules
 # ---------------------------------------------------------------------------
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestHrListParity(HardeningCase):
     def test_t01_same_hr_list_as_styd(self):
         """The module's HR list against STYD's, loaded from the fixture file."""
@@ -282,7 +282,7 @@ class TestHrListParity(HardeningCase):
                 self.assertEqual(ours_scope, ("employees", scope["field"]), model)
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestTimesheetsAreHr(HardeningCase):
     def setUp(self):
         super().setUp()
@@ -377,7 +377,7 @@ class TestTimesheetsAreHr(HardeningCase):
 # ---------------------------------------------------------------------------
 # settings: the admin guard holds when another group has ACL rights
 # ---------------------------------------------------------------------------
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestSettingsGuard(HardeningCase):
     def test_s01_acl_rights_do_not_open_the_settings(self):
         group = self.env["res.groups"].create({"name": "STYD hardening settings editors"})
@@ -410,7 +410,7 @@ class TestSettingsGuard(HardeningCase):
 # ---------------------------------------------------------------------------
 # Discuss: channel answers, links, posting as the bot, free lines
 # ---------------------------------------------------------------------------
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestDiscussHardening(DiscussCase):
     def join(self, room, partners):
         if hasattr(room, "add_members"):
@@ -501,7 +501,7 @@ class TestDiscussHardening(DiscussCase):
 # ---------------------------------------------------------------------------
 # owner ops, explicit arguments, the owner warning
 # ---------------------------------------------------------------------------
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestOwnerAndContext(HardeningCase):
     def test_o01_owner_op_failure_is_a_fixed_message(self):
         row = self.bound_pairing()
