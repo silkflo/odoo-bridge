@@ -4,12 +4,15 @@ import json
 import logging
 
 from odoo import SUPERUSER_ID, api, http
+from odoo.exceptions import AccessError
 from odoo.http import request
 
 from odoo.addons.styd_odoo_bridge.models.bridge_service import DirectoryPageError
 from odoo.addons.styd_odoo_bridge.models.bridge_orm import (
     ORM_ACCESS_MODE,
     ORM_INTERNAL_CTX_KEYS,
+    ORM_OWN_RIGHTS_MODELS,
+    ORM_OWNER_ACCESS_MODE,
     StydOrmError,
     _json_default,
 )
@@ -372,6 +375,19 @@ class StydBridgeApi(http.Controller):
     def _get_orm(self):
         return self._clean_model("styd.odoo.bridge.orm")
 
+    # 0.12: sale.report, purchase.report and product.supplierinfo are read as the
+    # connector owner's own Odoo user (no sudo): Odoo may refuse that user.
+    OWNER_ACCESS_DENIED_DETAIL = "The connector owner's Odoo access rights do not allow this read."
+
+    def _access_mode(self, model):
+        """How the route read ``model``: sudo and company-scoped, or (0.12) as the
+        connector owner's own Odoo user."""
+        return ORM_OWNER_ACCESS_MODE if model in ORM_OWN_RIGHTS_MODELS else ORM_ACCESS_MODE
+
+    def _access_denied(self, endpoint, model):
+        self._audit_log(endpoint, "denied", "access_denied", 403, "model=%s" % str(model)[:64])
+        return self._error_response("access_denied", self.OWNER_ACCESS_DENIED_DETAIL, status=403)
+
     def _parse_json_body(self):
         """Parse the request body as a JSON object. Returns {} for an empty
         body and None for invalid JSON (the caller maps None -> invalid_json)."""
@@ -435,6 +451,8 @@ class StydBridgeApi(http.Controller):
         except StydOrmError as exc:
             self._audit_log(endpoint, "denied", exc.code, 400, "model=%s" % str(model)[:64])
             return self._error_response(exc.code, exc.message, status=400)
+        except AccessError:
+            return self._access_denied(endpoint, model)
         except Exception as exc:
             _logger.warning("STYD bridge: fields failed (model=%s, error_type=%s)", str(model)[:64], type(exc).__name__)
             self._audit_log(endpoint, "error", "orm_error", 500, "model=%s" % str(model)[:64])
@@ -442,7 +460,7 @@ class StydBridgeApi(http.Controller):
 
         self._audit_log(endpoint, "granted", "ok", 200, "model=%s fields=%d" % (str(model)[:64], len(fields)))
         return self._json_response(
-            {"ok": True, "access_mode": ORM_ACCESS_MODE, "model": model, "fields": fields},
+            {"ok": True, "access_mode": self._access_mode(model), "model": model, "fields": fields},
             status=200,
         )
 
@@ -482,13 +500,15 @@ class StydBridgeApi(http.Controller):
         except StydOrmError as exc:
             self._audit_log(endpoint, "denied", exc.code, 400, "model=%s" % str(model)[:64])
             return self._error_response(exc.code, exc.message, status=400)
+        except AccessError:
+            return self._access_denied(endpoint, model)
         except Exception as exc:
             _logger.warning("STYD bridge: search-read failed (model=%s, error_type=%s)", str(model)[:64], type(exc).__name__)
             self._audit_log(endpoint, "error", "orm_error", 500, "model=%s" % str(model)[:64])
             return self._error_response("orm_error", "Query failed.", status=500)
 
         self._audit_log(endpoint, "granted", "ok", 200, "model=%s rows=%s" % (str(model)[:64], result.get("returned_count")))
-        payload = {"ok": True, "access_mode": ORM_ACCESS_MODE, "model": model}
+        payload = {"ok": True, "access_mode": self._access_mode(model), "model": model}
         payload.update(result)
         return self._json_response(payload, status=200)
 
@@ -524,16 +544,20 @@ class StydBridgeApi(http.Controller):
                 tz_mode=body.get("tz_mode"),
                 lang=body.get("lang"),
                 company_ids=body.get("company_ids"),
+                offset=body.get("offset"),
+                context_tz=body.get("context_tz"),
             )
         except StydOrmError as exc:
             self._audit_log(endpoint, "denied", exc.code, 400, "model=%s" % str(model)[:64])
             return self._error_response(exc.code, exc.message, status=400)
+        except AccessError:
+            return self._access_denied(endpoint, model)
         except Exception as exc:
             _logger.warning("STYD bridge: read-group failed (model=%s, error_type=%s)", str(model)[:64], type(exc).__name__)
             self._audit_log(endpoint, "error", "orm_error", 500, "model=%s" % str(model)[:64])
             return self._error_response("orm_error", "Query failed.", status=500)
 
         self._audit_log(endpoint, "granted", "ok", 200, "model=%s groups=%s" % (str(model)[:64], result.get("returned_count")))
-        payload = {"ok": True, "access_mode": ORM_ACCESS_MODE, "model": model}
+        payload = {"ok": True, "access_mode": self._access_mode(model), "model": model}
         payload.update(result)
         return self._json_response(payload, status=200)

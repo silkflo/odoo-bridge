@@ -20,3 +20,5 @@ from . import test_contract_more
 from . import test_upgrade_safe_data
 from . import test_pairing_ux
 from . import test_pairing_restore
+from . import test_read_0_12
+from . import test_customer_safety

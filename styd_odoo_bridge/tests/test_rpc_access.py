@@ -69,7 +69,7 @@ CLOSED_MODELS = ("styd.odoo.bridge.pairing", "styd.odoo.bridge.channel.seen", "s
                  "styd.discuss.question", "styd.discuss.inbox", "styd.discuss.welcome")
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestRpcAccess(TransactionCase):
     def setUp(self):
         super().setUp()
