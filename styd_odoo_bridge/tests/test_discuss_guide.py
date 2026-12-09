@@ -17,7 +17,7 @@ from .channel_common import GROUPS
 from .test_discuss import DiscussCase
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestDiscussGuide(DiscussCase):
     def setUp(self):
         super().setUp()

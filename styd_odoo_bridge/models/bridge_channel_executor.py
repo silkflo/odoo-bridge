@@ -334,6 +334,8 @@ def _run_member_op(env, op, args, owner_uid=None):
                 tz_mode=args.get("tz_mode"),
                 lang=args.get("lang"),
                 company_ids=args.get("company_ids"),
+                offset=args.get("offset"),
+                context_tz=args.get("context_tz"),
                 **mode
             )
         body = {"ok": True, "access_mode": ORM_MEMBER_ACCESS_MODE, "model": model}

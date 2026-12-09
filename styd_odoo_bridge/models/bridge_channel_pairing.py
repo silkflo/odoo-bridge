@@ -1,7 +1,9 @@
 """Storage of the outbound channel: pairings (with their secret) and seen request ids.
 
-Neither model has an ``ir.model.access`` row, on purpose: no group can read them
-through the ORM, the web client or XML-RPC. Only module code reads them, with
+Neither model has an ``ir.model.access`` row that grants anything, on purpose
+(each has one row with every right off, so Odoo does not warn about a model
+without access rules): no group can read them through the ORM, the web client
+or XML-RPC. Only module code reads them, with
 ``sudo()``. Admins see a pairing's label, state and last contact through the
 channel wizard, which copies those fields (never the secret) into its own form.
 """

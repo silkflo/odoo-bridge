@@ -22,7 +22,8 @@
     write the assistant ever makes is its own message in the conversation the
     question came from.
 
-Neither model has an ``ir.model.access`` row: only module code reads them (sudo).
+Neither model has an ``ir.model.access`` row that grants anything (one row with
+every right off, so Odoo does not warn): only module code reads them (sudo).
 """
 
 import base64
@@ -33,12 +34,13 @@ import logging
 import threading
 import time
 
+import psycopg2
 import requests
 
 from odoo import SUPERUSER_ID, api, fields, models
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.modules import module as odoo_module
-from odoo.tools import file_open
+from odoo.tools import file_open, mute_logger
 
 from . import bridge_channel as channel_mod
 from . import bridge_channel_executor as executor_mod
@@ -197,8 +199,12 @@ def ensure_bot(env):
     xml id styd_odoo_bridge.partner_styd_bot (noupdate, so an upgrade never
     deletes it; an uninstall removes it with the module's other data).
 
+    A database whose own modules require more on every contact (a VAT number, a
+    reference...) refuses it: the add-on never invents those values, so the bot
+    is not created, the install or upgrade goes on, and the next use tries again.
+
     Returns the partner, or an empty recordset while the registry is still
-    incomplete (nothing is created then)."""
+    incomplete or the database refuses it (nothing is created then)."""
     bot = env.ref(BOT_XMLID, raise_if_not_found=False)
     if bot:
         return bot
@@ -209,7 +215,18 @@ def ensure_bot(env):
         return Partner.browse()
     with file_open(BOT_IMAGE, "rb") as image:
         image_1920 = base64.b64encode(image.read())
-    bot = Partner.create({"name": BOT_NAME, "image_1920": image_1920, "active": True})
+    try:
+        with mute_logger("odoo.sql_db"), env.cr.savepoint():
+            bot = Partner.create({"name": BOT_NAME, "image_1920": image_1920, "active": True})
+            if hasattr(env, "flush_all"):
+                env.flush_all()
+            else:  # Odoo 15
+                Partner.flush()
+    except (psycopg2.IntegrityError, ValidationError, UserError) as exc:
+        _logger.warning(
+            "STYD discuss: the assistant's contact could not be created: this database requires more "
+            "on every contact (%s). Discuss answers wait until it can be created.", type(exc).__name__)
+        return Partner.browse()
     module, name = BOT_XMLID.split(".")
     Data = env["ir.model.data"].sudo()
     values = {"model": "res.partner", "res_id": bot.id, "noupdate": True}

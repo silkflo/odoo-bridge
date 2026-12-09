@@ -11,7 +11,7 @@ from odoo.addons.styd_odoo_bridge.models import bridge_channel_protocol as proto
 from .channel_common import ChannelCase
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestChannelCore(ChannelCase):
     # -- leader election and keeper ------------------------------------------------
     def test_01_advisory_lock_one_leader(self):

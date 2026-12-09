@@ -3,6 +3,7 @@ import json
 import logging
 
 from odoo import http
+from odoo.exceptions import AccessError
 from odoo.http import request
 
 from odoo.addons.styd_odoo_bridge.models.bridge_service import DirectoryPageError
@@ -13,6 +14,8 @@ from odoo.addons.styd_odoo_bridge.models.bridge_service import DirectoryPageErro
 from odoo.addons.styd_odoo_bridge.models.bridge_orm import (
     ORM_ACCESS_MODE,
     ORM_INTERNAL_CTX_KEYS,
+    ORM_OWN_RIGHTS_MODELS,
+    ORM_OWNER_ACCESS_MODE,
     StydOrmError,
     _json_default,
 )
@@ -250,6 +253,19 @@ class StydBridgeApi(http.Controller):
     def _get_orm(self):
         return self._clean_model("styd.odoo.bridge.orm")
 
+    # 0.12: sale.report, purchase.report and product.supplierinfo are read as the
+    # connector owner's own Odoo user (no sudo): Odoo may refuse that user.
+    OWNER_ACCESS_DENIED_DETAIL = "The connector owner's Odoo access rights do not allow this read."
+
+    def _access_mode(self, model):
+        """How the route read ``model``: sudo and company-scoped, or (0.12) as the
+        connector owner's own Odoo user."""
+        return ORM_OWNER_ACCESS_MODE if model in ORM_OWN_RIGHTS_MODELS else ORM_ACCESS_MODE
+
+    def _access_denied(self):
+        # (Odoo 16's routes write no audit row, as the comment above says.)
+        return self._error_response("access_denied", self.OWNER_ACCESS_DENIED_DETAIL, status=403)
+
     def _parse_json_body(self):
         """Parse the request body as a JSON object. Returns {} for an empty
         body and None for invalid JSON (the caller maps None -> invalid_json)."""
@@ -310,6 +326,8 @@ class StydBridgeApi(http.Controller):
             fields = orm._orm_model_fields(model)
         except StydOrmError as exc:
             return self._error_response(exc.code, exc.message, status=400)
+        except AccessError:
+            return self._access_denied()
         except Exception as exc:
             _logger.warning(
                 "STYD bridge: fields failed (error_type=%s)", type(exc).__name__
@@ -317,7 +335,7 @@ class StydBridgeApi(http.Controller):
             return self._error_response("orm_error", "Failed to read fields.", status=500)
 
         return self._json_response(
-            {"ok": True, "access_mode": ORM_ACCESS_MODE, "model": model, "fields": fields},
+            {"ok": True, "access_mode": self._access_mode(model), "model": model, "fields": fields},
             status=200,
         )
 
@@ -356,13 +374,15 @@ class StydBridgeApi(http.Controller):
             )
         except StydOrmError as exc:
             return self._error_response(exc.code, exc.message, status=400)
+        except AccessError:
+            return self._access_denied()
         except Exception as exc:
             _logger.warning(
                 "STYD bridge: search-read failed (error_type=%s)", type(exc).__name__
             )
             return self._error_response("orm_error", "Query failed.", status=500)
 
-        payload = {"ok": True, "access_mode": ORM_ACCESS_MODE, "model": model}
+        payload = {"ok": True, "access_mode": self._access_mode(model), "model": model}
         payload.update(result)
         return self._json_response(payload, status=200)
 
@@ -398,15 +418,19 @@ class StydBridgeApi(http.Controller):
                 tz_mode=body.get("tz_mode"),
                 lang=body.get("lang"),
                 company_ids=body.get("company_ids"),
+                offset=body.get("offset"),
+                context_tz=body.get("context_tz"),
             )
         except StydOrmError as exc:
             return self._error_response(exc.code, exc.message, status=400)
+        except AccessError:
+            return self._access_denied()
         except Exception as exc:
             _logger.warning(
                 "STYD bridge: read-group failed (error_type=%s)", type(exc).__name__
             )
             return self._error_response("orm_error", "Query failed.", status=500)
 
-        payload = {"ok": True, "access_mode": ORM_ACCESS_MODE, "model": model}
+        payload = {"ok": True, "access_mode": self._access_mode(model), "model": model}
         payload.update(result)
         return self._json_response(payload, status=200)

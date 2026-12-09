@@ -92,7 +92,7 @@ class DiscussCase(ChannelCase):
         return code
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestDiscussAsk(DiscussCase):
     def test_01_off_by_default(self):
         self.icp.set_param(discuss.ICP_DISCUSS_ENABLED, False)
@@ -249,7 +249,7 @@ class TestDiscussAsk(DiscussCase):
         self.assertIn(str(text_mod.say("empty", "fr_FR")[:20]), self.bot_texts(room)[-1])
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestDiscussAnswer(DiscussCase):
     def sent_question(self, user=None, text="Ventes de mars ?"):
         user = user or self.asker
@@ -363,7 +363,7 @@ class TestDiscussAnswer(DiscussCase):
             self.assertNotIn(secret, str(message.body))
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestDiscussRules(DiscussCase):
     def test_20_who_may_ask(self):
         self.icp.set_param(discuss.ICP_DISCUSS_AUDIENCE, "users")
@@ -587,7 +587,7 @@ class TestDiscussRules(DiscussCase):
         self.assertEqual(hello["ops"], list(proto.OPS), "Discuss adds no read op")
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestDiscussText(ChannelCase):
     def test_30_extract_question(self):
         body = ('<p><a href="#" data-oe-model="res.partner" data-oe-id="77">@Speak To Your Database</a>'
