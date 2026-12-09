@@ -102,9 +102,14 @@ second = env['res.company'].create({
 })
 second.partner_id.lang = 'fr_FR'
 loaded = False
+# France's chart for companies: 'fr' up to 19, 'fr_comp' on 20 (where 'fr' is a hidden parent).
+code = 'fr'
+Chart = env['account.chart.template'] if 'account.chart.template' in env else None
+if Chart is not None and hasattr(type(Chart), '_get_chart_template_mapping'):
+    code = next((c for c in ('fr_comp', 'fr') if c in Chart._get_chart_template_mapping()), 'fr')
 if 'account.chart.template' in env and hasattr(type(env['account.chart.template']), 'try_loading'):
     try:
-        env['account.chart.template'].try_loading('fr', company=second, install_demo=False)
+        env['account.chart.template'].try_loading(code, company=second, install_demo=False)
         loaded = True
     except TypeError:
         pass
@@ -119,7 +124,7 @@ for login in ('admin', '__system__'):
         user.write({'company_ids': [(4, second.id)]})
 env['res.users'].with_context(active_test=False).search([]).write({'lang': 'fr_FR'})
 env.cr.commit()
-print('GATE_SHELL_OK chart_loaded=%s companies=%s' % (loaded, env['res.company'].search_count([])))
+print('GATE_SHELL_OK chart_loaded=%s chart=%s companies=%s' % (loaded, code, env['res.company'].search_count([])))
 """
 
 LOG_LINE = re.compile(

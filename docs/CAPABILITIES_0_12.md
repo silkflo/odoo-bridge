@@ -27,7 +27,7 @@ is `"0.12.0"`.
 | `model_sale_report_v1` | `sale.report` is readable, never with sudo (section 4). |
 | `model_purchase_report_v1` | `purchase.report` is readable, never with sudo (section 4). |
 | `model_supplierinfo_v1` | `product.supplierinfo` is readable, never with sudo (section 4). |
-| `model_pos_config_v1` | `pos.config` is readable with at least the fields STYD reads today (section 4b). **18.0 and 19.0 for now: 20.0 must advertise the same name when it is next touched.** |
+| `model_pos_config_v1` | `pos.config` is readable with at least the fields STYD reads today (section 4b). Served by 18.0, 19.0 and 20.0. |
 
 The 0.11 names stay first, unchanged: `security_snapshot_v1`, `odoo_user_directory_v1`,
 `odoo_capability_snapshot_v1`, `tz_aware_v1`, `odoo_user_directory_paging_v1`.
@@ -156,7 +156,7 @@ path.**
 - Company scoping is unchanged (the reader's allowed companies, plus the bridge's `company_id` filter).
 - STYD keeps its own rules on top (the cost fields of `COST_MARGIN_FIELDS`, the sales / purchase area).
 
-## 4b. pos.config (`model_pos_config_v1`, 18.0.0.12.0 and 19.0.0.12.0)
+## 4b. pos.config (`model_pos_config_v1`, 18.0.0.12.0, 19.0.0.12.0 and 20.0.0.12.0)
 
 The name promises what the Bridge already served; nothing in the read changes and no access is widened.
 
@@ -198,9 +198,7 @@ how the add-on asks Odoo, so that each answer is the one STYD's API-key path get
 - Field names are 18's (`product.supplierinfo.partner_id`, `sale.order.line.tax_id` in fixtures).
 - Tests: `tests/test_read_0_12.py` compares every answer with Odoo 18's own `read_group` output for
   the same read (deep tests, see `tools/release_gate/README.md`).
-- **`model_pos_config_v1`** (section 4b) is served by 18.0 and 19.0 first. 20.0 serves the same read
-  but does not advertise the name yet: add it there (to `ORM_READ_CAPABILITIES` and its test) when 20.0
-  is next touched.
+- **`model_pos_config_v1`** (section 4b) is served by 18.0, 19.0 and 20.0 alike.
 
 ## On 19.0
 

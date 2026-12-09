@@ -195,10 +195,12 @@ class TestGroupOrderAndPaging(ApiKeyReference, TransactionCase):
         self.assertEqual([g["city"] for g in asc["groups"]], ["Dunmere", "Cindervale", "Brookfell", "Ambergate"])
 
     def test_02_order_by_aggregate(self):
-        out = self.read(group_by=["city"], aggregates=["color:sum"], order="color desc")
+        # Two cities tie on the total (6): the city breaks the tie, else either order is Odoo's.
+        out = self.read(group_by=["city"], aggregates=["color:sum"], order="color desc, city asc")
         self.assertEqual(out["groups"], self.odoo_groups("res.partner", self.domain, ["city"], ["color:sum"],
-                                                         order="color desc"))
-        self.assertEqual(out["groups"][0], {"city": "Brookfell", "color": 9, "count": 2})
+                                                         order="color desc, city asc"))
+        self.assertEqual([(g["city"], g["color"]) for g in out["groups"]],
+                         [("Brookfell", 9), ("Dunmere", 7), ("Ambergate", 6), ("Cindervale", 6)])
 
     def test_03_offset_and_limit_done_by_odoo(self):
         order = "__count desc, city asc"

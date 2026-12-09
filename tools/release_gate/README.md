@@ -81,12 +81,17 @@ What the gate asks of the module, the same on every branch:
   `styd.discuss.question`, `styd.discuss.welcome` and `styd.discuss.inbox` each have one
   `ir.model.access` row with every right off (`base.group_system`, `0,0,0,0`). Nobody can read them
   through Odoo (only module code, as superuser), and Odoo no longer logs "have no access rules"
-  at install, which check (f) refuses. Every branch gets the same five rows.
+  at install, which check (f) refuses. Every branch from 15.0 to 19.0 gets the same five rows.
+  Odoo 20 replaced `ir.model.access` with `ir.access`, whose rows always grant an operation, and
+  no longer logs that warning: on 20.0 these models keep no access row at all (the same result:
+  nobody reads them through Odoo).
 - **No network under test** and the watchdog idle under test (`tests/test_customer_safety.py`).
 - **Deep tests that compare English texts** set their own users to English
   (`tests/channel_common.english_fixture`); (d) turns English off.
 
-Status: written and run on 18.0 and 19.0 (19.0 with `--image odoo:19.0-20260528`). The (d)
+Status: written and run on 18.0, 19.0 and 20.0 (19.0 with `--image odoo:19.0-20260528`). The (d)
 set-up, the demo switches (`--with-demo` on 19 and 20) and the chart loading are written for 15 to 20 but
-have only been exercised on 18.0 and 19.0 so far. Odoo 19 logs a core warning about
-`--http-interface` at every start; the gate lists it apart, as every Odoo-core line.
+have only been exercised on 18.0, 19.0 and 20.0 so far. (d) loads France's chart for companies on the
+second company: `fr`, or `fr_comp` on 20 (where `fr` is a hidden parent). Odoo 19 logs a core
+warning about `--http-interface` at every start, and Odoo 20 one about `markdown2`; the gate lists
+them apart, as every Odoo-core line.
