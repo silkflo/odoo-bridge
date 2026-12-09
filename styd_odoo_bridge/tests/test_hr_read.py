@@ -7,6 +7,7 @@ import uuid
 
 from odoo import Command
 from odoo.tests import tagged
+from odoo.tests.common import TransactionCase
 
 from odoo.addons.styd_odoo_bridge.models import bridge_channel_executor as ex
 from odoo.addons.styd_odoo_bridge.models.bridge_orm import (
@@ -59,7 +60,7 @@ NEVER = ("hr.employee", "hr.contract", "hr.job", "hr.payslip", "hr.expense", "hr
 
 
 @tagged("post_install", "-at_install")
-class TestHrLists(ChannelCase):
+class TestHrLists(TransactionCase):
     def test_00_same_lists_as_styd(self):
         self.assertEqual(set(ORM_HR_FIELDS), set(STYD_HR_FIELDS))
         for model, fields in STYD_HR_FIELDS.items():
@@ -73,7 +74,7 @@ class TestHrLists(ChannelCase):
             self.assertEqual(ctx.exception.code, "model_not_allowed", model)
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestHrRead(ChannelCase):
     def setUp(self):
         super().setUp()
@@ -82,13 +83,14 @@ class TestHrRead(ChannelCase):
                 self.skipTest("hr_holidays and hr_attendance are not installed")
         Users = self.env["res.users"].with_context(no_reset_password=True)
         group_user = self.env.ref("base.group_user")
-        # A plain employee: the groups Odoo's default user group brings WITHOUT demo data
-        # (hr_holidays_security.xml, hr_attendance_security.xml): own time off, own
-        # attendance. Not base.default_user_group itself: Odoo 20's demo data makes it
-        # imply Time Off Manager and HR Manager (hr_holidays_demo.xml, hr_demo.xml), and
-        # a Time Off Officer reads everyone's time off (rule hr_leave_rule_user_read).
+        # A plain employee: own time off and own attendance only, whatever the
+        # database's demo data gives its default users. The groups are set
+        # explicitly (on Odoo 18 base.group_user itself implies own attendance;
+        # later versions name these groups), never taken from a default user or
+        # group that demo data can turn into an officer.
         own_groups = [self.env.ref(x, raise_if_not_found=False) for x in (
-            "hr_holidays.group_hr_holidays_employee", "hr_attendance.group_hr_attendance_own")]
+            "hr_holidays.group_hr_holidays_employee", "hr_attendance.group_hr_attendance_own",
+            "hr_attendance.group_hr_attendance_own_reader")]
         self.plain = Users.create({
             "name": "STYD HR plain", "login": "styd_hr_plain",
             GROUPS: [Command.set([group_user.id] + [g.id for g in own_groups if g])],
@@ -96,7 +98,8 @@ class TestHrRead(ChannelCase):
         for officer_group in ("hr.group_hr_user", "hr_holidays.group_hr_holidays_user",
                               "hr_attendance.group_hr_attendance_officer"):
             if self.env.ref(officer_group, raise_if_not_found=False):
-                self.assertFalse(self.plain.has_group(officer_group), "the plain employee is not an officer")
+                self.assertFalse(self.plain.has_group(officer_group),
+                                 "the plain employee is not an officer (%s)" % officer_group)
         officer_groups = [group_user, self.env.ref("hr.group_hr_user"),
                           self.env.ref("hr_holidays.group_hr_holidays_user")]
         attendance_officer = self.env.ref("hr_attendance.group_hr_attendance_officer", raise_if_not_found=False)
@@ -418,7 +421,7 @@ class TestHrRead(ChannelCase):
                                                              ["id", "=", self.emp_plain.id]]}, self.plain)
             self.assertEqual({r["id"] for r in out["body"]["records"]}, {self.emp_plain.id}, field)
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestPayOnAnalyticLines(ChannelCase):
     def test_amount_only_on_journal_items(self):
         if "account.analytic.line" not in self.env:

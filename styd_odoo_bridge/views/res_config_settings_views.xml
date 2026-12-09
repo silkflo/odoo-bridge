@@ -77,6 +77,15 @@
                                             class="btn-link p-0"/>
                                 </div>
                             </div>
+                            <field name="styd_discuss_contact_missing" invisible="1"/>
+                            <div class="alert alert-warning mt-2 mb-0" role="alert"
+                                 id="styd_discuss_contact_missing"
+                                 invisible="not styd_discuss_enabled or not styd_discuss_contact_missing">
+                                <strong>Discuss answers wait: the assistant's contact could not be created.</strong>
+                                This database requires more on every contact (a VAT number or a reference, for
+                                example) and the Bridge never invents those values. It tries again each time
+                                someone asks the assistant.
+                            </div>
                         </setting>
                         <setting
                             string="Who may ask"

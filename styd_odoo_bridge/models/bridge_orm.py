@@ -180,6 +180,8 @@ ORM_READ_CAPABILITIES = (
     "model_sale_report_v1",     # sale.report read without sudo (ORM_OWN_RIGHTS_MODELS)
     "model_purchase_report_v1",
     "model_supplierinfo_v1",
+    "model_pos_config_v1",      # pos.config readable, as before: id, name, active, company_id,
+                                # currency_id, picking_type_id at least (no access widened)
 )
 
 # 0.12: read_group's date buckets, exactly these (Odoo's other granularities stay refused).

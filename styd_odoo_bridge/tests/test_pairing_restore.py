@@ -50,7 +50,7 @@ def load_upgrade_step():
     return mod
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestPairingRestore(HardeningCase):
     """With the pairing screen tests' helpers (their tests run in their own class)."""
 
@@ -244,7 +244,7 @@ class TestPairingRestore(HardeningCase):
             self.assertEqual(len(set(text_mod.MESSAGES[key].values())), len(text_mod.LANGS), key)
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestDiscussWorkspace(DiscussCase):
     """Discuss and Settings with one or several STYD workspaces."""
 

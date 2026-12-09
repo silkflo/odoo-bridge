@@ -7,6 +7,8 @@ from odoo.tests.common import TransactionCase
 
 from odoo.addons.styd_odoo_bridge.controllers.bridge_api import _json_default
 
+from .channel_common import english_fixture
+
 # The same file runs on 19.0 and 20.0. On 19.0 (public read_group still takes
 # fields= / lazy=) the Odoo 20 adapter is also compared row by row with Odoo's
 # own read_group, which is what the bridge returned so far.
@@ -27,11 +29,13 @@ def _as_json(value):
     return json.loads(json.dumps(value, default=_json_default))
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestReadGroupShape(TransactionCase):
+    """Deep: it creates contacts and checks English month labels."""
 
     def setUp(self):
         super().setUp()
+        english_fixture(self)
         self.orm = self.env["styd.odoo.bridge.orm"]
         country = self.env.ref("base.be")
         self.partners = self.env["res.partner"].create([

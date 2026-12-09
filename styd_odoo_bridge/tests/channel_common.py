@@ -43,6 +43,16 @@ class Params:
         return getattr(self._icp, name)
 
 
+def english_fixture(case):
+    """Deep tests that compare English texts set their own world to English: on a
+    customer's database every user may read another language, and English may be
+    turned off. The admin, the test's user and the test's context read en_US."""
+    env = case.env
+    env["res.lang"]._activate_lang("en_US")
+    (env.ref("base.user_admin") | env.user).sudo().write({"lang": "en_US"})
+    case.env = env(context=dict(env.context, lang="en_US"))
+
+
 # res.users' groups field when creating or changing a user in a test
 # (Odoo 19 renamed groups_id to group_ids).
 GROUPS = "group_ids" if int(release.version_info[0]) >= 19 else "groups_id"
@@ -51,6 +61,7 @@ GROUPS = "group_ids" if int(release.version_info[0]) >= 19 else "groups_id"
 class ChannelCase(TransactionCase):
     def setUp(self):
         super().setUp()
+        english_fixture(self)
         # The channel's own cursors must see this test's data: test mode wraps them
         # around this test's cursor (Odoo 19 moved the switch onto the test case).
         if hasattr(self.registry, "in_test_mode"):
