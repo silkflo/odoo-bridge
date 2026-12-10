@@ -32,19 +32,88 @@
                         </setting>
 
                         <setting
-                            string="Speak To Your Database Connector Owner"
-                            help="Odoo user whose trusted security scope will be used as the initial connector-owner snapshot."
+                            string="Reporting user"
+                            help="The Odoo user Speak To Your Database reads as on the bridge token when the token path reads with Odoo's own rights. Give it the rights answers may use; a dedicated read-only user is best. Its companies are the companies the token path reads."
                             id="styd_bridge_connector_owner_setting"
                         >
                             <field
                                 name="styd_bridge_connector_owner_user_id"
                                 options="{'no_create': True}"
+                                domain="[('share', '=', False)]"
                             />
+                            <field name="styd_bridge_reporting_user_is_admin" invisible="1"/>
+                            <field name="styd_bridge_reporting_user_outside_group" invisible="1"/>
+                            <div class="alert alert-warning mt-2 mb-0" role="alert"
+                                 id="styd_bridge_reporting_user_admin_warning"
+                                 invisible="not styd_bridge_reporting_user_is_admin or styd_bridge_token_read_mode == 'sudo'">
+                                <strong>The reporting user is an administrator.</strong>
+                                Reads with its rights see nearly everything. Choose a user with only the rights
+                                answers should use.
+                            </div>
+                            <div class="alert alert-warning mt-2 mb-0" role="alert"
+                                 id="styd_bridge_reporting_user_group_warning"
+                                 invisible="not styd_bridge_reporting_user_outside_group or styd_bridge_token_read_mode == 'sudo'">
+                                <strong>The reporting user is not in the group Speak To Your Database: member.</strong>
+                                With "Only members of the STYD group" on, the token path refuses every read until
+                                it is added to the group.
+                            </div>
+                        </setting>
+
+                        <setting
+                            string="Token path reads"
+                            help="How answers read your data over the bridge token. Health, the user directory and the schema are always read by the module itself."
+                            id="styd_bridge_token_read_mode_setting"
+                        >
+                            <field name="styd_bridge_token_read_mode" widget="radio"/>
+                            <div class="text-muted mt-2">
+                                <div><strong>As before:</strong> every allowed model is read in the reporting
+                                    user's companies, without Odoo's access rights or record rules.</div>
+                                <div><strong>With the reporting user's own Odoo rights:</strong> every read runs as
+                                    the reporting user; Odoo's access rights and record rules, yours included,
+                                    decide what it sees. A read it may not do is refused.</div>
+                                <div><strong>With each person's own Odoo rights:</strong> each read is signed with
+                                    the person who asks and runs as that person's Odoo user (an administrator's
+                                    reads run as the reporting user). Reads that name nobody run as the reporting
+                                    user. Needs "Only members of the STYD group".</div>
+                                <div>HR is never read over the bridge token, in any mode.</div>
+                            </div>
+                            <div class="alert alert-warning mt-2 mb-0" role="alert"
+                                 id="styd_bridge_per_member_needs_group"
+                                 invisible="styd_bridge_token_read_mode != 'per_member' or styd_bridge_channel_restrict_group">
+                                Turn on <strong>Only members of the STYD group</strong> to save this choice.
+                            </div>
+                        </setting>
+
+                        <setting
+                            string="Member signing key"
+                            help="Speak To Your Database signs each person's read with this key. Paste it in Speak To Your Database once; it is shown only right after it is generated."
+                            id="styd_bridge_member_key_setting"
+                            invisible="styd_bridge_token_read_mode != 'per_member'"
+                            groups="base.group_system"
+                        >
+                            <field name="styd_bridge_member_key_set" invisible="1"/>
+                            <div class="alert alert-info mt-2 mb-2" role="status"
+                                 id="styd_bridge_member_key_once_box"
+                                 invisible="not styd_bridge_member_key_once">
+                                <strong>Copy this key now. It will not be shown again.</strong>
+                                <field name="styd_bridge_member_key_once" widget="CopyClipboardChar" readonly="1"
+                                       nolabel="1"/>
+                            </div>
+                            <div class="text-muted" invisible="styd_bridge_member_key_once or not styd_bridge_member_key_set">
+                                A key is set. It is never shown again; regenerate it if it is lost.
+                            </div>
+                            <div class="text-muted" invisible="styd_bridge_member_key_set">
+                                A key is generated when you save this choice.
+                            </div>
+                            <button name="action_styd_bridge_regenerate_member_key" type="object"
+                                    string="Regenerate" icon="fa-refresh" class="btn-link p-0 mt-2"
+                                    invisible="not styd_bridge_member_key_set"
+                                    confirm="The current key stops working at once: Speak To Your Database must be given the new one. Regenerate?"/>
                         </setting>
 
                         <setting
                             string="Only members of the STYD group"
-                            help="Outbound channel: off (default), Speak To Your Database may answer as any active internal user, administrators included. On: only as users in the group Speak To Your Database: member."
+                            help="Off (default): Speak To Your Database may answer as any active internal user, administrators included. On: only as users in the group Speak To Your Database: member, on the outbound connection and on the bridge token (the reporting user, each signed person, and the user directory it reads)."
                             id="styd_bridge_channel_restrict_group_setting"
                         >
                             <field name="styd_bridge_channel_restrict_group"/>

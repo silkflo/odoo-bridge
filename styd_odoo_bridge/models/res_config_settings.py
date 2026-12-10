@@ -1,8 +1,13 @@
-from odoo import _, fields, models
+from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError
 
 from . import bridge_discuss
 from .bridge_orm import model_check_access
+from .bridge_service import ICP_TOKEN_READ_MODE
+
+# 0.12: the member signing key, freshly generated, travels to the Settings form in
+# the action's context only (shown once, never stored in a field or a parameter).
+MEMBER_KEY_ONCE_CTX = "styd_bridge_member_key_once"
 
 
 class ResConfigSettings(models.TransientModel):
@@ -13,10 +18,52 @@ class ResConfigSettings(models.TransientModel):
         help="Enable the Speak To Your Database security bridge endpoints for this Odoo database.",
     )
 
+    # The connector owner, called "Reporting user" since 0.12 (same field, same key).
     styd_bridge_connector_owner_user_id = fields.Many2one(
         comodel_name="res.users",
-        string="Speak To Your Database Connector Owner",
-        help="Odoo user whose trusted security scope will be used as the initial connector-owner snapshot.",
+        string="Reporting user",
+        help="The Odoo user Speak To Your Database reads as on the bridge token, when the token path "
+             "reads with Odoo's own rights: give it the rights the answers may use, ideally a dedicated "
+             "read-only user. Its companies are the companies the token path reads. Never the superuser, "
+             "an archived user or a portal user.",
+    )
+
+    # 0.12: how the bridge token path reads business data (docs/TOKEN_READ_MODES_0_12.md).
+    styd_bridge_token_read_mode = fields.Selection(
+        selection=[
+            ("sudo", "As before: the reporting user's companies, without Odoo's rights"),
+            ("reporting_user", "With the reporting user's own Odoo rights"),
+            ("per_member", "With each person's own Odoo rights (signed requests)"),
+        ],
+        string="Token path reads",
+        default="sudo",
+        config_parameter=ICP_TOKEN_READ_MODE,
+        help="As before (default): answers read every allowed model in the reporting user's companies, "
+             "without Odoo's access rights or record rules. "
+             "With the reporting user's own Odoo rights: every read runs as the reporting user, so Odoo's "
+             "access rights and record rules (your own rules included) decide what it may see. "
+             "With each person's own Odoo rights: Speak To Your Database signs each read with the person "
+             "who asks, and the read runs as that person's Odoo user; reads that name nobody run as the "
+             "reporting user. Needs 'Only members of the STYD group'.",
+    )
+    styd_bridge_reporting_user_is_admin = fields.Boolean(
+        compute="_compute_styd_bridge_reporting_user_checks",
+        string="The reporting user is an administrator",
+    )
+    styd_bridge_reporting_user_outside_group = fields.Boolean(
+        compute="_compute_styd_bridge_reporting_user_checks",
+        string="The reporting user is outside the STYD group",
+    )
+    # The member signing key: shown once right after it is generated, never again.
+    styd_bridge_member_key_once = fields.Char(
+        string="Member signing key",
+        compute="_compute_styd_bridge_member_key",
+        groups="base.group_system",
+    )
+    styd_bridge_member_key_set = fields.Boolean(
+        string="Member signing key set",
+        compute="_compute_styd_bridge_member_key",
+        groups="base.group_system",
     )
 
     # The raw token is NEVER exposed in Settings. It is generated, rotated, and
@@ -35,7 +82,8 @@ class ResConfigSettings(models.TransientModel):
         config_parameter="styd_odoo_bridge.channel_restrict_to_group",
         help="Off (default): Speak To Your Database may answer as any active internal Odoo "
              "user, administrators included. On: only as users in the group "
-             "'Speak To Your Database: member'.",
+             "'Speak To Your Database: member', on the outbound connection and on the bridge token "
+             "(the reporting user, each signed person, and the user directory).",
     )
     styd_bridge_channel_ca_bundle = fields.Char(
         string="Custom CA bundle (outbound channel)",
@@ -141,6 +189,60 @@ class ResConfigSettings(models.TransientModel):
         for record in self:
             record.styd_discuss_contact_missing = missing
 
+    @api.depends("styd_bridge_connector_owner_user_id", "styd_bridge_channel_restrict_group")
+    def _compute_styd_bridge_reporting_user_checks(self):
+        service = self.env["styd.odoo.bridge.service"].sudo()
+        for record in self:
+            owner = record.styd_bridge_connector_owner_user_id
+            record.styd_bridge_reporting_user_is_admin = bool(owner) and service._is_odoo_admin(owner)
+            record.styd_bridge_reporting_user_outside_group = bool(owner) \
+                and record.styd_bridge_channel_restrict_group and not service._is_styd_member(owner)
+
+    @api.depends_context(MEMBER_KEY_ONCE_CTX)
+    def _compute_styd_bridge_member_key(self):
+        key = self.env.context.get(MEMBER_KEY_ONCE_CTX) or False
+        is_set = self._styd_member_key_is_set()
+        for record in self:
+            record.styd_bridge_member_key_once = key
+            record.styd_bridge_member_key_set = is_set
+
+    def _styd_member_key_is_set(self):
+        return bool(self.env["styd.odoo.bridge.member.key"].sudo()._get_key())
+
+    def _styd_check_token_read_mode(self):
+        """per_member needs "Only members of the STYD group" on."""
+        for record in self:
+            if record.styd_bridge_token_read_mode == "per_member" and not record.styd_bridge_channel_restrict_group:
+                raise UserError(_(
+                    "Reading with each person's own Odoo rights needs 'Only members of the STYD group': "
+                    "turn it on, add the people who may ask to the group 'Speak To Your Database: member', "
+                    "then save again."))
+
+    def _styd_member_key_action(self, key):
+        """Settings again, carrying the new key in the context (shown once)."""
+        action = self.env["ir.actions.actions"]._for_xml_id("styd_odoo_bridge.action_styd_bridge_settings")
+        action["context"] = {"module": "styd_odoo_bridge", "bin_size": False, MEMBER_KEY_ONCE_CTX: key}
+        return action
+
+    def action_styd_bridge_regenerate_member_key(self):
+        """A new member signing key: the old one stops working at once."""
+        self._styd_bridge_check_admin()
+        key = self.env["styd.odoo.bridge.member.key"].sudo()._regenerate()
+        return self._styd_member_key_action(key)
+
+    def execute(self):
+        # A first member signing key is generated when per_member is chosen, and
+        # shown once (Odoo's execute only reloads the page).
+        self._styd_bridge_check_admin()
+        self._styd_check_token_read_mode()
+        key = None
+        if any(r.styd_bridge_token_read_mode == "per_member" for r in self) and not self._styd_member_key_is_set():
+            key = self.env["styd.odoo.bridge.member.key"].sudo()._regenerate()
+        res = super().execute()
+        if key:
+            return self._styd_member_key_action(key)
+        return res
+
     def _compute_styd_bridge_token_configured(self):
         service = self.env["styd.odoo.bridge.service"]
         for record in self:
@@ -180,7 +282,12 @@ class ResConfigSettings(models.TransientModel):
                 service._icp_get("styd_odoo_bridge.enabled", "False")
             ).lower() in ("1", "true", "yes", "on"),
             styd_bridge_connector_owner_user_id=connector_owner_user_id,
+            # Absent: "sudo"; a value set by hand that is not a mode: as the module reads it.
+            styd_bridge_token_read_mode=service._get_token_read_mode(),
         )
+        # Computed without dependencies: given here too, so a new form shows them.
+        res["styd_bridge_member_key_once"] = self.env.context.get(MEMBER_KEY_ONCE_CTX) or False
+        res["styd_bridge_member_key_set"] = self._styd_member_key_is_set()
         from .bridge_discuss import ICP_DISCUSS_USERS, _ids
         users = self.env["res.users"].sudo().browse(_ids(service._icp_get(ICP_DISCUSS_USERS, ""))).exists()
         res["styd_discuss_user_ids"] = [(6, 0, users.ids)]
@@ -196,6 +303,7 @@ class ResConfigSettings(models.TransientModel):
         from .bridge_channel import resolve_verify
         model_check_access(self.browse(), "write")
         self._styd_bridge_check_admin()
+        self._styd_check_token_read_mode()
         for record in self:
             try:
                 resolve_verify(record.styd_bridge_channel_ca_bundle)
