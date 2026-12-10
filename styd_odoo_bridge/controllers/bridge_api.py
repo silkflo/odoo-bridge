@@ -4,6 +4,8 @@ import json
 import logging
 import time
 
+import psycopg2.errors
+
 from odoo import SUPERUSER_ID, api, http
 from odoo.exceptions import AccessError
 from odoo.http import request
@@ -276,7 +278,7 @@ class StydBridgeApi(http.Controller):
         return self._clean_model("styd.odoo.bridge.service")
 
     def _build_user_search_payload(self, service, query):
-        return service._build_user_search_payload(query, token_path=True)
+        return service._build_user_search_payload(query)
 
     @http.route(
         "/styd_bridge/v1/health",
@@ -349,7 +351,7 @@ class StydBridgeApi(http.Controller):
 
         try:
             payload = service._build_user_directory_snapshot_payload(
-                cursor=kwargs.get("cursor"), limit=kwargs.get("limit"), token_path=True)
+                cursor=kwargs.get("cursor"), limit=kwargs.get("limit"))
         except DirectoryPageError as exc:
             self._audit_log(endpoint, "denied", exc.code, 400)
             return self._error_response(exc.code, exc.message, status=400)
@@ -453,6 +455,10 @@ class StydBridgeApi(http.Controller):
     MEMBER_NOT_ALLOWED_DETAIL = "This Odoo user may not be read as on the token path."
     REPORTING_USER_NOT_IN_GROUP_DETAIL = (
         "The reporting user is not in the group 'Speak To Your Database: member', and only members may be read as.")
+    REPORTING_USER_INVALID_DETAIL = (
+        "No usable reporting user: choose an active internal user, not the superuser, in "
+        "Settings > Speak To Your Database.")
+    READ_TIMEOUT_DETAIL = "The read took longer than the statement timeout and was stopped."
 
     def _su_env(self):
         return api.Environment(request.env.cr, SUPERUSER_ID, {})
@@ -480,14 +486,21 @@ class StydBridgeApi(http.Controller):
                 # runs as the reporting user instead.
                 log_detail = "member=%d read_as=reporting_user" % user.id
         owner = self._reporting_user()
-        if owner is not None and service._get_restrict_to_group() and not service._is_styd_member(owner):
+        if owner is None:
+            # No usable reporting user (unset, the superuser, archived, portal): every
+            # read but /models is refused (reporting_user_invalid); /models lists
+            # every model with allowed false.
+            if op != "orm.models":
+                raise TokenReadRefused("reporting_user_invalid", self.REPORTING_USER_INVALID_DETAIL, 400,
+                                       log_detail=log_detail)
+            return TokenReadPlan("reporting_user", log_detail=log_detail)
+        if service._get_restrict_to_group() and not service._is_styd_member(owner):
             raise TokenReadRefused("reporting_user_not_in_group", self.REPORTING_USER_NOT_IN_GROUP_DETAIL, 403,
                                    member_uid=owner.id)
-        return TokenReadPlan("reporting_user", uid=owner.id if owner is not None else None, log_detail=log_detail)
+        return TokenReadPlan("reporting_user", uid=owner.id, user=owner, log_detail=log_detail)
 
     def _reporting_user(self):
-        """The reporting user (Settings' connector owner) when usable, else None: the
-        ORM then refuses the read itself (model_not_allowed), as 0.12 does."""
+        """The reporting user (Settings' connector owner) when usable, else None."""
         try:
             return self._get_orm()._orm_connector_owner()
         except StydOrmError:
@@ -576,6 +589,12 @@ class StydBridgeApi(http.Controller):
             return self._error_response(exc.code, exc.message, status=400)
         except AccessError:
             return self._access_denied(endpoint, model, plan)
+        except psycopg2.errors.QueryCanceled:
+            # The read-only cursor's statement timeout (19 s) stopped the read.
+            _logger.warning("STYD bridge: %s stopped by the statement timeout (model=%s)", op, str(model)[:64])
+            self._audit_log(endpoint, "error", "read_timeout", 504, self._plan_detail(plan, model_detail),
+                            member_uid=plan.uid)
+            return self._error_response("read_timeout", self.READ_TIMEOUT_DETAIL, status=504)
         except Exception as exc:
             _logger.warning("STYD bridge: %s failed (model=%s, error_type=%s)", op, str(model)[:64], type(exc).__name__)
             self._audit_log(endpoint, "error", "orm_error", 500, self._plan_detail(plan, model_detail),

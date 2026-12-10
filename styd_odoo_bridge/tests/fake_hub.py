@@ -55,6 +55,7 @@ class FakeHub:
         self.sessions = {}        # pairing_id -> {"queue": [], "hello": {}, "held": 0}
         self.pair_sessions = {}   # ps -> {...}
         self.results = {}         # request id -> result
+        self.result_log = []      # every result posted, in order (a second answer to one id shows here)
         self.events = []          # (pairing_id, body)
         self.hellos = []          # (pairing_id, hello)
         self.pair_opens = []      # first pair bodies
@@ -248,6 +249,7 @@ class FakeHub:
             with self.cond:
                 for r in (body or {}).get("results") or []:
                     self.results[r.get("id")] = r
+                    self.result_log.append(r)
                 self.cond.notify_all()
             return self._reply(200, {"t": "ack", "accepted": len((body or {}).get("results") or []), "ignored": 0})
         return self._event(pairing_id, body or {})

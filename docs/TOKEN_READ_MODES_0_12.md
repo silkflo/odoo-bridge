@@ -18,8 +18,8 @@ every business read with Odoo's own access rights and record rules. Nothing on t
 | Absent | `sudo`: an upgrade changes nothing, and a new install starts with `sudo` too |
 | Any other value (set by hand) | read as `reporting_user` (never wider than what was chosen) |
 
-The connector owner (`styd_odoo_bridge.connector_owner_user_id`) is labelled **Reporting user** in Settings.
-It is the same field and the same key.
+The connector owner (`styd_odoo_bridge.connector_owner_user_id`) is labelled **Reporting user** in Settings
+and in the Connection Setup wizard. It is the same field and the same key.
 
 | Mode | Settings label | Business reads run as |
 |---|---|---|
@@ -68,8 +68,11 @@ v1|<timestamp>|<nonce>|<METHOD>|<path>|<member_uid>|<sha256 hex of the raw body>
 - the body hash: lowercase hex SHA-256 of the raw body bytes as sent (`e3b0c442...b855` for a GET with no body).
 - **The HMAC key** is the member signing key decoded from base64url: the 32 bytes that the 43-character text
   `secrets.token_urlsafe(32)` stands for (the channel's rule for its pairing secret,
-  `bridge_channel_protocol.secret_key`). The module also accepts the UTF-8 bytes of the 43-character text as
-  the HMAC key, so a client that keys its HMAC with the text as typed is not refused.
+  `bridge_channel_protocol.secret_key`), and only that. A signature keyed with the UTF-8 bytes of the text
+  itself is refused (401 `signature_invalid`, `signature=bad_signature` in the access log).
+- Fixed vector (a made-up key, the one STYD pins): key `q9Xh3Lr0bTnW7cZ2vYk5mP8sD1fG4jA6eR0uI3oK7wE`, timestamp
+  `1765360800`, nonce `n0nce-ABCDEFGHIJ_1234`, uid `7`, `GET /styd_bridge/v1/models` (no body) →
+  `ccafdba0b7fd58ab9987a987487eb509e73ffb7727f6d5dd641426cbddf4649b`.
 
 Checks, in order (module code: `models/bridge_token_signature.py`, `controllers/bridge_api.py`):
 
@@ -109,7 +112,7 @@ Member headers sent in `sudo` or `reporting_user` mode are ignored.
 
 | Reporting user | Answer |
 |---|---|
-| not set, the superuser, archived, or a portal user | **400 `model_not_allowed`** on search-read, read-group and fields (0.12's code and message); `/models` lists every model with `allowed: false` |
+| not set, the superuser, archived, or a portal user | **400 `reporting_user_invalid`** on search-read, read-group and fields (an administrator member in `per_member` too, since they read as the reporting user); `/models` lists every model with `allowed: false` |
 | "Only members of the STYD group" on and the user is outside `Speak To Your Database: member` | **403 `reporting_user_not_in_group`** on the four routes |
 | in `base.group_system` | allowed; Settings shows a warning |
 
@@ -123,9 +126,13 @@ Member headers sent in `sudo` or `reporting_user` mode are ignored.
 | 403 | `member_not_allowed` | per_member: the signed member may not be read as (section 3) |
 | 403 | `reporting_user_not_in_group` | non-sudo modes: restriction on, reporting user outside the group |
 | 403 | `access_denied` | Odoo refused the read (`AccessError`), as the reporting user or the member |
-| 400 | `model_not_allowed` | not allowlisted, HR, timesheet lines, or no usable reporting user |
+| 400 | `reporting_user_invalid` | non-sudo modes: no usable reporting user (section 4); not on `/models` |
+| 400 | `model_not_allowed` | not allowlisted, HR, timesheet lines; in `sudo` mode, `sale.report`, `purchase.report` or `product.supplierinfo` with no usable reporting user (0.12, unchanged) |
 | 400 | `model_not_installed`, `field_not_allowed`, `domain_invalid`, `operator_not_allowed`, `order_invalid`, `limit_exceeded`, `company_invalid`, `tz_invalid`, `lang_invalid` | unchanged validators |
-| 500 | `orm_error` | anything else, a statement timeout included |
+| 504 | `read_timeout` | every mode: the read was stopped by the 19 s statement timeout (PostgreSQL `query_canceled`) |
+| 500 | `orm_error` | anything else |
+
+Every refusal body is `{"ok": false, "error": "<code>", "detail": "<fixed sentence>"}`.
 
 ## 6. Every mode
 
@@ -139,12 +146,14 @@ Member headers sent in `sudo` or `reporting_user` mode are ignored.
   adds `member=<uid> read_as=reporting_user` to `detail`; a refused signature adds `signature=<reason>`.
 - **User directory.** `GET /users/directory` and `GET /users/search` list internal users only (`share`
   false), and only members of `Speak To Your Database: member` when "Only members of the STYD group" is on.
-  (The outbound channel's `users.directory` / `users.search` ops are unchanged.)
+  The outbound channel's `users.directory` and `users.search` ops list exactly the same users
+  (`bridge_service._directory_domain`, one rule for both): portal users are never listed, on either path.
 - **HR stays refused** on the token path in every mode, also when the read runs as a member: HR models and
   timesheet lines answer 400 `model_not_allowed`, and `/models` never lists them (`bridge_orm.ORM_TOKEN_PATH_CTX`).
-- **`/health`** (HTTP route) adds `token_owner_rights_v1` and `token_member_rights_v1` to `supported_features`
-  and a key `"token_read_mode": "sudo" | "reporting_user" | "per_member"`. The channel's `health` op is
-  unchanged.
+- **`/health`** (HTTP route) adds `token_owner_rights_v1` and `token_member_rights_v1` to `supported_features`,
+  a key `"token_read_mode": "sudo" | "reporting_user" | "per_member"` and a key
+  `"styd_group_restricted": true | false` ("Only members of the STYD group", in every mode). The channel's
+  `health` op is unchanged (neither key).
 
 ## 7. What stays sudo
 
@@ -171,11 +180,56 @@ Member headers sent in `sudo` or `reporting_user` mode are ignored.
 - The uid is never taken on trust in `reporting_user` mode (a setting only an administrator changes) and only
   with a valid signature in `per_member` mode.
 
-## 9. Tests
+## 9. Outbound channel: leader handover and `module_error`
+
+Not a token-path change; the channel protocol is unchanged (same ops, same codes). Built for the incident of
+9 December (Odoo.sh, module 0.11.10): the channel leader runs in a cron worker, Odoo.sh replaces that worker
+every 6 to 15 minutes (`limit_time_worker_cron`), and a read in flight failed with a bare `module_error`.
+
+- **Standby.** A process that finds the leader lock taken keeps one connection of its own and tries the lock
+  again every 3 s plus up to 1 s of jitter (`STANDBY_RETRY_S`, `STANDBY_JITTER_S`): one
+  `pg_try_advisory_lock` per try, nothing else. When the leader stops, a standby leads within about 4 s
+  (before 0.12: at the next keeper run, up to about 60 s). A standby whose connection fails ends; the keeper
+  starts it again within a minute.
+- **Handover.** When the leader stops (its process exits normally, which is how Odoo replaces a cron worker,
+  or the channel stops: Bridge off, no pairing, lock lost), it takes no new request, gives the requests in
+  flight 2 s to finish, answers the rest, then lets the lock go. The answers go before the lock, so they reach
+  the hub before the next leader's hello replaces the session. A late result of a request already answered
+  is dropped: one answer per request. A process killed outright (SIGKILL) answers nothing; the hub's own
+  timeout or `channel_lost` applies, and a standby still takes over within seconds.
+- **The answer** is `ok: false` with code **`module_error`** (unchanged: STYD retries it) and a fixed message
+  naming one `error_type`:
+
+  ```
+  The module could not run this request (error_type: leader_handover).
+  ```
+
+  | `error_type` | When |
+  |---|---|
+  | `leader_handover` | the leader stopped while the request was queued or running (also a request that reaches a stopping leader, and an op that answered 500 during the handover) |
+  | `database_unavailable` | the database connection failed before the op ran |
+  | `internal_error` | anything else before the op ran |
+
+  The message is always plain words (letters, spaces, `( ) _ : .`), never data or an exception's text, so
+  STYD logs it as it is. The access log row has `reason_code` `module_error` and the `error_type` in `detail`.
+- **Single cron worker.** With one cron worker there is no standby: the replacement worker takes over at its
+  first cron pass (Odoo sleeps up to about 70 s before it). Two cron workers or more give the takeover in
+  seconds.
+
+## 10. Tests
 
 `styd_odoo_bridge/tests/test_token_read_modes.py`: the signature and the mode parameter (default tests), and
 the three modes end to end through the routes (deep tests, `styd_bridge_deep`): sudo unchanged, a salesperson
 with "own documents" as reporting user, a custom record rule, `access_denied`, `field_not_allowed` for a
 `groups=` field, `company_invalid`, HR refused, unusable reporting users, the group restriction, the access-log
-uid, signed members and their own rules, bad / expired / replayed signatures, members who may not be read as,
-an administrator member, key regeneration, Settings, and the user directory.
+uid, signed members and their own rules, bad / expired / replayed signatures (a signature keyed with the key's
+text refused, STYD's fixed vector), members who may not be read as, an administrator member, key regeneration,
+Settings, the user directory (the channel's too), `reporting_user_invalid` in both non-sudo modes,
+`read_timeout`, and `styd_group_restricted` in `/health`.
+
+`styd_odoo_bridge/tests/test_channel_handover.py` (deep): a standby taking over within seconds; a leader switch
+during a request (the request answered `leader_handover`, once, before the lock goes; the next one answered by the
+new leader); requests reaching a stopping leader; the exit hook's order; every `module_error` type; a restricted
+connector owner (an internal user with only the STYD group) with "Only members of the STYD group" on: the
+directory, the search, the snapshot, the capabilities and member reads, over the channel and over the token in the
+three modes. Both files run in the release gate (default + deep).

@@ -83,7 +83,7 @@ class ResConfigSettings(models.TransientModel):
         help="Off (default): Speak To Your Database may answer as any active internal Odoo "
              "user, administrators included. On: only as users in the group "
              "'Speak To Your Database: member', on the outbound connection and on the bridge token "
-             "(the reporting user, each signed person, and the user directory).",
+             "(the reporting user, each signed person), and the user directory both read lists only them.",
     )
     styd_bridge_channel_ca_bundle = fields.Char(
         string="Custom CA bundle (outbound channel)",

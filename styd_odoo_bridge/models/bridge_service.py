@@ -999,17 +999,16 @@ class StydOdooBridgeService(models.AbstractModel):
             raise DirectoryPageError("invalid_limit", "limit must be a whole number, 1 or more.")
         return min(limit, self.USER_DIRECTORY_LIMIT)
 
-    def _directory_domain(self, token_path=False):
-        """The users the directory and the user search list: the active ones. On the
-        HTTP token path (0.12): internal users only, and only members of the STYD
-        group when "Only members of the STYD group" is on."""
-        domain = [("active", "=", True)]
-        if token_path:
-            domain.append(("share", "=", False))
-            if self._get_restrict_to_group():
-                group = self.env.ref(MEMBER_GROUP_XMLID, raise_if_not_found=False)
-                members = self._group_member_ids(group) if group else []
-                domain.append(("id", "in", members))
+    def _directory_domain(self):
+        """The users the directory and the user search list, on the HTTP token path
+        and on the outbound channel alike (0.12): the active internal users
+        (``share`` false), and only members of the STYD group when "Only members
+        of the STYD group" is on."""
+        domain = [("active", "=", True), ("share", "=", False)]
+        if self._get_restrict_to_group():
+            group = self.env.ref(MEMBER_GROUP_XMLID, raise_if_not_found=False)
+            members = self._group_member_ids(group) if group else []
+            domain.append(("id", "in", members))
         return domain
 
     def _group_member_ids(self, group):
@@ -1019,14 +1018,14 @@ class StydOdooBridgeService(models.AbstractModel):
         users = Users.search([("share", "=", False)])
         return [u.id for u in users if group in user_groups(u)]
 
-    def _build_user_directory_page(self, cursor=None, limit=None, token_path=False):
-        """One page of the active users, in id order: ``(users, next_cursor)``.
+    def _build_user_directory_page(self, cursor=None, limit=None):
+        """One page of the active internal users, in id order: ``(users, next_cursor)``.
         ``next_cursor`` is None on the last page; any other value is passed back
         as ``cursor`` to read the next page."""
         after_id = self._directory_after_id(cursor)
         size = self._directory_page_size(limit)
         users = self.env["res.users"].sudo().search(
-            self._directory_domain(token_path) + [("id", ">", after_id)], limit=size + 1, order="id asc")
+            self._directory_domain() + [("id", ">", after_id)], limit=size + 1, order="id asc")
         next_cursor = str(users[size - 1].id) if len(users) > size else None
         return self._build_directory_users(users[:size]), next_cursor
 
@@ -1063,6 +1062,8 @@ class StydOdooBridgeService(models.AbstractModel):
             # health op is unchanged).
             payload["supported_features"] = payload["supported_features"] + list(TOKEN_READ_FEATURES)
             payload["token_read_mode"] = self._get_token_read_mode()
+            # Settings > "Only members of the STYD group".
+            payload["styd_group_restricted"] = self._get_restrict_to_group()
         return payload
 
     def _build_health_base(self, owner_uid=None):
@@ -1106,10 +1107,10 @@ class StydOdooBridgeService(models.AbstractModel):
 
         return payload
 
-    def _build_user_directory_snapshot_payload(self, cursor=None, limit=None, token_path=False):
-        """/users/directory body: one page of active users (``next_cursor`` null on
+    def _build_user_directory_snapshot_payload(self, cursor=None, limit=None):
+        """/users/directory body: one page of active internal users (``next_cursor`` null on
         the last page). Without ``cursor``, the first page."""
-        users, next_cursor = self._build_user_directory_page(cursor=cursor, limit=limit, token_path=token_path)
+        users, next_cursor = self._build_user_directory_page(cursor=cursor, limit=limit)
         return {
             "bridge_version": self.BRIDGE_VERSION,
             "snapshot_version": 1,
@@ -1118,12 +1119,12 @@ class StydOdooBridgeService(models.AbstractModel):
             "next_cursor": next_cursor,
         }
 
-    def _build_user_search_payload(self, query, token_path=False):
-        """/users/search body: active users whose login, name or email contains
+    def _build_user_search_payload(self, query):
+        """/users/search body: active internal users whose login, name or email contains
         the query (any case), searched among all users, at most
         USER_DIRECTORY_LIMIT of them in id order (``truncated`` when more match)."""
         q = str(query or "").strip()
-        domain = self._directory_domain(token_path)
+        domain = self._directory_domain()
         if q:
             pattern = "%" + LIKE_SPECIAL_RE.sub(r"\\\1", q) + "%"
             domain += ["|", "|", ("login", "=ilike", pattern), ("name", "=ilike", pattern),

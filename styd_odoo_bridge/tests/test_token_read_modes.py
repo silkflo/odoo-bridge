@@ -67,12 +67,18 @@ class TestTokenSignature(TransactionCase):
         a, sig = self.signed()
         self.assertEqual(self.verify(a, sig), 7)
         self.assertEqual(self.verify(a, sig.upper()), 7, "hex in any case")
-        # The text of the key as the HMAC key is accepted too (the same secret).
+        # Only the canonical HMAC key (the 32 decoded bytes): the text's own bytes are refused.
         import hmac
         text_sig = hmac.new(self.KEY.encode(), tsig.sig_base(
             a["timestamp"], a["nonce"], a["method"], a["path"], a["member_uid"], a["body"]).encode(),
             hashlib.sha256).hexdigest()
-        self.assertEqual(self.verify(a, text_sig), 7)
+        with self.assertRaises(tsig.SignatureError) as ctx:
+            self.verify(a, text_sig)
+        self.assertEqual(ctx.exception.reason, "bad_signature")
+        # STYD's pinned vector (made-up key; docs/TOKEN_READ_MODES_0_12.md).
+        self.assertEqual(tsig.sign("q9Xh3Lr0bTnW7cZ2vYk5mP8sD1fG4jA6eR0uI3oK7wE", "1765360800",
+                                   "n0nce-ABCDEFGHIJ_1234", "GET", "/styd_bridge/v1/models", "7", b""),
+                         "ccafdba0b7fd58ab9987a987487eb509e73ffb7727f6d5dd641426cbddf4649b")
 
     def test_03_refusals(self):
         a, sig = self.signed()
@@ -121,8 +127,12 @@ class TestTokenModeParameter(TransactionCase):
         http = self.service._build_health_payload(token_path=True)
         self.assertEqual(http["token_read_mode"], "per_member")
         self.assertEqual(http["supported_features"][-2:], ["token_owner_rights_v1", "token_member_rights_v1"])
+        for on in (True, False):
+            self.icp.set_param("styd_odoo_bridge.channel_restrict_to_group", "True" if on else "False")
+            self.assertIs(self.service._build_health_payload(token_path=True)["styd_group_restricted"], on)
         channel = self.service._build_health_payload()
         self.assertNotIn("token_read_mode", channel, "the channel's health op is unchanged")
+        self.assertNotIn("styd_group_restricted", channel)
         self.assertNotIn("token_owner_rights_v1", channel["supported_features"])
 
 
@@ -355,16 +365,33 @@ class TestTokenModesHttp(TokenModesCase, HttpCase):
         self.assertRefused(self.call("/styd_bridge/v1/models/hr.employee.public/fields"), 400, "model_not_allowed")
 
     def test_13_unusable_reporting_users(self):
-        self.set_mode("reporting_user")
         archived = self.new_user("archived", [self.env.ref("base.group_user")])
         archived.active = False
         portal = self.new_user("portal", [self.env.ref("base.group_portal")])
-        for owner in (None, self.env["res.users"].browse(1), archived, portal):
-            self.set_owner(owner)
-            self.assertRefused(self.read_orders(), 400, "model_not_allowed")
-            status, body = self.call("/styd_bridge/v1/models")
-            self.assertEqual(status, 200)
-            self.assertFalse(any(m["allowed"] for m in body["models"]), owner)
+        self.join(self.admin)
+        for mode in ("reporting_user", "per_member"):
+            self.set_mode(mode)
+            self.restrict(mode == "per_member")
+            for owner in (None, self.env["res.users"].browse(1), archived, portal):
+                self.set_owner(owner)
+                self.assertRefused(self.read_orders(), 400, "reporting_user_invalid")
+                self.assertEqual(self.last_log().reason_code, "reporting_user_invalid")
+                self.assertRefused(self.call(READ_GROUP, {"model": "res.partner", "group_by": ["type"]}),
+                                   400, "reporting_user_invalid")
+                self.assertRefused(self.call("/styd_bridge/v1/models/res.partner/fields"), 400,
+                                   "reporting_user_invalid")
+                status, body = self.call("/styd_bridge/v1/models")
+                self.assertEqual(status, 200)
+                self.assertFalse(any(m["allowed"] for m in body["models"]), (mode, owner))
+            if mode == "per_member":
+                # An administrator member reads as the reporting user: refused the same way.
+                self.assertRefused(self.read_orders(member=self.admin), 400, "reporting_user_invalid")
+        # sudo mode: 0.12's own-rights models keep their 0.12 answer.
+        self.set_mode("sudo")
+        self.set_owner(None)
+        self.assertRefused(self.call(READ_GROUP, {"model": "sale.report", "group_by": ["user_id"]}),
+                           400, "model_not_allowed")
+        self.assertEqual(self.read_orders()[0], 200, "sudo reads need no reporting user")
 
     def test_14_restriction_needs_the_reporting_user_in_the_group(self):
         self.set_mode("reporting_user")
@@ -543,6 +570,34 @@ class TestTokenModesHttp(TokenModesCase, HttpCase):
         self.assertNotIn(self.rep_a.id, listed, "only members of the group")
         self.assertTrue(ids(directory) <= set(self.env["res.users"].search([]).filtered(
             lambda u: self.group in ex.user_groups(u)).ids))
-        # The channel's directory is unchanged (portal users included).
+        # The channel's directory builds the same list (0.12: internal users, the group when restricted).
         service = self.env["styd.odoo.bridge.service"].sudo()
-        self.assertIn(portal.id, {u["odoo_user_id"] for u in service._build_user_search_payload("styd_modes")["users"]})
+        self.assertEqual({u["odoo_user_id"] for u in service._build_user_search_payload("styd")["users"]}, listed)
+        self.restrict(False)
+        self.assertNotIn(portal.id, {u["odoo_user_id"] for u in service._build_user_search_payload("styd_modes")[
+            "users"]})
+
+    # -- the statement timeout ------------------------------------------------------
+    def test_50_statement_timeout_answers_read_timeout(self):
+        from odoo.addons.styd_odoo_bridge.models import bridge_channel_protocol as proto
+        self.patch(proto, "statement_timeout_ms", lambda timeout_ms=None: 200)
+        orm_class = type(self.env["styd.odoo.bridge.orm"])
+        real = orm_class._orm_search_read
+
+        def slow_read(orm, *args, **kwargs):
+            if kwargs.get("model") == "res.partner":
+                orm.env.cr.execute("SELECT pg_sleep(2)", log_exceptions=False)
+            return real(orm, *args, **kwargs)
+
+        self.patch(orm_class, "_orm_search_read", slow_read)
+        for mode in ("sudo", "reporting_user"):
+            self.set_mode(mode)
+            self.set_owner(self.rep_a)
+            answer = self.call(SEARCH_READ, {"model": "res.partner", "fields": ["name"], "limit": 1})
+            self.assertRefused(answer, 504, "read_timeout")
+            log = self.last_log()
+            self.assertEqual((log.reason_code, log.http_status), ("read_timeout", 504))
+            self.assertEqual(self.read_orders()[0], 200, "the next read runs as usual")
+        # Any other failure stays orm_error.
+        self.patch(orm_class, "_orm_search_read", lambda orm, *a, **k: 1 / 0)
+        self.assertRefused(self.read_orders(), 500, "orm_error")

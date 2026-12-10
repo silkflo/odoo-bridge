@@ -8,9 +8,8 @@ the constant-time compare, the timestamp window and the nonce shape.
                     "v1|<timestamp>|<nonce>|<METHOD>|<path>|<member_uid>|<sha256 hex of the raw body>")
 
 The member signing key is ``secrets.token_urlsafe(32)``: 43 base64url characters.
-As on the channel, the HMAC key is the 32 bytes the text decodes to. The UTF-8
-bytes of the text itself are accepted too (the same secret either way), so a
-client that keys its HMAC with the text as typed is not refused.
+As on the channel, the HMAC key is the 32 bytes the text decodes to, and only
+that: a signature keyed with the text's own bytes is refused (bad_signature).
 """
 
 import re
@@ -55,16 +54,6 @@ def sig_base(timestamp, nonce, method, path, member_uid, body):
                      proto.sha256hex(body)))
 
 
-def _keys(key_text):
-    keys = []
-    decoded = proto.secret_key(key_text)
-    if decoded is not None:
-        keys.append(decoded)
-    if isinstance(key_text, str) and key_text:
-        keys.append(key_text.encode("utf-8"))
-    return keys
-
-
 def sign(key_text, timestamp, nonce, method, path, member_uid, body):
     """The canonical signature (the decoded key), as STYD computes it."""
     key = proto.secret_key(key_text)
@@ -90,12 +79,11 @@ def verify(key_text, member_uid, timestamp, nonce, signature, method, path, body
     caller records the nonce (replay) only after this passed, so a forged request
     cannot fill the nonce store."""
     check_shape(member_uid, timestamp, nonce, signature)
-    keys = _keys(key_text)
-    if not keys:
+    key = proto.secret_key(key_text)  # the 32 bytes the 43-character key decodes to
+    if key is None:
         raise SignatureError("no_key")
     base = sig_base(timestamp, nonce, method, path, member_uid, body)
-    given = signature.lower()
-    if not any(proto.sig_equal(given, proto._hmac_hex(key, base)) for key in keys):
+    if not proto.sig_equal(signature.lower(), proto._hmac_hex(key, base)):
         raise SignatureError("bad_signature")
     if abs(int(now_ms) - int(timestamp) * 1000) > TS_WINDOW_MS:
         raise SignatureError("expired")
