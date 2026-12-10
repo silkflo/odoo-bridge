@@ -57,7 +57,7 @@ DISCUSS_OP_FOR_T = {
     "discuss_answer": "discuss.answer",
 }
 # Additive capabilities announced in hello.features (the hub ignores unknown ones).
-FEATURES = ("discuss.v1",)
+FEATURES = ("discuss.v1", "discuss.v2")
 
 TS_WINDOW_MS = 120_000
 REPLAY_TTL_MS = 300_000

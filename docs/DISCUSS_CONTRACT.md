@@ -1,4 +1,7 @@
-# Discuss assistant: the channel contract (protocol 1, feature `discuss.v1`)
+# Discuss assistant: the channel contract (protocol 1, features `discuss.v1` and `discuss.v2`)
+
+> **0.12.0 (18.0 first):** richer answers, feature `discuss.v2`, are in [§12](#12-richer-answers-feature-discussv2).
+> Everything in §1 to §11 is unchanged: an answer without `"format": "discuss.v2"` is a v1 answer.
 
 Status: contract for the 0.11.0 release, 2026-11-24. Module side built and tested on Odoo 17.0
 (`styd_odoo_bridge`). **The STYD side (hub and colours) implements
@@ -53,6 +56,8 @@ unknown event kinds with `{"t":"ack","ignored":true}`, which the module turns in
 ```json
 {"t":"hello", …, "ops":[…unchanged…], "features":["discuss.v1"]}
 ```
+
+(From 0.12.0 the list is `["discuss.v1", "discuss.v2"]`: see §12.1.)
 
 - `features` is additive. A hello without it (an older module) means: no Discuss. STYD must not show the
   assistant as available for that pairing, and never sends a `discuss_answer` to it.
@@ -380,3 +385,397 @@ nor STYD can tell it from the original: both would connect as the same pairing. 
 unpair the database in Speak To Your Database > Connect without opening a port, make the copy, then show a
 new code in the original and pair it again (and approve it). Pair the copy only if it should answer STYD on
 its own, with its own code.
+
+## 12. Richer answers (feature `discuss.v2`)
+
+Status: 0.12.0, 2026-12-11. Module side built and tested on Odoo 18.0 (`18.0.0.12.0`); the other versions
+follow in their own ports. **STYD builds its side from this section alone.**
+
+The rule of §4.1 stays: **STYD describes, the module writes all HTML.** A v2 answer is a structured
+description in `args_json`. The module checks it, cuts it to its limits, and renders it with a fixed set of
+tags, classes and styles that Odoo's sanitizer keeps unchanged and that render well on Odoo 16 to 20 (see
+`docs/DISCUSS_STYLE_PROBE.md` §5 on the probe branch). STYD never sends HTML, Markdown or a URL. Anything
+that looks like one is shown as text.
+
+### 12.1 Hello, and who gets v2
+
+[M] From 0.12.0 the module's hello says:
+
+```json
+{"t":"hello", …, "features":["discuss.v1","discuss.v2"]}
+```
+
+- STYD sends a v2 answer (`"format": "discuss.v2"`) **only** on a pairing whose current session's hello
+  lists `discuss.v2`. Any other module (`["discuss.v1"]`, no `features`) gets the v1 answer of §4,
+  unchanged. Decide this per answer, from the hello of the session the answer goes down. A module can be
+  downgraded between the question and the answer.
+- v1 is unchanged. An answer with no `format` key, or with `"format": "discuss.v1"`, is a v1 answer (§4),
+  rendered exactly as before. An answer with any other `format` value is `bad_answer`.
+- STYD should expose the flag in `GET /internal/v1/status` (`features: ["discuss.v1","discuss.v2"]`).
+- The reference hub in `styd_odoo_bridge/tests/fake_hub.py` does this: `send_discuss(pairing, member,
+  v2_args, v1_args)` picks the form from the hello, and `send_answer` refuses a v2 answer to a module that
+  did not announce it.
+
+### 12.2 The envelope
+
+The envelope is the same as §4: a `discuss_answer`, sent once per question, signed and verified. Only
+`args_json` changes:
+
+```json
+{
+  "question_id": "dq_3q2-k1Vb0aYlZx8w7HfC0Q",
+  "status": "answered",
+  "format": "discuss.v2",
+  "lang": "en_US",
+  "understood_as": "confirmed sales, March 2026, all companies",
+  "blocks": [ … §12.4 … ],
+  "csv": { … §12.6, optional … },
+  "open_in_styd": {"thread_id": "ckx9q2m7p4w8r1t6y0u5i2o3a"},
+  "thread_id": "ckx9q2m7p4w8r1t6y0u5i2o3a"
+}
+```
+
+| Key | Type, limit | Meaning |
+|---|---|---|
+| `question_id` | as §3 | Required. |
+| `status` | `answered` \| `refused` \| `error` | Required. `answered` needs at least one block that survives the checks (§12.8). |
+| `format` | `"discuss.v2"` | Required for v2. |
+| `lang` | Odoo language code, optional | As §4: the language of the module's own words ("Understood as", the button, the notes under a table). The module has them in en, fr, es, de, it, nl and pt; any other language gets English. |
+| `understood_as` | string ≤ 500, optional | Shown first, as the muted line `Understood as: …`. Never a quote block. |
+| `blocks` | array, ≤ 40 read | The answer, in order (§12.4). |
+| `csv` | object, optional | An export the module builds and attaches (§12.6). |
+| `open_in_styd` | `{thread_id}`, optional | The "Open in STYD" button (§12.7). |
+| `refusal`, `error` | as §4 | With `status: refused` / `error`: rendered exactly as v1 (paragraphs of `message`, or the module's generic line). No block is needed. |
+| `thread_id` | as §4 | Ignored (STYD's logs). |
+
+The v1 keys `text` and `tables` are **ignored** in a v2 answer. Every other key is ignored too, at the top
+level and in every object.
+
+### 12.3 Text, everywhere
+
+Every string STYD sends that ends up in the message gets this treatment:
+
+- It is **cut** at its limit. The whole answer also has a **text budget of 12 000 characters**: once the
+  displayed text (understood_as, every block's text, labels, cells) reaches it, the rest is cut.
+- Control characters are removed, `\r\n` and `\r` become `\n`, and a tab becomes a space. **A newline is a
+  line break** (`<br>`). In a paragraph or a span, a blank line is just two line breaks; use two paragraph
+  blocks for two paragraphs.
+- The **secret filter** of §4.1 hides secrets and credential shapes as `[hidden]`. It runs on every string,
+  CSV cells included. The **address filter** of §4.1b turns `https://app.example.com/x` into
+  `app[.]example[.]com/x`. It runs on every displayed string, but not on CSV cells.
+- The string is **escaped**: `&`, `<` and `>`. Quotes are left as they are; this is safe because the string
+  is only ever placed in element content, never in an attribute. A no-break space becomes `&nbsp;`.
+- Send amounts, dates and percentages **already formatted** for `lang` ("7 200,00 €", "48 %", "−3 %").
+  A number where text is expected is shown as JSON wrote it ("12.5").
+
+### 12.4 Blocks
+
+Each block is an object with a `type`. A block of an unknown `type` is ignored, so a later STYD can send
+more. A block whose required keys are missing or of the wrong type is dropped. Neither makes the answer
+fail.
+
+| `type` | Keys | Rendered as |
+|---|---|---|
+| `paragraph` | `text`: Spans, ≤ 2 000 chars | `<p>…</p>` |
+| `headline` | `value`: string ≤ 80, **required**; `text`?: Spans ≤ 300; `delta`?: Delta | `<p><strong>value</strong> text <span class="text-success">▲ +8 %</span></p>` |
+| `muted` | `text`: string ≤ 500 | `<p class="text-muted small">…</p>` (the filter / period line) |
+| `list` | `items`: array of Spans (each ≤ 500), ≤ 30; `ordered`?: boolean | `<ul><li>…</li></ul>`, or `<ol>` when `ordered` |
+| `table` | §12.5 | `<table class="table table-sm table-bordered">` |
+| `records` | `items`: array of Record, ≤ 20 | `<ul><li><a href="/web#model=…&id=…&view_type=form">label</a></li></ul>` |
+| `delta` | `value`: string ≤ 32; `direction`: `up` \| `down`; `text`?: string ≤ 200 | `<p><span class="text-success">▲ +8 %</span> vs February</p>` (`down`: `text-danger`, `▼`) |
+| `badges` | `items`: array of Badge (or plain strings), ≤ 8 | `<p><span class="badge text-bg-primary">…</span> <span class="badge text-bg-light border">…</span></p>` |
+| `details` | `summary`: string ≤ 200; `paragraphs`: array of Spans (each ≤ 2 000), ≤ 10, or one string | `<details><summary>…</summary><p>…</p></details>` (always closed: Odoo drops `open`) |
+
+**Spans** (the inline text of a paragraph, a headline, a list item, a details paragraph) is either one string,
+or an array of at most 50 items. Each item is one of:
+
+| Span | Rendered as |
+|---|---|
+| a string, or `{"text": "…"}` | the text |
+| `{"text": "…", "bold": true}` | `<strong>…</strong>` |
+| `{"text": "…", "italic": true}` | `<em>…</em>` |
+| `{"text": "…", "bold": true, "italic": true}` | `<strong><em>…</em></strong>` |
+| `{"record": Record}` | a record link, or its label as text (§12.5.2) |
+| `{"delta": Delta}` | `<span class="text-success">▲ value</span>` / `<span class="text-danger">▼ value</span>` |
+| `{"badge": Badge}` | `<span class="badge …">text</span>` |
+
+The module adds no spaces between spans: put them in the strings. `bold` and `italic` count only when they
+are the JSON value `true`.
+
+**Record**: `{"model": "res.partner", "id": 8, "label": "Alpine Demo Ltd"}`. `label` (string ≤ 200) is
+required: a record without one is dropped. **Delta**: `{"value": "+8 %", "direction": "up"}`. Any other
+`direction` drops it. **Badge**: `{"text": "New", "tone": "primary"}`, text ≤ 40. Tone `primary` gives
+`badge text-bg-primary`, and `neutral` or any other tone gives `badge text-bg-light border`.
+
+### 12.5 Tables
+
+```json
+{"type": "table", "title": "Top customers", "filename": "sales_march_2026.csv",
+ "columns": [{"label": "Customer", "kind": "record"}, {"label": "Amount", "kind": "amount"},
+             {"label": "Share", "kind": "percent"}, {"label": "", "kind": "bar"},
+             {"label": "Orders", "kind": "count", "show": false}],
+ "rows": [[{"model": "res.partner", "id": 8, "label": "Alpine Demo Ltd"}, "7 200,00 €", "48 %", 48, 12]],
+ "total": ["Total", "14 950,00 €", "100 %", null, 25],
+ "total_rows": 37}
+```
+
+| Key | Type, limit | Meaning |
+|---|---|---|
+| `title` | string ≤ 200, optional | `<p><strong>title</strong></p>` above the table |
+| `columns` | 1 … 20; each a string (the label) or `{label ≤ 80, kind?, align?, show?}` | `kind`: `text` (default), `amount`, `count`, `percent`, `bar`, `record`. `align`: `start` \| `end`; by default `end` for amount, count and percent, `start` otherwise. `show: false` keeps the column out of the message (it is still in the CSV). |
+| `rows` | ≤ 200 arrays of cells | Missing cells are empty; cells beyond the columns are dropped. |
+| `total` | array of cells, optional | A total row: `<tfoot><tr><th>…</th></tr></tfoot>`. |
+| `total_rows` | integer > the rows sent, optional | The rows STYD had. Drives the "shown / total" notes. |
+| `filename` | string, optional | The name of the CSV attached when the table is cut (§12.6). Default `table.csv`. |
+
+At most **3 tables** per answer; further tables are dropped.
+
+**Cells**, by the column's `kind`:
+
+| `kind` | Cell | Rendered as |
+|---|---|---|
+| `text`, `amount`, `count`, `percent` | string ≤ 500, number, boolean (Yes / No in `lang`), null (empty) | `<td>` or `<td class="text-end">`; the header cell gets the same class |
+| `bar` | a number, **0 … 100**. The module rounds it to an integer and clamps it into 0 … 100. A non-number gives an empty cell. | `<td><div class="progress mt-1" style="height:8px; width:100px"><div class="progress-bar" style="width:48%"></div></div></td>` |
+| `record` | a Record (a link or its label, §12.5.2), or a string (text) | `<td><a href="/web#…">label</a></td>` |
+
+A ranking bar is drawn by Bootstrap's `.progress` in the theme's colour. Give it its own column, **next to
+the column that shows its value** (typically a `percent` column). Its header label may be `""`.
+
+#### 12.5.1 What is shown, and the CSV of a cut table
+
+- The message shows **at most 4 columns**: the first 4 columns whose `show` is not `false`, in STYD's
+  order. STYD picks them by putting them first, or by marking the others `show: false`.
+- The message shows **at most 20 rows** (and the total row).
+- When a table has more columns or more rows than are shown, the module **attaches the full table as a CSV
+  file**. The file has every column and every row received, plus the total row. A muted line under the
+  table says so, in `lang`:
+  - `Showing 20 of 37 rows. The full table is attached: sales_march_2026.csv.`
+  - `Showing 4 of 6 columns. The full table is attached: table.csv.`
+  - `Showing 20 of 37 rows and 4 of 6 columns. The full table is attached: table.csv.`
+  - When `total_rows` is larger than the rows sent, a second line follows: `The file holds 30 of 37 rows.`
+- A table that fits shows no note, except `Showing x of y rows.` (as v1) when `total_rows` says there were
+  more.
+
+#### 12.5.2 Record links
+
+A record (a `records` item, a `{record}` span, a `record` cell) becomes a link **only if all of these hold**.
+Otherwise it is its `label` as plain text, with no error and no sign of which check failed.
+
+1. `model` is in the module's read allow-list (`ORM_MODEL_ALLOWLIST` in `models/bridge_orm.py`: the
+   models the read ops accept).
+2. `model` is **never HR**: none of `ORM_HR_MODELS`, not `account.analytic.line` (timesheets), nothing
+   starting with `hr.` or `resource.`. This holds in every conversation, direct messages included.
+3. `id` is a JSON integer, 1 … 2³¹−1. `"8"`, `8.5`, `true` and `0` all fail.
+4. The record **exists**, and **the asker can read it**. The module checks this as the asker's own Odoo
+   user, with their access rights, their record rules and all their companies: the same rights the reads
+   for the question ran with.
+5. At most 200 distinct records are checked per answer. Any further ones are shown as text.
+
+The link is always `/web#model=<model>&id=<id>&view_type=form`, built by the module. It opens the form
+inside Odoo on 16 to 20; 18 and later show it as `/odoo/<model>/<id>`. **Shared conversations** (§6,
+answered in the channel): links are allowed. The check is the asker's rights; another member who opens the
+link without rights gets Odoo's own access error, and the label was already in the answer.
+
+### 12.6 CSV files
+
+Two sources, both built by the module, never by STYD:
+
+- a cut table (§12.5.1), and
+- the top-level `csv` object, an export STYD chooses to offer:
+
+```json
+"csv": {"filename": "sales_march_2026_lines.csv",
+        "columns": ["Order", "Customer", "Amount"],
+        "rows": [["S00042", "Alpine Demo Ltd", 7200.0], ["S00043", "Brightline Demo SA", 4650.0]]}
+```
+
+| Key | Type, limit |
+|---|---|
+| `filename` | string, optional. Default `export.csv`. |
+| `columns` | 1 … 20 strings (≤ 80) |
+| `rows` | ≤ 2 000 arrays. A cell is a string (≤ 500), number, boolean, null or Record (its label). |
+
+The file:
+
+- UTF-8 with a byte order mark (so Excel reads accents), comma-separated, CRLF line ends, fields quoted
+  when needed (RFC 4180).
+- Numbers are written as numbers (`7200.0`, `-3`). Booleans are `true` / `false`, and null is an empty
+  field.
+- **Formula injection** is escaped: a text cell whose first non-space character is `=`, `+`, `-` or `@`
+  gets a leading `'` (`'=SUM(A1)`, `'-3 %`). Tabs and carriage returns are already gone. Numbers sent as
+  JSON numbers are never prefixed, so send numbers as numbers.
+- The secret filter runs on every cell and header.
+- At most **1 MiB**. Rows past that are left out; a cut table's note then says how many rows the file holds.
+- **File name**: the secret filter runs on it first. Then characters outside `A-Z a-z 0-9 space . _ -` become `_`, and any directory part is
+  flattened. The name always ends in `.csv` and is at most 64 characters. A name already used in the same
+  answer gets `_2`, `_3`, ….
+
+**At most 4 files per answer.** Cut tables come first, in order, then `csv`. Once 4 are attached, a further
+cut table shows only `Showing x of y rows.` and no file.
+
+The module creates each file as an `ir.attachment` **on the conversation** (`res_model` = the channel
+model, `res_id` = the conversation the answer is posted in; never public), and posts it with the message
+(`attachment_ids`). Only the conversation's members can read it. No PNG and no other file type in this
+release.
+
+### 12.7 "Open in STYD"
+
+```json
+"open_in_styd": {"thread_id": "ckx9q2m7p4w8r1t6y0u5i2o3a"}
+```
+
+- `thread_id` is the `threads.id` STYD made for this conversation (§1). It must match
+  `^[A-Za-z0-9_-]{8,64}$` in full: 8 to 64 letters, digits, `_` or `-`. That is also what the web chat
+  accepts in `?thread=`, and STYD's Prisma `cuid()` ids match it. Anything else gives no button, and the
+  answer is posted without it. That includes `/ ? # % &`, spaces, quotes, any non-ASCII character, an
+  empty string, 7 or fewer characters, 65 or more characters, and a trailing newline.
+- The module builds the whole URL. Nothing of it comes from the answer but the thread id:
+  `<hub origin>/chat?workspace=<workspace id>&thread=<thread_id>`. Both query values are URL-encoded.
+  In detail:
+  - **hub origin** is `scheme://host[:port]` of the module's own hub setting (`styd_odoo_bridge.channel_hub_url`,
+    checked as the channel checks it: https, or http on a loopback host). STYD's web app and the hub are
+    on the same origin (`https://speaktoyourdatabase.com`, nginx sends `/bridge/v1/` to the hub).
+    The button uses the hub address. If STYD's web app ever gets its own address, the module will take it
+    from the pairing, never from an answer.
+  - **workspace id** is the `workspace_id` the hub sent in `paired` for the pairing the question went
+    through (the pairing's `workspace_ref`). It is left out if it is not digits only.
+  - **/chat?workspace=…&thread=…** is the web chat's page for one thread (`chatThreadHref` in
+    `apps/web/src/lib/askQuestion.ts`).
+- Rendered last, under the answer:
+  `<p><a class="btn btn-sm btn-primary" href="…" target="_blank" rel="noopener noreferrer">Open in STYD ↗</a></p>`.
+  The label is in `lang`. The arrow is `↗` followed by U+FE0E, so it is drawn as text and not as a
+  coloured emoji. It always opens a new tab. Odoo 16 draws buttons in capitals.
+- [M] **Only in the asker's own chat with the assistant.** The module shows the button only when the
+  answer is posted in a direct chat whose members are exactly the asker and the assistant. Anywhere else
+  it drops `open_in_styd`, even if STYD sent it: a channel, a group, a chat between colleagues, or a
+  conversation moved to the asker's chat (§6). The reason is that STYD's web chat lists a thread only for
+  its creator and members, so the button works only for the asker's STYD account. STYD may send it on
+  every answer; it costs nothing where it is dropped.
+
+### 12.8 Refusals: when a v2 answer is `bad_answer`
+
+A v2 answer is refused as `bad_answer` (§4.2, the asker gets the generic error line) **only** when:
+
+- `args_json` is not an object, or `format` is not `"discuss.v2"` (§12.1),
+- `question_id` or `status` is invalid,
+- `blocks` is present and not an array,
+- `status` is `answered` and no block survives the checks (empty, all unknown, all malformed).
+
+Everything else is **cut or dropped, never refused**: unknown keys and block types, malformed blocks,
+spans, cells, records, deltas, badges, an unusable `open_in_styd`, an unusable `csv`, values past their
+limits, blocks past 40, tables past 3, files past 4. The answer is posted with what is left.
+
+If the module cannot build the HTML of an answer it accepted (a bug), it posts the same answer as plain
+text instead (records as their labels, Unicode bars `████▎` for the bar columns, no file), and logs the
+error. The asker still gets the answer.
+
+### 12.9 Limits
+
+| What | Limit |
+|---|---|
+| Blocks read | 40 |
+| Text budget (all displayed text) | 12 000 characters |
+| Paragraph / details paragraph | 2 000 characters, 50 spans |
+| Headline | value 80, text 300 |
+| Muted line, understood_as | 500 |
+| List | 30 items of 500 |
+| Tables | 3 per answer; 20 columns, 200 rows, cell 500, label 80, title 200 |
+| Shown in the message | 4 columns, 20 rows |
+| Records block | 20 records; label 200 |
+| Record links checked | 200 distinct per answer |
+| Badges | 8 of 40 characters |
+| Delta | value 32, text 200 |
+| Details | summary 200, 10 paragraphs |
+| CSV (`csv` key) | 20 columns, 2 000 rows, cell 500, 1 MiB per file |
+| Files | 4 per answer, CSV only |
+| File name | 64 characters, ends in `.csv` |
+
+Keep the whole `args_json` small: a few hundred KiB at most. A large export belongs in STYD's web app (the
+button) rather than in Discuss.
+
+### 12.10 The only markup the module emits
+
+Tags: `p`, `br`, `strong`, `em`, `ul`, `ol`, `li`, `table`, `thead`, `tbody`, `tfoot`, `tr`, `th`, `td`,
+`a`, `span`, `div`, `details`, `summary`.
+
+Classes: `text-muted small`, `text-end`, `text-success`, `text-danger`, `badge text-bg-primary`,
+`badge text-bg-light border`, `table table-sm table-bordered`, `progress mt-1`, `progress-bar`,
+`btn btn-sm btn-primary`.
+
+Styles: `height:8px; width:100px` (the bar's track) and `width:N%` with N an integer 0 … 100.
+
+`href`: `/web#model=<allowed model>&id=<id>&view_type=form`, and the "Open in STYD" URL of §12.7 (with
+`target="_blank" rel="noopener noreferrer"`).
+
+The HTML is written in the form Odoo's sanitizer stores (`<br>`, `&nbsp;`, `style="width:48%"`), so the
+stored message equals what the module built. The tests assert this on every block.
+
+### 12.11 A complete example
+
+The description (fictional data):
+
+```json
+{
+  "question_id": "dq_3q2-k1Vb0aYlZx8w7HfC0Q",
+  "status": "answered",
+  "format": "discuss.v2",
+  "lang": "en_US",
+  "blocks": [
+    {"type": "headline", "value": "14 950,00 €", "text": "confirmed sales in March 2026",
+     "delta": {"value": "+8 %", "direction": "up"}},
+    {"type": "muted", "text": "Confirmed orders · 1–31 March 2026 · all companies"},
+    {"type": "table", "title": "Top customers", "filename": "sales_march_2026.csv",
+     "columns": [{"label": "Customer", "kind": "record"}, {"label": "Amount", "kind": "amount"},
+                 {"label": "Share", "kind": "percent"}, {"label": "", "kind": "bar"}],
+     "rows": [[{"model": "res.partner", "id": 8, "label": "Alpine Demo Ltd"}, "7 200,00 €", "48 %", 48],
+              [{"model": "res.partner", "id": 9, "label": "Brightline Demo SA"}, "4 650,00 €", "31 %", 31]],
+     "total": ["Total", "14 950,00 €", "100 %", null]},
+    {"type": "paragraph", "text": [{"text": "Alpine Demo Ltd", "bold": true}, " is ahead of February by ",
+                                   {"delta": {"value": "+12 %", "direction": "up"}}, "."]},
+    {"type": "details", "summary": "How this was computed",
+     "paragraphs": ["Sales orders in state Sale or Done, order date in March 2026, untaxed amounts."]}
+  ],
+  "csv": {"filename": "sales_march_2026_lines.csv", "columns": ["Order", "Customer", "Amount"],
+          "rows": [["S00042", "Alpine Demo Ltd", 7200.0], ["S00043", "Brightline Demo SA", 4650.0]]},
+  "open_in_styd": {"thread_id": "ckx9q2m7p4w8r1t6y0u5i2o3a"}
+}
+```
+
+The message the module posts, if the asker can read both partners, the hub URL is
+`https://speaktoyourdatabase.com` and the pairing's workspace is `42` (line breaks added here only), with
+`sales_march_2026_lines.csv` attached:
+
+```html
+<p><strong>14 950,00 €</strong> confirmed sales in March 2026 <span class="text-success">▲ +8 %</span></p>
+<p class="text-muted small">Confirmed orders · 1–31 March 2026 · all companies</p>
+<p><strong>Top customers</strong></p>
+<table class="table table-sm table-bordered"><thead><tr><th>Customer</th><th class="text-end">Amount</th>
+<th class="text-end">Share</th><th></th></tr></thead><tbody>
+<tr><td><a href="/web#model=res.partner&amp;id=8&amp;view_type=form">Alpine Demo Ltd</a></td>
+<td class="text-end">7 200,00 €</td><td class="text-end">48 %</td>
+<td><div class="progress mt-1" style="height:8px; width:100px"><div class="progress-bar" style="width:48%"></div></div></td></tr>
+<tr><td><a href="/web#model=res.partner&amp;id=9&amp;view_type=form">Brightline Demo SA</a></td>
+<td class="text-end">4 650,00 €</td><td class="text-end">31 %</td>
+<td><div class="progress mt-1" style="height:8px; width:100px"><div class="progress-bar" style="width:31%"></div></div></td></tr>
+</tbody><tfoot><tr><th>Total</th><th class="text-end">14 950,00 €</th><th class="text-end">100 %</th><th></th></tr></tfoot></table>
+<p><strong>Alpine Demo Ltd</strong> is ahead of February by <span class="text-success">▲ +12 %</span>.</p>
+<details><summary>How this was computed</summary><p>Sales orders in state Sale or Done, order date in March 2026, untaxed amounts.</p></details>
+<p><a class="btn btn-sm btn-primary" href="https://speaktoyourdatabase.com/chat?workspace=42&amp;thread=ckx9q2m7p4w8r1t6y0u5i2o3a" target="_blank" rel="noopener noreferrer">Open in STYD ↗</a></p>
+```
+
+Screenshots of a sample answer on Odoo 16 and 18: `docs/discuss_v2_sample/`.
+
+### 12.12 What the STYD side builds
+
+1. Hub: keep the hello's `features` per session; expose them in the status; before sending a
+   `discuss_answer`, choose v2 only if the session announced `discuss.v2` (§12.1).
+2. Colour: build the description from the answer: the figure as a `headline`, the filter and period as a
+   `muted` block (or `understood_as`), tables with `kind`s and at most 4 shown columns, ranking bars as a
+   `bar` column (0 … 100) next to its `percent` column, records as `{model, id, label}` from the rows that
+   were read (never HR), `open_in_styd` with the conversation's thread id (the module shows it only in the
+   asker's own chat with the assistant, §12.7), an optional `csv` export.
+3. Keep producing the v1 answer (§4) for modules without `discuss.v2`. A simple way is to keep a v1
+   renderer of the same description: paragraphs as `text`, tables as `tables`.
+4. Never put HTML, Markdown, a URL, a host or a class in the description: the module shows them as text or
+   ignores them.
+5. Logs: ids, codes and timings only, as §10.
