@@ -1,0 +1,378 @@
+{
+ "odoo": 19,
+ "image": "odoo:19.0-20260528",
+ "module_ref": "claude/bridge-0-12-port-19-0",
+ "module_sha": "d28fed1d5a38820bba14fd008c1ae437135b863d",
+ "module_version": "19.0.0.12.0",
+ "probe": {
+  "channel_model": "discuss.channel",
+  "channel_id": 3,
+  "bot_id": 6,
+  "message_id": 41,
+  "attachment_message_id": 42,
+  "partners": [
+   7,
+   8,
+   9
+  ],
+  "country_id": 20,
+  "image_attachment_id": 26,
+  "attachments": [
+   {
+    "id": 26,
+    "name": "sales_by_customer.png",
+    "res_model": "discuss.channel",
+    "res_id": 3,
+    "mimetype": "image/png"
+   },
+   {
+    "id": 27,
+    "name": "sales_by_customer.csv",
+    "res_model": "discuss.channel",
+    "res_id": 3,
+    "mimetype": "text/csv"
+   }
+  ],
+  "attachment_message_attachment_ids": [
+   27,
+   26
+  ],
+  "body_field": {
+   "sanitize": true,
+   "sanitize_tags": true,
+   "sanitize_attributes": true,
+   "sanitize_style": true,
+   "sanitize_form": true,
+   "sanitize_conditional_comments": true,
+   "sanitize_output": null,
+   "strip_style": false,
+   "strip_classes": false
+  },
+  "stored_attachment_message": "<p>Attachments: a PNG chart and a CSV (same call as _post_bot, plus attachment_ids).</p>"
+ },
+ "sanitizer_diff": {
+  "E01": {
+   "title": "Table, Bootstrap classes, header row, right-aligned amounts (3 methods)",
+   "removed": [],
+   "added": [],
+   "text_kept": true,
+   "text_sent": null,
+   "text_stored": null
+  },
+  "E02": {
+   "title": "Table, no class at all (Discuss default look)",
+   "removed": [],
+   "added": [],
+   "text_kept": true,
+   "text_sent": null,
+   "text_stored": null
+  },
+  "E03": {
+   "title": "Bold, italic, bullet and numbered lists",
+   "removed": [],
+   "added": [],
+   "text_kept": true,
+   "text_sent": null,
+   "text_stored": null
+  },
+  "E04": {
+   "title": "Muted / small text (filter and period line), 4 forms",
+   "removed": [],
+   "added": [],
+   "text_kept": true,
+   "text_sent": null,
+   "text_stored": null
+  },
+  "E05": {
+   "title": "Record links (fictional partners), 4 forms",
+   "removed": [],
+   "added": [],
+   "text_kept": true,
+   "text_sent": null,
+   "text_stored": null
+  },
+  "E05b": {
+   "title": "Record links on a non-partner model (res.country), 3 forms",
+   "removed": [],
+   "added": [],
+   "text_kept": true,
+   "text_sent": null,
+   "text_stored": null
+  },
+  "E06": {
+   "title": "Badges, Bootstrap 4 classes",
+   "removed": [],
+   "added": [],
+   "text_kept": true,
+   "text_sent": null,
+   "text_stored": null
+  },
+  "E07": {
+   "title": "Badges, Bootstrap 5 classes",
+   "removed": [],
+   "added": [],
+   "text_kept": true,
+   "text_sent": null,
+   "text_stored": null
+  },
+  "E08": {
+   "title": "Unicode text bars for a ranking",
+   "removed": [],
+   "added": [],
+   "text_kept": true,
+   "text_sent": null,
+   "text_stored": null
+  },
+  "E09": {
+   "title": "Native bars: progress, meter, Bootstrap .progress",
+   "removed": [
+    "attr:div@role",
+    "attr:meter@max",
+    "attr:meter@min",
+    "attr:progress@max"
+   ],
+   "added": [],
+   "text_kept": true,
+   "text_sent": null,
+   "text_stored": null
+  },
+  "E10": {
+   "title": "Deltas with theme colour classes (no hard-coded colour)",
+   "removed": [],
+   "added": [],
+   "text_kept": true,
+   "text_sent": null,
+   "text_stored": null
+  },
+  "E11": {
+   "title": "\"Open in STYD\" button-style link (external, fictional host)",
+   "removed": [],
+   "added": [],
+   "text_kept": true,
+   "text_sent": null,
+   "text_stored": null
+  },
+  "E12": {
+   "title": "Icons: Font Awesome 4 and Odoo oi icons",
+   "removed": [],
+   "added": [],
+   "text_kept": true,
+   "text_sent": null,
+   "text_stored": null
+  },
+  "E13": {
+   "title": "Collapsible section (details / summary)",
+   "removed": [
+    "attr:details@open",
+    "open:details=open"
+   ],
+   "added": [],
+   "text_kept": true,
+   "text_sent": null,
+   "text_stored": null
+  },
+  "E14": {
+   "title": "Headings, quote, code block, rule",
+   "removed": [],
+   "added": [
+    "attr:blockquote@data-o-mail-quote",
+    "attr:blockquote@data-o-mail-quote-node"
+   ],
+   "text_kept": true,
+   "text_sent": null,
+   "text_stored": null
+  },
+  "E15": {
+   "title": "Inline image from an attachment (/web/image/<id>)",
+   "removed": [],
+   "added": [],
+   "text_kept": true,
+   "text_sent": null,
+   "text_stored": null
+  }
+ },
+ "browser": {
+  "discuss_url": "/odoo/discuss?active_id=discuss.channel_3",
+  "modes": {
+   "light": {
+    "dark_bundle_loaded": false,
+    "body": {
+     "bodyColor": "rgb(73, 80, 87)",
+     "bodyBg": "rgb(248, 249, 250)",
+     "bodyFont": "14px"
+    }
+   }
+  },
+  "links": [
+   {
+    "code": "E05",
+    "text": "Alpine Demo Ltd",
+    "href": "/web#model=res.partner&id=7&view_type=form",
+    "target": null,
+    "cls": null,
+    "url_before": "http://127.0.0.1:28990/odoo/discuss?active_id=discuss.channel_3",
+    "url_after": "http://127.0.0.1:28990/odoo/res.partner/7",
+    "same_page_no_reload": true,
+    "form_view": true,
+    "breadcrumb": "Alpine Demo Ltd",
+    "dialog": false,
+    "popover": false,
+    "popup": []
+   },
+   {
+    "code": "E05",
+    "text": "Alpine Demo Ltd",
+    "href": "/odoo/res.partner/7",
+    "target": null,
+    "cls": null,
+    "url_before": "http://127.0.0.1:28990/odoo/discuss?active_id=discuss.channel_3",
+    "url_after": "http://127.0.0.1:28990/odoo/res.partner/7",
+    "same_page_no_reload": true,
+    "form_view": true,
+    "breadcrumb": "Alpine Demo Ltd",
+    "dialog": false,
+    "popover": false,
+    "popup": []
+   },
+   {
+    "code": "E05",
+    "text": "Brightline Demo SA",
+    "href": "/web#model=res.partner&id=8",
+    "target": null,
+    "cls": "o_mail_redirect",
+    "url_before": "http://127.0.0.1:28990/odoo/discuss?active_id=discuss.channel_3",
+    "url_after": "http://127.0.0.1:28990/odoo/discuss?active_id=discuss.channel_3",
+    "same_page_no_reload": true,
+    "form_view": false,
+    "breadcrumb": "",
+    "dialog": false,
+    "popover": true,
+    "popup": []
+   },
+   {
+    "code": "E05",
+    "text": "Cobalt Demo GmbH",
+    "href": "#",
+    "target": null,
+    "cls": null,
+    "url_before": "http://127.0.0.1:28990/odoo/discuss?active_id=discuss.channel_3",
+    "url_after": "http://127.0.0.1:28990/odoo/discuss/res.partner/9",
+    "same_page_no_reload": true,
+    "form_view": true,
+    "breadcrumb": "Speak To Your Database > Cobalt Demo GmbH",
+    "dialog": false,
+    "popover": false,
+    "popup": []
+   },
+   {
+    "code": "E05b",
+    "text": "Belgium",
+    "href": "/web#model=res.country&id=20&view_type=form",
+    "target": null,
+    "cls": null,
+    "url_before": "http://127.0.0.1:28990/odoo/discuss?active_id=discuss.channel_3",
+    "url_after": "http://127.0.0.1:28990/odoo/res.country/20",
+    "same_page_no_reload": true,
+    "form_view": true,
+    "breadcrumb": "Belgium",
+    "dialog": false,
+    "popover": false,
+    "popup": []
+   },
+   {
+    "code": "E05b",
+    "text": "Belgium",
+    "href": "/odoo/res.country/20",
+    "target": null,
+    "cls": null,
+    "url_before": "http://127.0.0.1:28990/odoo/discuss?active_id=discuss.channel_3",
+    "url_after": "http://127.0.0.1:28990/odoo/res.country/20",
+    "same_page_no_reload": true,
+    "form_view": true,
+    "breadcrumb": "Belgium",
+    "dialog": false,
+    "popover": false,
+    "popup": []
+   },
+   {
+    "code": "E05b",
+    "text": "Belgium",
+    "href": "/web#model=res.country&id=20",
+    "target": null,
+    "cls": "o_mail_redirect",
+    "url_before": "http://127.0.0.1:28990/odoo/discuss?active_id=discuss.channel_3",
+    "url_after": "http://127.0.0.1:28990/odoo/discuss?active_id=discuss.channel_3",
+    "same_page_no_reload": true,
+    "form_view": false,
+    "breadcrumb": "",
+    "dialog": false,
+    "popover": true,
+    "popup": []
+   },
+   {
+    "code": "E11",
+    "text": "Open in STYD",
+    "href": "https://styd.example/t/th_demo",
+    "target": "_blank",
+    "cls": "btn btn-sm btn-primary",
+    "url_before": "http://127.0.0.1:28990/odoo/discuss?active_id=discuss.channel_3",
+    "url_after": "http://127.0.0.1:28990/odoo/discuss?active_id=discuss.channel_3",
+    "same_page_no_reload": true,
+    "form_view": false,
+    "breadcrumb": "",
+    "dialog": false,
+    "popover": false,
+    "popup": [
+     "chrome-error://chromewebdata/"
+    ]
+   },
+   {
+    "code": "E11",
+    "text": "btn-secondary",
+    "href": "https://styd.example/t/th_demo",
+    "target": "_blank",
+    "cls": "btn btn-sm btn-secondary",
+    "url_before": "http://127.0.0.1:28990/odoo/discuss?active_id=discuss.channel_3",
+    "url_after": "http://127.0.0.1:28990/odoo/discuss?active_id=discuss.channel_3",
+    "same_page_no_reload": true,
+    "form_view": false,
+    "breadcrumb": "",
+    "dialog": false,
+    "popover": false,
+    "popup": [
+     "chrome-error://chromewebdata/"
+    ]
+   },
+   {
+    "code": "E11",
+    "text": "btn-outline-primary",
+    "href": "https://styd.example/t/th_demo",
+    "target": null,
+    "cls": "btn btn-sm btn-outline-primary",
+    "url_before": "http://127.0.0.1:28990/odoo/discuss?active_id=discuss.channel_3",
+    "url_after": "chrome-error://chromewebdata/",
+    "same_page_no_reload": false,
+    "form_view": false,
+    "breadcrumb": "",
+    "dialog": false,
+    "popover": false,
+    "popup": []
+   },
+   {
+    "code": "E11",
+    "text": "btn-link",
+    "href": "https://styd.example/t/th_demo",
+    "target": null,
+    "cls": "btn btn-link",
+    "url_before": "http://127.0.0.1:28990/odoo/discuss?active_id=discuss.channel_3",
+    "url_after": "chrome-error://chromewebdata/",
+    "same_page_no_reload": false,
+    "form_view": false,
+    "breadcrumb": "",
+    "dialog": false,
+    "popover": false,
+    "popup": []
+   }
+  ]
+ }
+}

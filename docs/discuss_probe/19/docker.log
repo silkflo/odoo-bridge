@@ -1,0 +1,419 @@
+$ docker volume create styd-dprobe-vol-19
+styd-dprobe-vol-19
+
+$ docker run -d --name styd-dprobe-pg-19 -e POSTGRES_USER=odoo -e POSTGRES_PASSWORD=odoo -e POSTGRES_DB=postgres postgres:16
+afad75d3f8463cf7d3554f5ee33909cf473af2ca9862fc6b823e8bf0c9bb52ad
+
+$ docker run --rm --user root --entrypoint bash --mount type=volume,source=styd-dprobe-vol-19,target=/var/lib/odoo odoo:19.0-20260528 -c chown -R odoo /var/lib/odoo
+
+$ docker run --rm --mount type=bind,source=C:\Users\USER\AppData\Local\Temp\styd-dprobe-19-4n8unxdi\addons,target=/mnt/extra-addons,readonly --mount type=volume,source=styd-dprobe-vol-19,target=/var/lib/odoo -e HOST=172.17.0.4 -e USER=odoo -e
+2026-12-10 16:46:23,328 1 WARNING ? odoo.tools.config: missing --http-interface/http_interface, using 0.0.0.0 by default, will change to 127.0.0.1 in 20.0 
+2026-12-10 16:46:23,328 1 INFO ? odoo: Odoo version 19.0-20260528 
+2026-12-10 16:46:23,329 1 INFO ? odoo: Using configuration file at /etc/odoo/odoo.conf 
+2026-12-10 16:46:23,329 1 INFO ? odoo: addons paths: _NamespacePath(['/usr/lib/python3/dist-packages/odoo/addons', '/var/lib/odoo/addons/19.0', '/mnt/extra-addons', '/usr/lib/python3/dist-packages/addons']) 
+2026-12-10 16:46:23,329 1 INFO ? odoo: database: odoo@172.17.0.4:5432 
+2026-12-10 16:46:23,538 1 INFO probe19 odoo.modules.loading: Initializing database probe19 
+2026-12-10 16:46:24,531 1 INFO probe19 odoo.modules.loading: loading 1 modules... 
+2026-12-10 16:46:24,531 1 INFO probe19 odoo.modules.loading: Loading module base (1/1) 
+2026-12-10 16:46:24,547 1 INFO probe19 odoo.registry: module base: creating or updating database tables 
+2026-12-10 16:46:24,699 1 INFO probe19 odoo.models: Prepare computation of ir.module.module.menus_by_module 
+2026-12-10 16:46:24,699 1 INFO probe19 odoo.models: Prepare computation of ir.module.module.reports_by_module 
+2026-12-10 16:46:24,699 1 INFO probe19 odoo.models: Prepare computation of ir.module.module.views_by_module 
+2026-12-10 16:46:24,749 1 INFO probe19 odoo.models: Prepare computation of res.partner.user_id 
+2026-12-10 16:46:24,749 1 INFO probe19 odoo.models: Prepare computation of res.partner.commercial_partner_id 
+2026-12-10 16:46:24,749 1 INFO probe19 odoo.models: Prepare computation of res.partner.complete_name 
+2026-12-10 16:46:24,749 1 INFO probe19 odoo.models: Prepare computation of res.partner.lang 
+2026-12-10 16:46:24,749 1 INFO probe19 odoo.models: Prepare computation of res.partner.company_registry 
+2026-12-10 16:46:24,749 1 INFO probe19 odoo.models: Prepare computation of res.partner.commercial_company_name 
+2026-12-10 16:46:24,749 1 INFO probe19 odoo.models: Prepare computation of res.partner.properties 
+2026-12-10 16:46:24,749 1 INFO probe19 odoo.models: Prepare computation of res.partner.partner_share 
+2026-12-10 16:46:24,764 1 INFO probe19 odoo.models: Prepare computation of res.currency.decimal_places 
+2026-12-10 16:46:24,775 1 INFO probe19 odoo.models: Prepare computation of res.company.uses_default_logo 
+2026-12-10 16:46:24,775 1 INFO probe19 odoo.models: Prepare computation of res.company.logo_web 
+2026-12-10 16:46:24,776 1 INFO probe19 odoo.models: Computing parent_path for table res_company... 
+2026-12-10 16:46:24,790 1 INFO probe19 odoo.models: Prepare computation of res.users.signature 
+2026-12-10 16:46:24,790 1 INFO probe19 odoo.models: Prepare computation of res.users.share 
+2026-12-10 16:46:25,617 1 INFO probe19 odoo.modules.loading: loading base/data/res_bank.xml 
+2026-12-10 16:46:25,621 1 INFO probe19 odoo.modules.loading: loading base/data/res.lang.csv 
+2026-12-10 16:46:25,651 1 INFO probe19 odoo.modules.loading: loading base/data/res_lang_data.xml 
+2026-12-10 16:46:25,678 1 INFO probe19 odoo.modules.loading: loading base/data/res_partner_data.xml 
+2026-12-10 16:46:25,716 1 INFO probe19 odoo.modules.loading: loading base/data/res_currency_data.xml 
+2026-12-10 16:46:25,995 1 INFO probe19 odoo.modules.loading: loading base/data/res_company_data.xml 
+2026-12-10 16:46:25,999 1 INFO probe19 odoo.modules.loading: loading base/data/res_users_data.xml 
+2026-12-10 16:46:26,498 1 INFO probe19 odoo.modules.loading: loading base/data/report_paperformat_data.xml 
+2026-12-10 16:46:26,503 1 INFO probe19 odoo.modules.loading: loading base/data/res_country_data.xml 
+2026-12-10 16:46:26,821 1 INFO probe19 odoo.modules.loading: loading base/data/ir_demo_data.xml 
+2026-12-10 16:46:26,829 1 INFO probe19 odoo.modules.loading: loading base/security/base_groups.xml 
+2026-12-10 16:46:26,956 1 INFO probe19 odoo.modules.loading: loading base/security/base_security.xml 
+2026-12-10 16:46:27,061 1 INFO probe19 odoo.modules.loading: loading base/wizard/wizard_ir_model_menu_create_views.xml 
+2026-12-10 16:46:27,068 1 INFO probe19 odoo.modules.loading: loading base/views/base_menus.xml 
+2026-12-10 16:46:27,102 1 INFO probe19 odoo.modules.loading: loading base/views/decimal_precision_views.xml 
+2026-12-10 16:46:27,114 1 INFO probe19 odoo.modules.loading: loading base/views/res_config_views.xml 
+2026-12-10 16:46:27,118 1 INFO probe19 odoo.modules.loading: loading base/data/res.country.state.csv 
+2026-12-10 16:46:27,304 1 INFO probe19 odoo.modules.loading: loading base/views/ir_actions_views.xml 
+2026-12-10 16:46:27,392 1 INFO probe19 odoo.modules.loading: loading base/views/ir_asset_views.xml 
+2026-12-10 16:46:27,403 1 INFO probe19 odoo.modules.loading: loading base/views/ir_config_parameter_views.xml 
+2026-12-10 16:46:27,414 1 INFO probe19 odoo.modules.loading: loading base/views/ir_cron_views.xml 
+2026-12-10 16:46:27,431 1 INFO probe19 odoo.modules.loading: loading base/views/ir_cron_trigger_views.xml 
+2026-12-10 16:46:27,442 1 INFO probe19 odoo.modules.loading: loading base/views/ir_filters_views.xml 
+2026-12-10 16:46:27,457 1 INFO probe19 odoo.modules.loading: loading base/views/ir_mail_server_views.xml 
+2026-12-10 16:46:27,469 1 INFO probe19 odoo.modules.loading: loading base/views/ir_model_views.xml 
+2026-12-10 16:46:27,551 1 INFO probe19 odoo.modules.loading: loading base/views/ir_attachment_views.xml 
+2026-12-10 16:46:27,564 1 INFO probe19 odoo.modules.loading: loading base/views/ir_rule_views.xml 
+2026-12-10 16:46:27,575 1 INFO probe19 odoo.modules.loading: loading base/views/ir_sequence_views.xml 
+2026-12-10 16:46:27,592 1 INFO probe19 odoo.modules.loading: loading base/views/ir_ui_menu_views.xml 
+2026-12-10 16:46:27,604 1 INFO probe19 odoo.modules.loading: loading base/views/ir_ui_view_views.xml 
+2026-12-10 16:46:27,634 1 INFO probe19 odoo.modules.loading: loading base/views/ir_default_views.xml 
+2026-12-10 16:46:27,646 1 INFO probe19 odoo.modules.loading: loading base/data/ir_config_parameter_data.xml 
+2026-12-10 16:46:27,648 1 INFO probe19 odoo.modules.loading: loading base/data/ir_cron_data.xml 
+2026-12-10 16:46:27,655 1 INFO probe19 odoo.modules.loading: loading base/report/ir_model_report.xml 
+2026-12-10 16:46:27,658 1 INFO probe19 odoo.modules.loading: loading base/report/ir_model_templates.xml 
+2026-12-10 16:46:27,662 1 INFO probe19 odoo.modules.loading: loading base/views/ir_logging_views.xml 
+2026-12-10 16:46:27,673 1 INFO probe19 odoo.modules.loading: loading base/views/ir_qweb_widget_templates.xml 
+2026-12-10 16:46:27,681 1 INFO probe19 odoo.modules.loading: loading base/views/ir_module_views.xml 
+2026-12-10 16:46:27,713 1 INFO probe19 odoo.modules.loading: loading base/data/ir_module_category_data.xml 
+2026-12-10 16:46:27,734 1 INFO probe19 odoo.modules.loading: loading base/data/ir_module_module.xml 
+2026-12-10 16:46:27,768 1 INFO probe19 odoo.modules.loading: loading base/report/ir_module_reports.xml 
+2026-12-10 16:46:27,771 1 INFO probe19 odoo.modules.loading: loading base/report/ir_module_report_templates.xml 
+2026-12-10 16:46:27,775 1 INFO probe19 odoo.modules.loading: loading base/wizard/base_module_update_views.xml 
+2026-12-10 16:46:27,783 1 INFO probe19 odoo.modules.loading: loading base/wizard/base_language_install_views.xml 
+2026-12-10 16:46:27,792 1 INFO probe19 odoo.modules.loading: loading base/wizard/base_import_language_views.xml 
+2026-12-10 16:46:27,798 1 INFO probe19 odoo.modules.loading: loading base/wizard/base_module_upgrade_views.xml 
+2026-12-10 16:46:27,812 1 INFO probe19 odoo.modules.loading: loading base/wizard/base_module_uninstall_views.xml 
+2026-12-10 16:46:27,817 1 INFO probe19 odoo.modules.loading: loading base/wizard/base_export_language_views.xml 
+2026-12-10 16:46:27,824 1 INFO probe19 odoo.modules.loading: loading base/wizard/base_partner_merge_views.xml 
+2026-12-10 16:46:27,832 1 INFO probe19 odoo.modules.loading: loading base/data/ir_demo_failure_data.xml 
+2026-12-10 16:46:27,841 1 INFO probe19 odoo.modules.loading: loading base/views/ir_profile_views.xml 
+2026-12-10 16:46:27,853 1 INFO probe19 odoo.modules.loading: loading base/views/res_company_views.xml 
+2026-12-10 16:46:27,867 1 INFO probe19 odoo.modules.loading: loading base/views/res_lang_views.xml 
+2026-12-10 16:46:27,879 1 INFO probe19 odoo.modules.loading: loading base/views/res_partner_views.xml 
+2026-12-10 16:46:27,930 1 INFO probe19 odoo.modules.loading: loading base/views/res_bank_views.xml 
+2026-12-10 16:46:27,949 1 INFO probe19 odoo.modules.loading: loading base/views/res_country_views.xml 
+2026-12-10 16:46:27,972 1 INFO probe19 odoo.modules.loading: loading base/views/res_currency_views.xml 
+2026-12-10 16:46:27,993 1 INFO probe19 odoo.modules.loading: loading base/views/res_groups_views.xml 
+2026-12-10 16:46:28,018 1 INFO probe19 odoo.modules.loading: loading base/views/res_users_views.xml 
+2026-12-10 16:46:28,073 1 INFO probe19 odoo.modules.loading: loading base/views/res_users_apikeys_views.xml 
+2026-12-10 16:46:28,076 1 INFO probe19 odoo.modules.loading: loading base/views/res_device_views.xml 
+2026-12-10 16:46:28,088 1 INFO probe19 odoo.modules.loading: loading base/views/res_users_identitycheck_views.xml 
+2026-12-10 16:46:28,092 1 INFO probe19 odoo.modules.loading: loading base/views/res_config_settings_views.xml 
+2026-12-10 16:46:28,097 1 INFO probe19 odoo.modules.loading: loading base/views/report_paperformat_views.xml 
+2026-12-10 16:46:28,111 1 INFO probe19 odoo.modules.loading: loading base/security/ir.model.access.csv 
+2026-12-10 16:46:28,183 1 INFO probe19 odoo.modules.loading: Module base loaded in 3.65s, 8402 queries (+8402 other) 
+2026-12-10 16:46:28,183 1 INFO probe19 odoo.modules.loading: 1 modules loaded in 3.65s, 8402 queries (+8402 extra) 
+2026-12-10 16:46:28,185 1 INFO probe19 odoo.modules.loading: updating modules list 
+2026-12-10 16:46:28,186 1 INFO probe19 odoo.addons.base.models.ir_module: ALLOW access to module.update_list on [] to user __system__ #1 via n/a 
+2026-12-10 16:46:28,887 1 INFO probe19 odoo.addons.base.models.ir_module: ALLOW access to module.button_install on ['Odoo MCP Connector for ChatGPT and Claude | Speak To Your Database', 'Discuss'] to user __system__ #1 via n/a 
+2026-12-10 16:46:28,931 1 INFO probe19 odoo.modules.loading: loading 28 modules... 
+2026-12-10 16:46:28,931 1 INFO probe19 odoo.modules.loading: Loading module rpc (2/28) 
+2026-12-10 16:46:28,940 1 INFO probe19 odoo.modules.loading: Module rpc loaded in 0.01s, 9 queries (+9 other) 
+2026-12-10 16:46:28,940 1 INFO probe19 odoo.modules.loading: Loading module web (3/28) 
+2026-12-10 16:46:28,957 1 INFO probe19 odoo.registry: module web: creating or updating database tables 
+2026-12-10 16:46:29,215 1 INFO probe19 odoo.modules.loading: loading web/security/ir.model.access.csv 
+2026-12-10 16:46:29,219 1 INFO probe19 odoo.modules.loading: loading web/security/web_security.xml 
+2026-12-10 16:46:29,225 1 INFO probe19 odoo.modules.loading: loading web/views/webclient_templates.xml 
+2026-12-10 16:46:29,262 1 INFO probe19 odoo.modules.loading: loading web/views/report_templates.xml 
+2026-12-10 16:46:29,311 1 INFO probe19 odoo.modules.loading: loading web/views/base_document_layout_views.xml 
+2026-12-10 16:46:29,320 1 INFO probe19 odoo.modules.loading: loading web/views/partner_view.xml 
+2026-12-10 16:46:29,324 1 INFO probe19 odoo.modules.loading: loading web/views/speedscope_template.xml 
+2026-12-10 16:46:29,327 1 INFO probe19 odoo.modules.loading: loading web/views/memory_template.xml 
+2026-12-10 16:46:29,332 1 INFO probe19 odoo.modules.loading: loading web/views/speedscope_config_wizard.xml 
+2026-12-10 16:46:29,335 1 INFO probe19 odoo.modules.loading: loading web/views/neutralize_views.xml 
+2026-12-10 16:46:29,339 1 INFO probe19 odoo.modules.loading: loading web/views/ir_ui_view_views.xml 
+2026-12-10 16:46:29,348 1 INFO probe19 odoo.modules.loading: loading web/data/ir_attachment.xml 
+2026-12-10 16:46:29,350 1 INFO probe19 odoo.modules.loading: loading web/data/report_layout.xml 
+2026-12-10 16:46:29,375 1 INFO probe19 odoo.modules.loading: Module web loaded in 0.43s, 1232 queries (+1232 other) 
+2026-12-10 16:46:29,375 1 INFO probe19 odoo.modules.loading: Loading module api_doc (4/28) 
+2026-12-10 16:46:29,379 1 INFO probe19 odoo.registry: module api_doc: creating or updating database tables 
+2026-12-10 16:46:29,388 1 INFO probe19 odoo.modules.loading: loading api_doc/security/res_groups.xml 
+2026-12-10 16:46:29,400 1 INFO probe19 odoo.modules.loading: loading api_doc/views/docclient.xml 
+2026-12-10 16:46:29,409 1 INFO probe19 odoo.modules.loading: Module api_doc loaded in 0.03s, 63 queries (+63 other) 
+2026-12-10 16:46:29,409 1 INFO probe19 odoo.modules.loading: Loading module auth_totp (5/28) 
+2026-12-10 16:46:29,419 1 INFO probe19 odoo.registry: module auth_totp: creating or updating database tables 
+2026-12-10 16:46:29,459 1 INFO probe19 odoo.modules.loading: loading auth_totp/security/security.xml 
+2026-12-10 16:46:29,474 1 INFO probe19 odoo.modules.loading: loading auth_totp/security/ir.model.access.csv 
+2026-12-10 16:46:29,479 1 INFO probe19 odoo.modules.loading: loading auth_totp/data/ir_action_data.xml 
+2026-12-10 16:46:29,484 1 INFO probe19 odoo.modules.loading: loading auth_totp/views/res_users_views.xml 
+2026-12-10 16:46:29,503 1 INFO probe19 odoo.modules.loading: loading auth_totp/views/templates.xml 
+2026-12-10 16:46:29,509 1 INFO probe19 odoo.modules.loading: loading auth_totp/wizard/auth_totp_wizard_views.xml 
+2026-12-10 16:46:29,521 1 INFO probe19 odoo.modules.loading: Module auth_totp loaded in 0.11s, 218 queries (+218 other) 
+2026-12-10 16:46:29,521 1 INFO probe19 odoo.modules.loading: Loading module base_import (6/28) 
+2026-12-10 16:46:29,540 1 INFO probe19 odoo.registry: module base_import: creating or updating database tables 
+2026-12-10 16:46:29,815 1 INFO probe19 odoo.modules.loading: loading base_import/security/ir.model.access.csv 
+2026-12-10 16:46:29,826 1 INFO probe19 odoo.modules.loading: Module base_import loaded in 0.31s, 956 queries (+956 other) 
+2026-12-10 16:46:29,826 1 INFO probe19 odoo.modules.loading: Loading module base_import_module (7/28) 
+2026-12-10 16:46:29,831 1 INFO probe19 odoo.registry: module base_import_module: creating or updating database tables 
+2026-12-10 16:46:29,871 1 INFO probe19 odoo.modules.loading: loading base_import_module/security/ir.model.access.csv 
+2026-12-10 16:46:29,875 1 INFO probe19 odoo.modules.loading: loading base_import_module/views/base_import_module_view.xml 
+2026-12-10 16:46:29,888 1 INFO probe19 odoo.modules.loading: loading base_import_module/views/ir_module_views.xml 
+2026-12-10 16:46:29,916 1 INFO probe19 odoo.modules.loading: Module base_import_module loaded in 0.09s, 172 queries (+172 other) 
+2026-12-10 16:46:29,916 1 INFO probe19 odoo.modules.loading: Loading module base_setup (8/28) 
+2026-12-10 16:46:29,922 1 INFO probe19 odoo.registry: module base_setup: creating or updating database tables 
+2026-12-10 16:46:29,949 1 INFO probe19 odoo.modules.loading: loading base_setup/data/base_setup_data.xml 
+2026-12-10 16:46:29,952 1 INFO probe19 odoo.modules.loading: loading base_setup/views/res_config_settings_views.xml 
+2026-12-10 16:46:29,973 1 INFO probe19 odoo.modules.loading: loading base_setup/views/res_partner_views.xml 
+2026-12-10 16:46:29,984 1 INFO probe19 odoo.modules.loading: Module base_setup loaded in 0.07s, 152 queries (+152 other) 
+2026-12-10 16:46:29,984 1 INFO probe19 odoo.modules.loading: Loading module bus (9/28) 
+2026-12-10 16:46:29,997 1 INFO probe19 odoo.registry: module bus: creating or updating database tables 
+2026-12-10 16:46:30,064 1 INFO probe19 odoo.modules.loading: loading bus/security/ir.model.access.csv 
+2026-12-10 16:46:30,074 1 INFO probe19 odoo.modules.loading: Module bus loaded in 0.09s, 155 queries (+155 other) 
+2026-12-10 16:46:30,074 1 INFO probe19 odoo.modules.loading: Loading module web_tour (10/28) 
+2026-12-10 16:46:30,080 1 INFO probe19 odoo.registry: module web_tour: creating or updating database tables 
+2026-12-10 16:46:30,084 1 INFO probe19 odoo.models: Prepare computation of res.users.tour_enabled 
+2026-12-10 16:46:30,141 1 INFO probe19 odoo.modules.loading: loading web_tour/security/ir.model.access.csv 
+2026-12-10 16:46:30,148 1 INFO probe19 odoo.modules.loading: loading web_tour/views/tour_views.xml 
+2026-12-10 16:46:30,184 1 INFO probe19 odoo.modules.loading: Module web_tour loaded in 0.11s, 180 queries (+180 other) 
+2026-12-10 16:46:30,184 1 INFO probe19 odoo.modules.loading: Loading module auth_passkey (11/28) 
+2026-12-10 16:46:30,211 1 INFO probe19 odoo.registry: module auth_passkey: creating or updating database tables 
+2026-12-10 16:46:30,259 1 INFO probe19 odoo.modules.loading: loading auth_passkey/views/auth_passkey_key_views.xml 
+2026-12-10 16:46:30,283 1 INFO probe19 odoo.modules.loading: loading auth_passkey/views/auth_passkey_login_templates.xml 
+2026-12-10 16:46:30,294 1 INFO probe19 odoo.modules.loading: loading auth_passkey/views/res_users_identitycheck_views.xml 
+2026-12-10 16:46:30,303 1 INFO probe19 odoo.modules.loading: loading auth_passkey/views/res_users_views.xml 
+2026-12-10 16:46:30,322 1 INFO probe19 odoo.modules.loading: loading auth_passkey/security/ir.model.access.csv 
+2026-12-10 16:46:30,328 1 INFO probe19 odoo.modules.loading: loading auth_passkey/security/security.xml 
+2026-12-10 16:46:30,348 1 INFO probe19 odoo.modules.loading: Module auth_passkey loaded in 0.16s, 218 queries (+218 other) 
+2026-12-10 16:46:30,348 1 INFO probe19 odoo.modules.loading: Loading module html_editor (12/28) 
+2026-12-10 16:46:30,458 1 INFO probe19 odoo.registry: module html_editor: creating or updating database tables 
+2026-12-10 16:46:30,749 1 INFO probe19 odoo.modules.loading: loading html_editor/security/ir.model.access.csv 
+2026-12-10 16:46:30,757 1 INFO probe19 odoo.modules.loading: Module html_editor loaded in 0.41s, 1034 queries (+1034 other) 
+2026-12-10 16:46:30,757 1 INFO probe19 odoo.modules.loading: Loading module iap (13/28) 
+2026-12-10 16:46:30,759 1 INFO probe19 odoo.registry: module iap: creating or updating database tables 
+2026-12-10 16:46:30,792 1 INFO probe19 odoo.modules.loading: loading iap/data/services.xml 
+2026-12-10 16:46:30,796 1 INFO probe19 odoo.modules.loading: loading iap/security/ir.model.access.csv 
+2026-12-10 16:46:30,801 1 INFO probe19 odoo.modules.loading: loading iap/security/ir_rule.xml 
+2026-12-10 16:46:30,806 1 INFO probe19 odoo.modules.loading: loading iap/views/iap_views.xml 
+2026-12-10 16:46:30,819 1 INFO probe19 odoo.modules.loading: loading iap/views/res_config_settings.xml 
+2026-12-10 16:46:30,831 1 INFO probe19 odoo.modules.loading: Module iap loaded in 0.07s, 182 queries (+182 other) 
+2026-12-10 16:46:30,831 1 INFO probe19 odoo.modules.loading: Loading module mail (14/28) 
+2026-12-10 16:46:30,868 1 INFO probe19 odoo.registry: module mail: creating or updating database tables 
+2026-12-10 16:46:30,973 1 INFO probe19 odoo.models: Prepare computation of ir.actions.server.partner_ids 
+2026-12-10 16:46:30,973 1 INFO probe19 odoo.models: Prepare computation of ir.actions.server.activity_user_id 
+2026-12-10 16:46:30,973 1 INFO probe19 odoo.models: Prepare computation of ir.actions.server.activity_type_id 
+2026-12-10 16:46:30,973 1 INFO probe19 odoo.models: Prepare computation of ir.actions.server.template_id 
+2026-12-10 16:46:30,973 1 INFO probe19 odoo.models: Prepare computation of ir.actions.server.activity_date_deadline_range 
+2026-12-10 16:46:30,973 1 INFO probe19 odoo.models: Prepare computation of ir.actions.server.activity_summary 
+2026-12-10 16:46:30,973 1 INFO probe19 odoo.models: Prepare computation of ir.actions.server.followers_type 
+2026-12-10 16:46:30,973 1 INFO probe19 odoo.models: Prepare computation of ir.actions.server.followers_partner_field_name 
+2026-12-10 16:46:30,973 1 INFO probe19 odoo.models: Prepare computation of ir.actions.server.mail_post_method 
+2026-12-10 16:46:30,973 1 INFO probe19 odoo.models: Prepare computation of ir.actions.server.activity_date_deadline_range_type 
+2026-12-10 16:46:30,973 1 INFO probe19 odoo.models: Prepare computation of ir.actions.server.activity_user_type 
+2026-12-10 16:46:30,973 1 INFO probe19 odoo.models: Prepare computation of ir.actions.server.activity_user_field_name 
+2026-12-10 16:46:30,973 1 INFO probe19 odoo.models: Prepare computation of ir.actions.server.activity_note 
+2026-12-10 16:46:30,973 1 INFO probe19 odoo.models: Prepare computation of ir.actions.server.mail_post_autofollow 
+2026-12-10 16:46:31,009 1 INFO probe19 odoo.models: Prepare computation of res.users.notification_type 
+2026-12-10 16:46:31,043 1 INFO probe19 odoo.models: Prepare computation of res.partner.email_normalized 
+<string>:38: (ERROR/3) Unexpected indentation.
+<string>:43: (WARNING/2) Block quote ends without a blank line; unexpected unindent.
+2026-12-10 16:46:31,794 1 INFO probe19 odoo.modules.loading: loading mail/data/mail_groups.xml 
+2026-12-10 16:46:31,811 1 INFO probe19 odoo.modules.loading: loading mail/wizard/mail_activity_schedule_views.xml 
+2026-12-10 16:46:31,820 1 INFO probe19 odoo.modules.loading: loading mail/wizard/mail_blacklist_remove_views.xml 
+2026-12-10 16:46:31,824 1 INFO probe19 odoo.modules.loading: loading mail/wizard/mail_compose_message_views.xml 
+2026-12-10 16:46:31,834 1 INFO probe19 odoo.modules.loading: loading mail/wizard/mail_template_preview_views.xml 
+2026-12-10 16:46:31,840 1 INFO probe19 odoo.modules.loading: loading mail/wizard/mail_followers_edit_views.xml 
+2026-12-10 16:46:31,848 1 INFO probe19 odoo.modules.loading: loading mail/wizard/mail_template_reset_views.xml 
+2026-12-10 16:46:31,854 1 INFO probe19 odoo.modules.loading: loading mail/views/fetchmail_views.xml 
+2026-12-10 16:46:31,866 1 INFO probe19 odoo.modules.loading: loading mail/views/ir_cron_views.xml 
+2026-12-10 16:46:31,873 1 INFO probe19 odoo.modules.loading: loading mail/views/ir_filters_views.xml 
+2026-12-10 16:46:31,884 1 INFO probe19 odoo.modules.loading: loading mail/views/ir_mail_server_views.xml 
+2026-12-10 16:46:31,889 1 INFO probe19 odoo.modules.loading: loading mail/views/mail_message_subtype_views.xml 
+2026-12-10 16:46:31,897 1 INFO probe19 odoo.modules.loading: loading mail/views/mail_tracking_value_views.xml 
+2026-12-10 16:46:31,905 1 INFO probe19 odoo.modules.loading: loading mail/views/mail_notification_views.xml 
+2026-12-10 16:46:31,912 1 INFO probe19 odoo.modules.loading: loading mail/views/mail_message_views.xml 
+2026-12-10 16:46:31,928 1 INFO probe19 odoo.modules.loading: loading mail/views/mail_message_schedule_views.xml 
+2026-12-10 16:46:31,937 1 INFO probe19 odoo.modules.loading: loading mail/views/mail_mail_views.xml 
+2026-12-10 16:46:31,952 1 INFO probe19 odoo.modules.loading: loading mail/views/mail_followers_views.xml 
+2026-12-10 16:46:31,960 1 INFO probe19 odoo.modules.loading: loading mail/views/mail_ice_server_views.xml 
+2026-12-10 16:46:31,972 1 INFO probe19 odoo.modules.loading: loading mail/views/discuss_channel_member_views.xml 
+2026-12-10 16:46:31,979 1 INFO probe19 odoo.modules.loading: loading mail/views/discuss_channel_rtc_session_views.xml 
+2026-12-10 16:46:31,988 1 INFO probe19 odoo.modules.loading: loading mail/views/mail_link_preview_views.xml 
+2026-12-10 16:46:31,999 1 INFO probe19 odoo.modules.loading: loading mail/views/discuss/discuss_gif_favorite_views.xml 
+2026-12-10 16:46:32,006 1 INFO probe19 odoo.modules.loading: loading mail/views/discuss_channel_views.xml 
+2026-12-10 16:46:32,026 1 INFO probe19 odoo.modules.loading: loading mail/views/mail_canned_response_views.xml 
+2026-12-10 16:46:32,041 1 INFO probe19 odoo.modules.loading: loading mail/views/res_role_views.xml 
+2026-12-10 16:46:32,052 1 INFO probe19 odoo.modules.loading: loading mail/views/mail_activity_views.xml 
+2026-12-10 16:46:32,107 1 INFO probe19 odoo.modules.loading: loading mail/views/mail_activity_plan_views.xml 
+2026-12-10 16:46:32,132 1 INFO probe19 odoo.modules.loading: loading mail/views/mail_activity_plan_template_views.xml 
+2026-12-10 16:46:32,138 1 INFO probe19 odoo.modules.loading: loading mail/views/res_config_settings_views.xml 
+2026-12-10 16:46:32,152 1 INFO probe19 odoo.modules.loading: loading mail/data/ir_config_parameter_data.xml 
+2026-12-10 16:46:32,155 1 INFO probe19 odoo.modules.loading: loading mail/data/res_partner_data.xml 
+2026-12-10 16:46:32,196 1 INFO probe19 odoo.modules.loading: loading mail/data/mail_message_subtype_data.xml 
+2026-12-10 16:46:32,204 1 INFO probe19 odoo.modules.loading: loading mail/data/mail_templates_chatter.xml 
+2026-12-10 16:46:32,215 1 INFO probe19 odoo.modules.loading: loading mail/data/mail_templates_email_layouts.xml 
+2026-12-10 16:46:32,225 1 INFO probe19 odoo.modules.loading: loading mail/data/mail_templates_mailgateway.xml 
+2026-12-10 16:46:32,234 1 INFO probe19 odoo.modules.loading: loading mail/data/discuss_channel_data.xml 
+2026-12-10 16:46:32,259 1 INFO probe19 odoo.modules.loading: loading mail/data/mail_activity_type_data.xml 
+2026-12-10 16:46:32,266 1 INFO probe19 odoo.modules.loading: loading mail/data/security_notifications_templates.xml 
+2026-12-10 16:46:32,269 1 INFO probe19 odoo.modules.loading: loading mail/data/ir_cron_data.xml 
+2026-12-10 16:46:32,330 1 INFO probe19 odoo.modules.loading: loading mail/data/ir_actions_client.xml 
+2026-12-10 16:46:32,333 1 INFO probe19 odoo.modules.loading: loading mail/security/mail_security.xml 
+2026-12-10 16:46:32,418 1 INFO probe19 odoo.modules.loading: loading mail/security/ir.model.access.csv 
+2026-12-10 16:46:32,442 1 INFO probe19 odoo.modules.loading: loading mail/views/discuss_public_templates.xml 
+2026-12-10 16:46:32,446 1 INFO probe19 odoo.modules.loading: loading mail/views/mail_alias_domain_views.xml 
+2026-12-10 16:46:32,456 1 INFO probe19 odoo.modules.loading: loading mail/views/mail_alias_views.xml 
+2026-12-10 16:46:32,468 1 INFO probe19 odoo.modules.loading: loading mail/views/mail_gateway_allowed_views.xml 
+2026-12-10 16:46:32,475 1 INFO probe19 odoo.modules.loading: loading mail/views/mail_guest_views.xml 
+2026-12-10 16:46:32,482 1 INFO probe19 odoo.modules.loading: loading mail/views/mail_message_reaction_views.xml 
+2026-12-10 16:46:32,489 1 INFO probe19 odoo.modules.loading: loading mail/views/mail_templates_public.xml 
+2026-12-10 16:46:32,494 1 INFO probe19 odoo.modules.loading: loading mail/views/res_users_views.xml 
+2026-12-10 16:46:32,511 1 INFO probe19 odoo.modules.loading: loading mail/views/res_users_settings_views.xml 
+2026-12-10 16:46:32,523 1 INFO probe19 odoo.modules.loading: loading mail/views/mail_template_views.xml 
+2026-12-10 16:46:32,536 1 INFO probe19 odoo.modules.loading: loading mail/views/ir_actions_server_views.xml 
+2026-12-10 16:46:32,546 1 INFO probe19 odoo.modules.loading: loading mail/views/ir_model_views.xml 
+2026-12-10 16:46:32,564 1 INFO probe19 odoo.modules.loading: loading mail/views/res_partner_views.xml 
+2026-12-10 16:46:32,590 1 INFO probe19 odoo.modules.loading: loading mail/views/mail_blacklist_views.xml 
+2026-12-10 16:46:32,600 1 INFO probe19 odoo.modules.loading: loading mail/views/mail_menus.xml 
+2026-12-10 16:46:32,672 1 INFO probe19 odoo.modules.loading: loading mail/views/discuss/discuss_menus.xml 
+2026-12-10 16:46:32,676 1 INFO probe19 odoo.modules.loading: loading mail/views/discuss/discuss_call_history_views.xml 
+2026-12-10 16:46:32,687 1 INFO probe19 odoo.modules.loading: loading mail/views/res_company_views.xml 
+2026-12-10 16:46:32,693 1 INFO probe19 odoo.modules.loading: loading mail/views/mail_scheduled_message_views.xml 
+2026-12-10 16:46:32,697 1 INFO probe19 odoo.modules.loading: loading mail/data/mail_canned_response_data.xml 
+2026-12-10 16:46:32,703 1 INFO probe19 odoo.modules.loading: loading mail/data/mail_templates_invite.xml 
+2026-12-10 16:46:32,710 1 INFO probe19 odoo.modules.loading: loading mail/data/web_tour_tour.xml 
+2026-12-10 16:46:32,738 1 INFO probe19 odoo.modules.loading: Module mail loaded in 1.91s, 4985 queries (+4986 other) 
+2026-12-10 16:46:32,738 1 INFO probe19 odoo.modules.loading: Loading module web_unsplash (15/28) 
+2026-12-10 16:46:32,747 1 INFO probe19 odoo.registry: module web_unsplash: creating or updating database tables 
+2026-12-10 16:46:32,774 1 INFO probe19 odoo.modules.loading: loading web_unsplash/views/res_config_settings_view.xml 
+2026-12-10 16:46:32,799 1 INFO probe19 odoo.modules.loading: Module web_unsplash loaded in 0.06s, 103 queries (+103 other) 
+2026-12-10 16:46:32,799 1 INFO probe19 odoo.modules.loading: Loading module auth_signup (16/28) 
+2026-12-10 16:46:32,808 1 INFO probe19 odoo.registry: module auth_signup: creating or updating database tables 
+2026-12-10 16:46:32,853 1 INFO probe19 odoo.modules.loading: loading auth_signup/data/ir_config_parameter_data.xml 
+2026-12-10 16:46:32,856 1 INFO probe19 odoo.modules.loading: loading auth_signup/data/ir_cron_data.xml 
+2026-12-10 16:46:32,870 1 INFO probe19 odoo.modules.loading: loading auth_signup/data/mail_template_data.xml 
+2026-12-10 16:46:32,922 1 INFO probe19 odoo.modules.loading: loading auth_signup/views/res_config_settings_views.xml 
+2026-12-10 16:46:32,931 1 INFO probe19 odoo.modules.loading: loading auth_signup/views/res_users_views.xml 
+2026-12-10 16:46:32,948 1 INFO probe19 odoo.modules.loading: loading auth_signup/views/auth_signup_login_templates.xml 
+2026-12-10 16:46:32,960 1 INFO probe19 odoo.modules.loading: loading auth_signup/views/auth_signup_templates_email.xml 
+2026-12-10 16:46:32,965 1 INFO probe19 odoo.modules.loading: loading auth_signup/views/webclient_templates.xml 
+2026-12-10 16:46:32,981 1 INFO probe19 odoo.modules.loading: Module auth_signup loaded in 0.18s, 255 queries (+255 other) 
+2026-12-10 16:46:32,981 1 INFO probe19 odoo.modules.loading: Loading module auth_totp_mail (17/28) 
+2026-12-10 16:46:32,992 1 INFO probe19 odoo.registry: module auth_totp_mail: creating or updating database tables 
+2026-12-10 16:46:33,022 1 INFO probe19 odoo.modules.loading: loading auth_totp_mail/data/ir_action_data.xml 
+2026-12-10 16:46:33,038 1 INFO probe19 odoo.modules.loading: loading auth_totp_mail/data/mail_template_data.xml 
+2026-12-10 16:46:33,064 1 INFO probe19 odoo.modules.loading: loading auth_totp_mail/data/security_notifications_template.xml 
+2026-12-10 16:46:33,069 1 INFO probe19 odoo.modules.loading: loading auth_totp_mail/views/res_config_settings_views.xml 
+2026-12-10 16:46:33,080 1 INFO probe19 odoo.modules.loading: loading auth_totp_mail/views/res_users_views.xml 
+2026-12-10 16:46:33,093 1 INFO probe19 odoo.modules.loading: loading auth_totp_mail/views/templates.xml 
+2026-12-10 16:46:33,109 1 INFO probe19 odoo.modules.loading: Module auth_totp_mail loaded in 0.13s, 189 queries (+189 other) 
+2026-12-10 16:46:33,109 1 INFO probe19 odoo.modules.loading: Loading module base_install_request (18/28) 
+2026-12-10 16:46:33,113 1 INFO probe19 odoo.registry: module base_install_request: creating or updating database tables 
+2026-12-10 16:46:33,150 1 INFO probe19 odoo.modules.loading: loading base_install_request/security/ir.model.access.csv 
+2026-12-10 16:46:33,155 1 INFO probe19 odoo.modules.loading: loading base_install_request/wizard/base_module_install_request_views.xml 
+2026-12-10 16:46:33,167 1 INFO probe19 odoo.modules.loading: loading base_install_request/data/mail_template_data.xml 
+2026-12-10 16:46:33,170 1 INFO probe19 odoo.modules.loading: loading base_install_request/data/mail_templates_module_install.xml 
+2026-12-10 16:46:33,173 1 INFO probe19 odoo.modules.loading: loading base_install_request/views/ir_module_module_views.xml 
+2026-12-10 16:46:33,187 1 INFO probe19 odoo.modules.loading: Module base_install_request loaded in 0.08s, 154 queries (+154 other) 
+2026-12-10 16:46:33,187 1 INFO probe19 odoo.modules.loading: Loading module google_gmail (19/28) 
+2026-12-10 16:46:33,195 1 INFO probe19 odoo.registry: module google_gmail: creating or updating database tables 
+2026-12-10 16:46:33,229 1 INFO probe19 odoo.modules.loading: loading google_gmail/views/fetchmail_server_views.xml 
+2026-12-10 16:46:33,238 1 INFO probe19 odoo.modules.loading: loading google_gmail/views/ir_mail_server_views.xml 
+2026-12-10 16:46:33,244 1 INFO probe19 odoo.modules.loading: loading google_gmail/views/res_config_settings_views.xml 
+2026-12-10 16:46:33,256 1 INFO probe19 odoo.modules.loading: loading google_gmail/views/templates.xml 
+2026-12-10 16:46:33,263 1 INFO probe19 odoo.modules.loading: Module google_gmail loaded in 0.08s, 155 queries (+155 other) 
+2026-12-10 16:46:33,263 1 INFO probe19 odoo.modules.loading: Loading module iap_mail (20/28) 
+2026-12-10 16:46:33,266 1 INFO probe19 odoo.registry: module iap_mail: creating or updating database tables 
+2026-12-10 16:46:33,287 1 INFO probe19 odoo.modules.loading: loading iap_mail/data/mail_templates.xml 
+2026-12-10 16:46:33,296 1 INFO probe19 odoo.modules.loading: loading iap_mail/views/iap_views.xml 
+2026-12-10 16:46:33,307 1 INFO probe19 odoo.modules.loading: Module iap_mail loaded in 0.04s, 70 queries (+70 other) 
+2026-12-10 16:46:33,307 1 INFO probe19 odoo.modules.loading: Loading module mail_bot (21/28) 
+2026-12-10 16:46:33,314 1 INFO probe19 odoo.registry: module mail_bot: creating or updating database tables 
+2026-12-10 16:46:33,340 1 INFO probe19 odoo.modules.loading: loading mail_bot/views/res_users_views.xml 
+2026-12-10 16:46:33,351 1 INFO probe19 odoo.modules.loading: loading mail_bot/data/mailbot_data.xml 
+2026-12-10 16:46:33,358 1 INFO probe19 odoo.modules.loading: Module mail_bot loaded in 0.05s, 109 queries (+109 other) 
+2026-12-10 16:46:33,358 1 INFO probe19 odoo.modules.loading: Loading module microsoft_outlook (22/28) 
+2026-12-10 16:46:33,367 1 INFO probe19 odoo.registry: module microsoft_outlook: creating or updating database tables 
+2026-12-10 16:46:33,401 1 INFO probe19 odoo.modules.loading: loading microsoft_outlook/views/fetchmail_server_views.xml 
+2026-12-10 16:46:33,410 1 INFO probe19 odoo.modules.loading: loading microsoft_outlook/views/ir_mail_server_views.xml 
+2026-12-10 16:46:33,416 1 INFO probe19 odoo.modules.loading: loading microsoft_outlook/views/res_config_settings_views.xml 
+2026-12-10 16:46:33,427 1 INFO probe19 odoo.modules.loading: loading microsoft_outlook/views/templates.xml 
+2026-12-10 16:46:33,437 1 INFO probe19 odoo.modules.loading: Module microsoft_outlook loaded in 0.08s, 158 queries (+158 other) 
+2026-12-10 16:46:33,437 1 INFO probe19 odoo.modules.loading: Loading module phone_validation (23/28) 
+2026-12-10 16:46:33,493 1 INFO probe19 odoo.registry: module phone_validation: creating or updating database tables 
+2026-12-10 16:46:33,500 1 INFO probe19 odoo.models: Prepare computation of res.partner.phone_sanitized 
+2026-12-10 16:46:33,925 1 INFO probe19 odoo.modules.loading: loading phone_validation/security/ir.model.access.csv 
+2026-12-10 16:46:33,930 1 INFO probe19 odoo.modules.loading: loading phone_validation/views/phone_blacklist_views.xml 
+2026-12-10 16:46:33,947 1 INFO probe19 odoo.modules.loading: loading phone_validation/views/res_partner_views.xml 
+2026-12-10 16:46:33,953 1 INFO probe19 odoo.modules.loading: loading phone_validation/wizard/phone_blacklist_remove_view.xml 
+2026-12-10 16:46:33,963 1 INFO probe19 odoo.modules.loading: Module phone_validation loaded in 0.53s, 1629 queries (+1629 other) 
+2026-12-10 16:46:33,963 1 INFO probe19 odoo.modules.loading: Loading module privacy_lookup (24/28) 
+2026-12-10 16:46:33,972 1 INFO probe19 odoo.registry: module privacy_lookup: creating or updating database tables 
+2026-12-10 16:46:34,033 1 INFO probe19 odoo.modules.loading: loading privacy_lookup/wizard/privacy_lookup_wizard_views.xml 
+2026-12-10 16:46:34,069 1 INFO probe19 odoo.modules.loading: loading privacy_lookup/views/privacy_log_views.xml 
+2026-12-10 16:46:34,081 1 INFO probe19 odoo.modules.loading: loading privacy_lookup/security/ir.model.access.csv 
+2026-12-10 16:46:34,091 1 INFO probe19 odoo.modules.loading: loading privacy_lookup/data/ir_actions_server_data.xml 
+2026-12-10 16:46:34,116 1 INFO probe19 odoo.modules.loading: Module privacy_lookup loaded in 0.15s, 294 queries (+294 other) 
+2026-12-10 16:46:34,116 1 INFO probe19 odoo.modules.loading: Loading module styd_odoo_bridge (25/28) 
+2026-12-10 16:46:34,651 1 INFO probe19 odoo.registry: module styd_odoo_bridge: creating or updating database tables 
+2026-12-10 16:46:34,806 1 INFO probe19 odoo.modules.loading: loading styd_odoo_bridge/security/styd_bridge_channel_security.xml 
+2026-12-10 16:46:34,813 1 INFO probe19 odoo.modules.loading: loading styd_odoo_bridge/security/ir.model.access.csv 
+2026-12-10 16:46:34,825 1 INFO probe19 odoo.modules.loading: loading styd_odoo_bridge/data/ir_cron_channel.xml 
+2026-12-10 16:46:34,845 1 INFO probe19 odoo.modules.loading: loading styd_odoo_bridge/data/discuss_data.xml 
+2026-12-10 16:46:34,857 1 INFO probe19 odoo.modules.loading: loading styd_odoo_bridge/views/bridge_access_log_views.xml 
+2026-12-10 16:46:34,923 1 INFO probe19 odoo.modules.loading: loading styd_odoo_bridge/views/bridge_status_views.xml 
+2026-12-10 16:46:34,944 1 INFO probe19 odoo.modules.loading: loading styd_odoo_bridge/views/bridge_channel_views.xml 
+2026-12-10 16:46:34,956 1 INFO probe19 odoo.modules.loading: loading styd_odoo_bridge/views/bridge_setup_views.xml 
+2026-12-10 16:46:34,979 1 INFO probe19 odoo.modules.loading: loading styd_odoo_bridge/views/res_config_settings_views.xml 
+2026-12-10 16:46:35,076 1 INFO probe19 odoo.addons.styd_odoo_bridge.models.bridge_discuss: STYD discuss: bot partner created (id 6) 
+2026-12-10 16:46:35,079 1 INFO probe19 odoo.modules.loading: Module styd_odoo_bridge loaded in 0.96s, 558 queries (+558 other) 
+2026-12-10 16:46:35,079 1 INFO probe19 odoo.modules.loading: Loading module partner_autocomplete (26/28) 
+2026-12-10 16:46:35,092 1 INFO probe19 odoo.registry: module partner_autocomplete: creating or updating database tables 
+2026-12-10 16:46:35,136 1 INFO probe19 odoo.modules.loading: loading partner_autocomplete/views/res_company_views.xml 
+2026-12-10 16:46:35,147 1 INFO probe19 odoo.modules.loading: loading partner_autocomplete/views/res_config_settings_views.xml 
+2026-12-10 16:46:35,155 1 INFO probe19 odoo.modules.loading: loading partner_autocomplete/data/iap_service_data.xml 
+2026-12-10 16:46:35,161 1 INFO probe19 odoo.modules.loading: Module partner_autocomplete loaded in 0.08s, 144 queries (+144 other) 
+2026-12-10 16:46:35,161 1 INFO probe19 odoo.modules.loading: Loading module sms (27/28) 
+2026-12-10 16:46:35,208 1 INFO probe19 odoo.registry: module sms: creating or updating database tables 
+2026-12-10 16:46:35,215 1 INFO probe19 odoo.models: Prepare computation of ir.actions.server.sms_template_id 
+2026-12-10 16:46:35,215 1 INFO probe19 odoo.models: Prepare computation of ir.actions.server.sms_method 
+2026-12-10 16:46:35,724 1 INFO probe19 odoo.modules.loading: loading sms/data/iap_service_data.xml 
+2026-12-10 16:46:35,727 1 INFO probe19 odoo.modules.loading: loading sms/data/ir_cron_data.xml 
+2026-12-10 16:46:35,741 1 INFO probe19 odoo.modules.loading: loading sms/wizard/sms_account_code_views.xml 
+2026-12-10 16:46:35,748 1 INFO probe19 odoo.modules.loading: loading sms/wizard/sms_account_phone_views.xml 
+2026-12-10 16:46:35,751 1 INFO probe19 odoo.modules.loading: loading sms/wizard/sms_account_sender_views.xml 
+2026-12-10 16:46:35,755 1 INFO probe19 odoo.modules.loading: loading sms/wizard/sms_composer_views.xml 
+2026-12-10 16:46:35,761 1 INFO probe19 odoo.modules.loading: loading sms/wizard/sms_template_preview_views.xml 
+2026-12-10 16:46:35,766 1 INFO probe19 odoo.modules.loading: loading sms/wizard/sms_template_reset_views.xml 
+2026-12-10 16:46:35,771 1 INFO probe19 odoo.modules.loading: loading sms/views/ir_actions_server_views.xml 
+2026-12-10 16:46:35,780 1 INFO probe19 odoo.modules.loading: loading sms/views/mail_notification_views.xml 
+2026-12-10 16:46:35,789 1 INFO probe19 odoo.modules.loading: loading sms/views/res_config_settings_views.xml 
+2026-12-10 16:46:35,797 1 INFO probe19 odoo.modules.loading: loading sms/views/res_partner_views.xml 
+2026-12-10 16:46:35,806 1 INFO probe19 odoo.modules.loading: loading sms/views/iap_account_views.xml 
+2026-12-10 16:46:35,813 1 INFO probe19 odoo.modules.loading: loading sms/views/sms_sms_views.xml 
+2026-12-10 16:46:35,828 1 INFO probe19 odoo.modules.loading: loading sms/views/sms_template_views.xml 
+2026-12-10 16:46:35,840 1 INFO probe19 odoo.modules.loading: loading sms/security/ir.model.access.csv 
+2026-12-10 16:46:35,852 1 INFO probe19 odoo.modules.loading: loading sms/security/sms_security.xml 
+2026-12-10 16:46:35,866 1 INFO probe19 odoo.modules.loading: Module sms loaded in 0.71s, 2111 queries (+2111 other) 
+2026-12-10 16:46:35,866 1 INFO probe19 odoo.modules.loading: Loading module snailmail (28/28) 
+2026-12-10 16:46:35,925 1 INFO probe19 odoo.registry: module snailmail: creating or updating database tables 
+2026-12-10 16:46:36,046 1 INFO probe19 odoo.modules.loading: loading snailmail/data/iap_service_data.xml 
+2026-12-10 16:46:36,048 1 INFO probe19 odoo.modules.loading: loading snailmail/data/snailmail_data.xml 
+2026-12-10 16:46:36,063 1 INFO probe19 odoo.modules.loading: loading snailmail/views/report_assets.xml 
+2026-12-10 16:46:36,070 1 INFO probe19 odoo.modules.loading: loading snailmail/views/snailmail_views.xml 
+2026-12-10 16:46:36,081 1 INFO probe19 odoo.modules.loading: loading snailmail/security/ir.model.access.csv 
+2026-12-10 16:46:36,096 1 INFO probe19 odoo.modules.loading: Module snailmail loaded in 0.23s, 416 queries (+416 other) 
+2026-12-10 16:46:36,096 1 INFO probe19 odoo.modules.loading: 28 modules loaded in 7.17s, 15901 queries (+15902 extra) 
+2026-12-10 16:46:36,292 1 INFO probe19 odoo.modules.loading: Modules loaded. 
+2026-12-10 16:46:36,298 1 INFO probe19 odoo.registry: Registry changed, signaling through the database 
+2026-12-10 16:46:36,298 1 INFO probe19 odoo.registry: Registry loaded in 12.770s 
+2026-12-10 16:46:36,299 1 INFO probe19 odoo.service.server: Initiating shutdown 
+2026-12-10 16:46:36,299 1 INFO probe19 odoo.service.server: Hit CTRL-C again or send a second signal to force the shutdown. 
+2026-12-10 16:46:36,299 1 INFO probe19 odoo.sql_db: ConnectionPool(read/write;used=0/count=0/max=64): Closed 1 connections  
+
+$ docker run --rm -i --mount type=bind,source=C:\Users\USER\AppData\Local\Temp\styd-dprobe-19-4n8unxdi\addons,target=/mnt/extra-addons,readonly --mount type=volume,source=styd-dprobe-vol-19,target=/var/lib/odoo -e HOST=172.17.0.4 -e USER=odoo
+2026-12-10 16:46:37,604 1 INFO ? odoo: Odoo version 19.0-20260528 
+2026-12-10 16:46:37,604 1 INFO ? odoo: Using configuration file at /etc/odoo/odoo.conf 
+2026-12-10 16:46:37,604 1 INFO ? odoo: addons paths: _NamespacePath(['/usr/lib/python3/dist-packages/odoo/addons', '/var/lib/odoo/addons/19.0', '/mnt/extra-addons', '/usr/lib/python3/dist-packages/addons']) 
+2026-12-10 16:46:37,604 1 INFO ? odoo: database: odoo@172.17.0.4:5432 
+2026-12-10 16:46:37,752 1 INFO ? odoo.service.server: Initiating shutdown 
+2026-12-10 16:46:37,752 1 INFO ? odoo.service.server: Hit CTRL-C again or send a second signal to force the shutdown. 
+2026-12-10 16:46:37,763 1 INFO probe19 odoo.modules.loading: loading 1 modules... 
+2026-12-10 16:46:37,766 1 INFO probe19 odoo.modules.loading: 1 modules loaded in 0.00s, 0 queries (+0 extra) 
+2026-12-10 16:46:37,773 1 INFO probe19 odoo.modules.loading: loading 28 modules... 
+2026-12-10 16:46:38,307 1 INFO probe19 odoo.modules.loading: 28 modules loaded in 0.53s, 0 queries (+0 extra) 
+2026-12-10 16:46:38,347 1 INFO probe19 odoo.modules.loading: Modules loaded. 
+2026-12-10 16:46:38,361 1 INFO probe19 odoo.registry: Registry loaded in 0.609s 
+PROBE_JSON_BEGIN
+{"channel_model": "discuss.channel", "channel_id": 3, "bot_id": 6, "message_id": 41, "attachment_message_id": 42, "partners": [7, 8, 9], "country_id": 20, "image_attachment_id": 26, "attachments": [{"id": 26, "name": "sales_by_customer.png", "res_model": "discuss.channel", "res_id": 3, "mimetype": "image/png"}, {"id": 27, "name": "sales_by_customer.csv", "res_model": "discuss.channel", "res_id": 3, "mimetype": "text/csv"}], "attachment_message_attachment_ids": [27, 26], "body_field": {"sanitize": true, "sanitize_tags": true, "sanitize_attributes": true, "sanitize_style": true, "sanitize_form": true, "sanitize_conditional_comments": true, "sanitize_output": null, "strip_style": false, "strip_classes": false}, "sent": "<p><strong>STYD Discuss style probe</strong> (fictional data). Each block below is one candidate element.</p><p>[[E01]] <strong>Table, Bootstrap classes, header row, right-aligned amounts (3 methods)</strong></p><table class=\"table table-sm table-bordered\"><thead><tr><th>Customer</th><th class=\"text-end\">Orders (class text-end, BS5)</th><th style=\"text-align: right\">Amount (style text-align)</th><th class=\"text-right\">Share (class text-right, BS4)</th></tr></thead><tbody><tr><td>Alpine Demo Ltd</td><td class=\"text-end\">12</td><td style=\"text-align: right\">7\u202f200,00\u00a0\u20ac</td><td class=\"text-right\">42 %</td></tr><tr><td>Brightline Demo SA</td><td class=\"text-end\">8</td><td style=\"text-align: right\">4\u202f650,00\u00a0\u20ac</td><td class=\"text-right\">27 %</td></tr><tr><td>Cobalt Demo GmbH</td><td class=\"text-end\">5</td><td style=\"text-align: right\">3\u202f100,00\u00a0\u20ac</td><td class=\"text-right\">18 %</td></tr></tbody><tfoot><tr><th>Total</th><th class=\"text-end\">25</th><th style=\"text-align: right\">14\u202f950,00\u00a0\u20ac</th><th class=\"text-right\">87 %</th></tr></tfoot></table><p>[[E02]] <strong>Table, no class at all (Discuss default look)</strong></p><table><thead><tr><th>Product</th><th>Qty</th></tr></thead><tbody><tr><td>Demo Desk</td><td>14</td></tr><tr><td>Demo Chair</td><td>9</td></tr></tbody></table><p>[[E03]] <strong>Bold, italic, bullet and numbered lists</strong></p><p><strong>Confirmed sales, March 2026: 14\u202f950,00\u00a0\u20ac</strong>, <em>8 % more than February</em>.</p><ul><li>Alpine Demo Ltd leads with <b>42 %</b></li><li>Two new customers</li></ul><ol><li>First step</li><li>Second step</li></ol><p>[[E04]] <strong>Muted / small text (filter and period line), 4 forms</strong></p><p class=\"text-muted small\">a) p.text-muted.small: Confirmed orders \u00b7 1\u201331 March 2026 \u00b7 all companies</p><p><small class=\"text-muted\">b) small.text-muted: Confirmed orders \u00b7 1\u201331 March 2026</small></p><p><small>c) small alone: Confirmed orders \u00b7 1\u201331 March 2026</small></p><p class=\"opacity-75 small\">d) p.opacity-75.small (BS5): Confirmed orders \u00b7 1\u201331 March 2026</p><p>[[E05]] <strong>Record links (fictional partners), 4 forms</strong></p><p>a) /web# URL: <a href=\"/web#model=res.partner&amp;id=7&amp;view_type=form\">Alpine Demo Ltd</a></p><p>b) /odoo/ URL (18+): <a href=\"/odoo/res.partner/7\">Alpine Demo Ltd</a></p><p>c) Odoo mention form (data-oe-model / data-oe-id, o_mail_redirect): <a href=\"/web#model=res.partner&amp;id=8\" class=\"o_mail_redirect\" data-oe-model=\"res.partner\" data-oe-id=\"8\">Brightline Demo SA</a></p><p>d) data-oe only, href=\"#\": <a href=\"#\" data-oe-model=\"res.partner\" data-oe-id=\"9\">Cobalt Demo GmbH</a></p><p>[[E05b]] <strong>Record links on a non-partner model (res.country), 3 forms</strong></p><p>a) /web# URL: <a href=\"/web#model=res.country&amp;id=20&amp;view_type=form\">Belgium</a></p><p>b) /odoo/ URL (18+): <a href=\"/odoo/res.country/20\">Belgium</a></p><p>c) data-oe-model / data-oe-id, o_mail_redirect: <a href=\"/web#model=res.country&amp;id=20\" class=\"o_mail_redirect\" data-oe-model=\"res.country\" data-oe-id=\"20\">Belgium</a></p><p>[[E06]] <strong>Badges, Bootstrap 4 classes</strong></p><p><span class=\"badge badge-primary\">badge-primary</span> <span class=\"badge badge-pill badge-secondary\">badge-pill badge-secondary</span> <span class=\"badge badge-success\">badge-success</span></p><p>[[E07]] <strong>Badges, Bootstrap 5 classes</strong></p><p><span class=\"badge text-bg-primary\">text-bg-primary</span> <span class=\"badge rounded-pill text-bg-secondary\">rounded-pill text-bg-secondary</span> <span class=\"badge bg-success\">bg-success</span> <span class=\"badge text-bg-light border\">text-bg-light border</span></p><p>[[E08]] <strong>Unicode text bars for a ranking</strong></p><table class=\"table table-sm\"><tbody><tr><td>Alpine Demo Ltd</td><td><span class=\"font-monospace\">\u2587\u2587\u2587\u2587\u2587\u2587\u2587\u2587</span></td><td class=\"text-end\">42 %</td></tr><tr><td>Brightline Demo SA</td><td><span class=\"font-monospace\">\u2587\u2587\u2587\u2587\u2587\u2585</span></td><td class=\"text-end\">27 %</td></tr><tr><td>Cobalt Demo GmbH</td><td><span class=\"font-monospace\">\u2587\u2587\u2587\u2582</span></td><td class=\"text-end\">18 %</td></tr><tr><td>Dunes Demo BV</td><td><span class=\"font-monospace\">\u2587\u2587\u2581</span></td><td class=\"text-end\">13 %</td></tr></tbody></table><p>Plain text, no table, <code>code</code>-wrapped:<br/><code>\u2587\u2587\u2587\u2587\u2587\u2587\u2587\u2587</code> Alpine Demo Ltd 42 %<br/><code>\u2587\u2587\u2587\u2587\u2587\u2585\u2003\u2003</code> Brightline Demo SA 27 %<br/><code>\u2587\u2587\u2587\u2582\u2003\u2003\u2003\u2003</code> Cobalt Demo GmbH 18 %<br/><code>\u2587\u2587\u2581\u2003\u2003\u2003\u2003\u2003</code> Dunes Demo BV 13 %</p><p>[[E09]] <strong>Native bars: progress, meter, Bootstrap .progress</strong></p><p>progress: <progress value=\"42\" max=\"100\">42 %</progress> meter: <meter value=\"0.42\" min=\"0\" max=\"1\">42 %</meter></p><div class=\"progress\" style=\"height: 8px; width: 240px\"><div class=\"progress-bar\" role=\"progressbar\" style=\"width: 42%\"></div></div><p>[[E10]] <strong>Deltas with theme colour classes (no hard-coded colour)</strong></p><p><span class=\"text-success\">\u25b2 +8 %</span> vs February \u00b7 <span class=\"text-danger\">\u25bc \u22123 %</span> vs last year \u00b7 <span class=\"text-body-secondary\">(text-body-secondary, BS5.3)</span></p><p>[[E11]] <strong>\"Open in STYD\" button-style link (external, fictional host)</strong></p><p><a class=\"btn btn-sm btn-primary\" href=\"https://styd.example/t/th_demo\" target=\"_blank\" rel=\"noopener noreferrer\">Open in STYD</a> <a class=\"btn btn-sm btn-secondary\" href=\"https://styd.example/t/th_demo\" target=\"_blank\">btn-secondary</a> <a class=\"btn btn-sm btn-outline-primary\" href=\"https://styd.example/t/th_demo\">btn-outline-primary</a> <a class=\"btn btn-link\" href=\"https://styd.example/t/th_demo\">btn-link</a></p><p>[[E12]] <strong>Icons: Font Awesome 4 and Odoo oi icons</strong></p><p><i class=\"fa fa-external-link\" title=\"fa\"></i> fa fa-external-link \u00b7 <span class=\"fa fa-table\"></span> span.fa fa-table \u00b7 <i class=\"oi oi-arrow-right\"></i> oi oi-arrow-right (17+)</p><p>[[E13]] <strong>Collapsible section (details / summary)</strong></p><details><summary>How this was computed (closed by default)</summary><p>Confirmed sale orders, 1\u201331 March 2026, all companies, amounts excl. tax.</p></details><details open=\"open\"><summary>Open by default</summary><p>Second collapsible, open attribute.</p></details><p>[[E14]] <strong>Headings, quote, code block, rule</strong></p><h4>h4 heading</h4><h5>h5 heading</h5><blockquote>blockquote: Understood as confirmed sales, March 2026</blockquote><pre>pre: SELECT 1  -- fictional</pre><hr/><p>after hr</p><p>[[E15]] <strong>Inline image from an attachment (/web/image/&lt;id&gt;)</strong></p><p><img src=\"/web/image/26\" alt=\"Sales by customer (fictional)\" style=\"max-width: 320px\"/></p>", "stored": "<p><strong>STYD Discuss style probe</strong> (fictional data). Each block below is one candidate element.</p><p>[[E01]] <strong>Table, Bootstrap classes, header row, right-aligned amounts (3 methods)</strong></p><table class=\"table table-sm table-bordered\"><thead><tr><th>Customer</th><th class=\"text-end\">Orders (class text-end, BS5)</th><th style=\"text-align:right\">Amount (style text-align)</th><th class=\"text-right\">Share (class text-right, BS4)</th></tr></thead><tbody><tr><td>Alpine Demo Ltd</td><td class=\"text-end\">12</td><td style=\"text-align:right\">7\u202f200,00&nbsp;\u20ac</td><td class=\"text-right\">42 %</td></tr><tr><td>Brightline Demo SA</td><td class=\"text-end\">8</td><td style=\"text-align:right\">4\u202f650,00&nbsp;\u20ac</td><td class=\"text-right\">27 %</td></tr><tr><td>Cobalt Demo GmbH</td><td class=\"text-end\">5</td><td style=\"text-align:right\">3\u202f100,00&nbsp;\u20ac</td><td class=\"text-right\">18 %</td></tr></tbody><tfoot><tr><th>Total</th><th class=\"text-end\">25</th><th style=\"text-align:right\">14\u202f950,00&nbsp;\u20ac</th><th class=\"text-right\">87 %</th></tr></tfoot></table><p>[[E02]] <strong>Table, no class at all (Discuss default look)</strong></p><table><thead><tr><th>Product</th><th>Qty</th></tr></thead><tbody><tr><td>Demo Desk</td><td>14</td></tr><tr><td>Demo Chair</td><td>9</td></tr></tbody></table><p>[[E03]] <strong>Bold, italic, bullet and numbered lists</strong></p><p><strong>Confirmed sales, March 2026: 14\u202f950,00&nbsp;\u20ac</strong>, <em>8 % more than February</em>.</p><ul><li>Alpine Demo Ltd leads with <b>42 %</b></li><li>Two new customers</li></ul><ol><li>First step</li><li>Second step</li></ol><p>[[E04]] <strong>Muted / small text (filter and period line), 4 forms</strong></p><p class=\"text-muted small\">a) p.text-muted.small: Confirmed orders \u00b7 1\u201331 March 2026 \u00b7 all companies</p><p><small class=\"text-muted\">b) small.text-muted: Confirmed orders \u00b7 1\u201331 March 2026</small></p><p><small>c) small alone: Confirmed orders \u00b7 1\u201331 March 2026</small></p><p class=\"opacity-75 small\">d) p.opacity-75.small (BS5): Confirmed orders \u00b7 1\u201331 March 2026</p><p>[[E05]] <strong>Record links (fictional partners), 4 forms</strong></p><p>a) /web# URL: <a href=\"/web#model=res.partner&amp;id=7&amp;view_type=form\">Alpine Demo Ltd</a></p><p>b) /odoo/ URL (18+): <a href=\"/odoo/res.partner/7\">Alpine Demo Ltd</a></p><p>c) Odoo mention form (data-oe-model / data-oe-id, o_mail_redirect): <a href=\"/web#model=res.partner&amp;id=8\" class=\"o_mail_redirect\" data-oe-model=\"res.partner\" data-oe-id=\"8\">Brightline Demo SA</a></p><p>d) data-oe only, href=\"#\": <a href=\"#\" data-oe-model=\"res.partner\" data-oe-id=\"9\">Cobalt Demo GmbH</a></p><p>[[E05b]] <strong>Record links on a non-partner model (res.country), 3 forms</strong></p><p>a) /web# URL: <a href=\"/web#model=res.country&amp;id=20&amp;view_type=form\">Belgium</a></p><p>b) /odoo/ URL (18+): <a href=\"/odoo/res.country/20\">Belgium</a></p><p>c) data-oe-model / data-oe-id, o_mail_redirect: <a href=\"/web#model=res.country&amp;id=20\" class=\"o_mail_redirect\" data-oe-model=\"res.country\" data-oe-id=\"20\">Belgium</a></p><p>[[E06]] <strong>Badges, Bootstrap 4 classes</strong></p><p><span class=\"badge badge-primary\">badge-primary</span> <span class=\"badge badge-pill badge-secondary\">badge-pill badge-secondary</span> <span class=\"badge badge-success\">badge-success</span></p><p>[[E07]] <strong>Badges, Bootstrap 5 classes</strong></p><p><span class=\"badge text-bg-primary\">text-bg-primary</span> <span class=\"badge rounded-pill text-bg-secondary\">rounded-pill text-bg-secondary</span> <span class=\"badge bg-success\">bg-success</span> <span class=\"badge text-bg-light border\">text-bg-light border</span></p><p>[[E08]] <strong>Unicode text bars for a ranking</strong></p><table class=\"table table-sm\"><tbody><tr><td>Alpine Demo Ltd</td><td><span class=\"font-monospace\">\u2587\u2587\u2587\u2587\u2587\u2587\u2587\u2587</span></td><td class=\"text-end\">42 %</td></tr><tr><td>Brightline Demo SA</td><td><span class=\"font-monospace\">\u2587\u2587\u2587\u2587\u2587\u2585</span></td><td class=\"text-end\">27 %</td></tr><tr><td>Cobalt Demo GmbH</td><td><span class=\"font-monospace\">\u2587\u2587\u2587\u2582</span></td><td class=\"text-end\">18 %</td></tr><tr><td>Dunes Demo BV</td><td><span class=\"font-monospace\">\u2587\u2587\u2581</span></td><td class=\"text-end\">13 %</td></tr></tbody></table><p>Plain text, no table, <code>code</code>-wrapped:<br><code>\u2587\u2587\u2587\u2587\u2587\u2587\u2587\u2587</code> Alpine Demo Ltd 42 %<br><code>\u2587\u2587\u2587\u2587\u2587\u2585\u2003\u2003</code> Brightline Demo SA 27 %<br><code>\u2587\u2587\u2587\u2582\u2003\u2003\u2003\u2003</code> Cobalt Demo GmbH 18 %<br><code>\u2587\u2587\u2581\u2003\u2003\u2003\u2003\u2003</code> Dunes Demo BV 13 %</p><p>[[E09]] <strong>Native bars: progress, meter, Bootstrap .progress</strong></p><p>progress: <progress value=\"42\">42 %</progress> meter: <meter value=\"0.42\">42 %</meter></p><div class=\"progress\" style=\"height:8px; width:240px\"><div class=\"progress-bar\" style=\"width:42%\"></div></div><p>[[E10]] <strong>Deltas with theme colour classes (no hard-coded colour)</strong></p><p><span class=\"text-success\">\u25b2 +8 %</span> vs February \u00b7 <span class=\"text-danger\">\u25bc \u22123 %</span> vs last year \u00b7 <span class=\"text-body-secondary\">(text-body-secondary, BS5.3)</span></p><p>[[E11]] <strong>\"Open in STYD\" button-style link (external, fictional host)</strong></p><p><a class=\"btn btn-sm btn-primary\" href=\"https://styd.example/t/th_demo\" target=\"_blank\" rel=\"noopener noreferrer\">Open in STYD</a> <a class=\"btn btn-sm btn-secondary\" href=\"https://styd.example/t/th_demo\" target=\"_blank\">btn-secondary</a> <a class=\"btn btn-sm btn-outline-primary\" href=\"https://styd.example/t/th_demo\">btn-outline-primary</a> <a class=\"btn btn-link\" href=\"https://styd.example/t/th_demo\">btn-link</a></p><p>[[E12]] <strong>Icons: Font Awesome 4 and Odoo oi icons</strong></p><p><i class=\"fa fa-external-link\" title=\"fa\"></i> fa fa-external-link \u00b7 <span class=\"fa fa-table\"></span> span.fa fa-table \u00b7 <i class=\"oi oi-arrow-right\"></i> oi oi-arrow-right (17+)</p><p>[[E13]] <strong>Collapsible section (details / summary)</strong></p><details><summary>How this was computed (closed by default)</summary><p>Confirmed sale orders, 1\u201331 March 2026, all companies, amounts excl. tax.</p></details><details><summary>Open by default</summary><p>Second collapsible, open attribute.</p></details><p>[[E14]] <strong>Headings, quote, code block, rule</strong></p><h4>h4 heading</h4><h5>h5 heading</h5><blockquote data-o-mail-quote-node=\"1\" data-o-mail-quote=\"1\">blockquote: Understood as confirmed sales, March 2026</blockquote><pre>pre: SELECT 1  -- fictional</pre><hr><p>after hr</p><p>[[E15]] <strong>Inline image from an attachment (/web/image/&lt;id&gt;)</strong></p><p><img src=\"/web/image/26\" alt=\"Sales by customer (fictional)\" style=\"max-width:320px\"></p>", "stored_attachment_message": "<p>Attachments: a PNG chart and a CSV (same call as _post_bot, plus attachment_ids).</p>"}
+PROBE_JSON_END
+
+$ docker run -d --name styd-dprobe-odoo-19 -p 127.0.0.1:28990:8069 --mount type=bind,source=C:\Users\USER\AppData\Local\Temp\styd-dprobe-19-4n8unxdi\addons,target=/mnt/extra-addons,readonly --mount type=volume,source=styd-dprobe-vol-19,target=/var/lib/odoo -e
+ca55b896d3df6eabea0b5be1dbd50caa620ec5eeebc43cb4b31769a59a5ce7ff
+
