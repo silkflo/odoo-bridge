@@ -152,10 +152,17 @@ Member headers sent in `sudo` or `reporting_user` mode are ignored.
 | 400 | `reporting_user_invalid` | non-sudo modes: the reporting user is unusable (section 4); not on `/models` |
 | 400 | `model_not_allowed` | not allowlisted, HR, timesheet lines; in `sudo` mode, `sale.report`, `purchase.report` or `product.supplierinfo` with no usable reporting user (0.12, unchanged) |
 | 400 | `model_not_installed`, `field_not_allowed`, `domain_invalid`, `operator_not_allowed`, `order_invalid`, `limit_exceeded`, `company_invalid`, `tz_invalid`, `lang_invalid` | unchanged validators |
+| 409 | `bridge_token_missing` | the Bridge is on but no token is configured (before the first Generate, or a neutralized copy turned back on); every token route, `/health` included. Detail: `Bridge token is not configured in Odoo settings.` A setup state: **409 since S12** (0.12.0 before S12 and 0.11: 500), same `error` string. STYD maps it by the `error` code, whatever the status (setup needed in Odoo, not a server error) |
 | 504 | `read_timeout` | every mode: the read was stopped by the 19 s statement timeout (PostgreSQL `query_canceled`); the five metadata routes answer it too |
 | 500 | `orm_error` | anything else |
 
 Every refusal body is `{"ok": false, "error": "<code>", "detail": "<fixed sentence>"}`.
+
+Status changes after the S12 real-install test (`audits/S12_REAL_INSTALL_TEST.md`), for STYD's mapping: only
+`bridge_token_missing`, **500 → 409** (L5). Its `error` string and detail are unchanged. The `access_denied`
+detail as the reporting user now reads `The reporting user's Odoo access rights do not allow this read.` (was
+"The connector owner's ..."), and the channel's owner-only refusal (`member_not_allowed`) `Only the reporting user
+may run this read.`: STYD maps both by code, never by these words.
 
 ## 6. Every mode
 
@@ -182,9 +189,11 @@ Every refusal body is `{"ok": false, "error": "<code>", "detail": "<fixed senten
 - **A neutralized copy** (`neutralize.sql`, Odoo 16 and later) never answers the production token:
   `styd_odoo_bridge.enabled` is set to `False` and `styd_odoo_bridge.token_hash` and `styd_odoo_bridge.token`
   are deleted, besides the member key and the channel pairings. Turned back on by hand, the copy answers
-  `bridge_token_missing` until an administrator generates a new token there.
+  409 `bridge_token_missing` until an administrator generates a new token there.
 - **Uninstall** deletes every `styd_odoo_bridge.*` system parameter (`uninstall_hook`): a reinstall starts with
   the Bridge off, no token, the default mode and no reporting user.
+  It deletes nothing in Discuss: the assistant's past chats stay as history (questions, answers, their CSV files,
+  and the pairing messages, whose Approve / Refuse buttons then do nothing).
 - **`/health`** (HTTP route) adds `token_owner_rights_v1` and `token_member_rights_v1` to `supported_features`,
   a key `"token_read_mode": "sudo" | "reporting_user" | "per_member"` and a key
   `"styd_group_restricted": true | false` ("Only members of the STYD group", in every mode). The channel's
@@ -231,7 +240,11 @@ every 6 to 15 minutes (`limit_time_worker_cron`), and a read in flight failed wi
   or the channel stops: Bridge off, no pairing, lock lost), it takes no new request, gives the requests in
   flight 2 s to finish, answers the rest, then lets the lock go. The answers go before the lock, so they reach
   the hub before the next leader's hello replaces the session. A late result of a request already answered
-  is dropped: one answer per request. A process killed outright (SIGKILL) answers nothing; the hub's own
+  is dropped: one answer per request. Then it triggers the keeper cron (an `ir.cron` trigger, which Odoo
+  announces with `NOTIFY cron_trigger`) when the channel is still wanted: another cron worker wakes at once,
+  its keeper starts a runner and that runner takes the free lock. So the takeover is within seconds even when
+  no standby runs yet (a cron worker that has not run the keeper since it started). Before S12 (B1) that case
+  waited for the next keeper run, about 65 s. A process killed outright (SIGKILL) answers nothing; the hub's own
   timeout or `channel_lost` applies, and a standby still takes over within seconds.
 - **The answer** is `ok: false` with code **`module_error`** (unchanged: STYD retries it) and a fixed message
   naming one `error_type`:
@@ -248,9 +261,9 @@ every 6 to 15 minutes (`limit_time_worker_cron`), and a read in flight failed wi
 
   The message is always plain words (letters, spaces, `( ) _ : .`), never data or an exception's text, so
   STYD logs it as it is. The access log row has `reason_code` `module_error` and the `error_type` in `detail`.
-- **Single cron worker.** With one cron worker there is no standby: the replacement worker takes over at its
-  first cron pass (Odoo sleeps up to about 70 s before it). Two cron workers or more give the takeover in
-  seconds.
+- **Single cron worker.** With one cron worker there is no standby and no other worker to wake: the
+  replacement worker takes over at its first cron pass (Odoo sleeps up to about 70 s before it, and it starts
+  after the trigger was announced). Two cron workers or more give the takeover in seconds.
 
 ## 10. Tests
 
@@ -277,4 +290,9 @@ during a request (the request answered `leader_handover`, once, before the lock 
 new leader); requests reaching a stopping leader; the exit hook's order; every `module_error` type; a restricted
 connector owner (an internal user with only the STYD group) with "Only members of the STYD group" on: the
 directory, the search, the snapshot, the capabilities and member reads, over the channel and over the token in the
-three modes. Both files run in the release gate (default + deep).
+three modes; and (S12 B1) a handover that wakes the keeper once the lock is gone, the trigger it adds, and none
+when the channel is not wanted. Both files run in the release gate (default + deep).
+
+`styd_odoo_bridge/tests/test_s12_fixes.py`: the Settings "Bridge Token" indicator through the form's first
+onchange and through `Form(res.config.settings)` (B4); no "connector owner" left in a user-facing text (L2); the
+pairing banner's time with its zone (L3); 409 `bridge_token_missing` through the route (L5).

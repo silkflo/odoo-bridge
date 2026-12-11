@@ -24,3 +24,4 @@ from . import test_customer_safety
 from . import test_token_read_modes
 from . import test_channel_handover
 from . import test_discuss_v2
+from . import test_s12_fixes
