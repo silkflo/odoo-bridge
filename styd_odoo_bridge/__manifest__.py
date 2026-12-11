@@ -1,7 +1,7 @@
 {
-    "name": "Odoo MCP Connector for ChatGPT and Claude | Speak To Your Database",
+    "name": "Odoo AI Assistant and MCP for ChatGPT, Claude and Discuss | Speak To Your Database",
     "version": "19.0.0.12.0",
-    "summary": "AI assistant and MCP server for Odoo: ask questions about your Odoo data in plain language from Claude, ChatGPT, any AI app that supports MCP connectors, or Odoo Discuss. Read-only. Self-hosted Odoo: install this module, no port to open. Odoo Online: connect with an API key on speaktoyourdatabase.com, no module needed.",
+    "summary": "No port to open, no AI key: ask your Odoo in ChatGPT, Claude or Odoo Discuss, even on a private network, localhost or plain http. The figures come from your Odoo, computed by code, never guessed. Read-only. Odoo Online: no module needed, connect with an Odoo API key on speaktoyourdatabase.com.",
     "category": "Tools",
     "author": "Speak To Your Database",
     "website": "https://speaktoyourdatabase.com",
