@@ -389,7 +389,7 @@ its own, with its own code.
 ## 12. Richer answers (feature `discuss.v2`)
 
 Status: 0.12.0, 2026-12-11. Module side built and tested on Odoo 18.0 (`18.0.0.12.0`) and on Odoo 20.0
-(`20.0.0.12.0`, this branch, same behaviour: [PORT_NOTES_0_12.md](../PORT_NOTES_0_12.md)); the other versions
+(`20.0.0.12.0`, this branch, same behaviour: [PORT_NOTES_0_12.md](PORT_NOTES_0_12.md)); the other versions
 follow in their own ports. **STYD builds its side from this section alone.**
 
 The rule of §4.1 stays: **STYD describes, the module writes all HTML.** A v2 answer is a structured
