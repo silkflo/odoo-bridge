@@ -100,8 +100,9 @@ Member headers sent in `sudo` or `reporting_user` mode are ignored.
 ### The member signing key
 
 - Generated (`secrets.token_urlsafe(32)`) when an administrator saves `per_member` and no key exists yet.
-- Stored in `styd.odoo.bridge.member.key`, a model whose only `ir.model.access` row grants nothing (as the
-  pairing secrets): no group reads it through Odoo, it is never in `ir.config_parameter`. Only module code
+- Stored in `styd.odoo.bridge.member.key`, a model no group reads through Odoo (as the pairing secrets: on
+  15.0 to 19.0 its only `ir.model.access` row grants nothing; Odoo 20's `ir.access` has no row that grants
+  nothing, so on 20.0 it has no access row); it is never in `ir.config_parameter`. Only module code
   reads it, with sudo. HMAC needs the key itself on this side, so unlike the bearer token it cannot be kept as a
   hash.
 - Shown **once** in Settings, right after it is generated (with a copy button), through the action's context

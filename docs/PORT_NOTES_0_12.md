@@ -48,3 +48,11 @@ code was added.
 
 Nothing known. The capability differences of 0.12.0 itself are listed in
 [CAPABILITIES_0_12.md, On 17.0](CAPABILITIES_0_12.md#on-170) and are unchanged by this port.
+
+## Release gate on the newest image (S10, 2026-12-11)
+
+`python tools/release_gate/release_gate.py 17 --image odoo:17.0@sha256:8779f8157ddcc37b84014c94646073f46fd4ad776b7a5d95fc3b0dc73a24a8fa` (build 17.0.20260908, image of 2026-09-09, the newest
+`odoo:17.0` on 2026-12-11): **GATE PASSED, 14 checks, 0 failed**. Every test run (a to d) 388 tests, 0 failed, 0
+errors; (e) 76 default tests; (f) no ERROR / WARNING line from this module. Upgrades to `17.0.0.12.0`, each
+followed by the default tests (76 run, 0 failed): store (origin/17.0, 17.0.0.11.2), 0.11.2, `origin/release/0.11.1-17.0` (17.0.0.11.1).
+Nothing broke on this image: no code change.
