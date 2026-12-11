@@ -26,12 +26,12 @@ Ported, unchanged in behaviour:
 | Access check on a model | `check_access_rights` + `check_access_rule` | `check_access` / `has_access` | `bridge_orm.model_check_access` / `model_has_access` (already on 16.0). |
 | Records a user may read | `_filter_access_rules("read")` | `_filtered_access("read")` | `_v2_readable` falls back to `_filter_access_rules` (in the 18.0 code). |
 | read_group order and grouped min / max | refuses `__count` in the order; leaves out an aggregate of a grouped field | both work | Unchanged 0.12.0 rules of this branch (`order_invalid` for `__count`, `field_not_allowed` for min / max of a grouped date). They apply in every token read mode, as they do in `sudo` mode. |
-| Record links | `/web#model=…&id=…&view_type=form` opens the form from Discuss; there is no `/odoo/` route | `/odoo/…` too | The module builds `/web#…` links on every version (DISCUSS_STYLE_PROBE.md §4, E05). Nothing in this port writes an `/odoo/` URL. |
+| Record links | `/web#model=…&id=…&view_type=form` opens the form from Discuss; there is no `/odoo/` route | `/odoo/…` too | The module builds `/web#…` links on every version (DISCUSS_STYLE_PROBE.md §4, E05). No record link this port writes uses an `/odoo/` URL. |
 | Buttons | Odoo 16's theme draws `.btn` in capitals | mixed case | Same HTML; "Open in STYD" shows as "OPEN IN STYD" (rendering only, DISCUSS_STYLE_PROBE.md E11). |
 | Sanitizer | stores the v2 HTML as built | the same | DISCUSS_STYLE_PROBE.md §3 and `docs/discuss_v2_sample/16.png`; `test_discuss_v2` asserts `stored == built` here too. |
 | Process exit hook | `threading._register_atexit` exists from Python 3.9 | the same | The handover's exit hook falls back to `atexit` on an older Python (18.0 code, unchanged). |
 
-**Read-only transactions.** The four business routes read in the channel's own `readonly_cursor`: a
+**Read-only transactions.** The four business routes and, since S11, the five metadata routes read in the channel's own `readonly_cursor`: a
 fresh cursor with `SET TRANSACTION READ ONLY` and a local `statement_timeout`, always rolled back. It is
 plain PostgreSQL and the same code on 16 to 20 (the channel already used it on 16.0). The module uses no
 Odoo 18 read-only route flag (`@route(readonly=…)`) and no replica cursor, so nothing needed an older
@@ -57,3 +57,43 @@ code was added.
 errors; (e) 76 default tests; (f) no ERROR / WARNING line from this module. Upgrades to `16.0.0.12.0`, each
 followed by the default tests (76 run, 0 failed): store (origin/16.0, 16.0.0.11.2), 0.11.2, `origin/release/0.11.1-16.0` (16.0.0.11.1).
 Nothing broke on this image: no code change.
+
+## S11 audit fixes (2026-12-11)
+
+The fixes for `audits/S11_BRIDGE_0_12_AUDIT.md` were made on the 18.0 reference line first and ported here with
+the same behaviour, refusal codes, details, settings and tests (18.0's `PORT_NOTES_0_12.md` has the full list):
+
+- **New installs start in `reporting_user`.** `post_init_hook` stores `token_read_mode = reporting_user` when no mode
+  is stored. An upgrade runs no install hook and no migration touches the mode, so a 0.11 database keeps reading as
+  before (nothing stored = `sudo`). Until a reporting user is chosen, every token-path route but `/health` answers
+  `400 reporting_user_missing`, "Choose a reporting user in Settings > Speak To Your Database.", in `reporting_user`
+  and `per_member` alike. The outbound connection and Discuss are unchanged. Settings warns until one is chosen;
+  Settings, the setup screen and the pairing screen recommend a dedicated read-only user (the pairing field is now
+  named "Reporting user").
+- **M1** an administrator member reads as the reporting user (`owner_rights`); **L1** the five metadata routes read
+  in the read-only cursor with the 19 s timeout (`504 read_timeout`); **L2** 90-day autovacuum of the access log, and
+  pre-auth refusals (`unauthorized`, `bridge_disabled`, `bridge_token_missing`) written once per address per minute
+  with a Repeats count; **L3** `neutralize.sql` turns the bridge off and deletes the token hash; **L4**
+  `uninstall_hook` deletes every `styd_odoo_bridge.*` parameter (now exported by `__init__.py`); **L5, N3** CSV
+  formula escaping after leading Unicode spaces and for `|`, answer-in-channel off by default.
+- The §7 tests: test_02 (POST vector), test_03 and test_h06 (install and upgrade mode), test_16 (no reporting user),
+  test_23 (admin member), test_25 to test_28, test_50, test_51, test_h04, test_h05, test_15 and test_32 (CSV).
+
+**Where 16.0 differs from 18.0:**
+
+- Hooks take `(cr, registry)` on 16: `post_init_hook` and `uninstall_hook` build the environment; test_h05 and
+  test_h06 call them that way.
+- Settings, pairing and setup views use `attrs` (the "Choose a reporting user" warning:
+  `['|', ('styd_bridge_connector_owner_user_id', '!=', False), ('styd_bridge_token_read_mode', '=', 'sudo')]`).
+- test_15 creates `mail.channel` rooms (the `CHANNEL` constant of `test_discuss.py`).
+- **L7:** the access-log menu comment "the HTTP routes of this version have no audit" is deleted; they are logged.
+- **L8:** the record-link row above now says record links (the Settings and setup links are not record links).
+
+**CSV files in a private group, a non-member, on 16.0** (logged by test_15 in every run): `{'read': False, 'search': False, 'check': False, 'download': True}`. A plain file
+shared in the same conversation answers the same on every path (test_15 asserts it). Download by id is Odoo's own
+rule for attachments, so the docs say the CSV is protected like any other file shared in that conversation.
+
+**Release gate (S11, 2026-12-11).** The S10 command and image, upgrades from store (16.0.0.11.2), 0.11.2 and `origin/release/0.11.1-16.0` (16.0.0.11.1): **GATE PASSED, 14 checks,
+0 failed**. Every test run (a to d) 399 tests, 0 failed, 0 errors; (e) 78 default tests; (f) no ERROR / WARNING line
+from this module; every upgrade followed by 78 default tests, 0 failed. Fresh databases store `reporting_user`; the
+upgraded databases store no mode (read as before).

@@ -25,6 +25,7 @@
         "web.assets_backend": ["styd_odoo_bridge/static/src/js/pairing_poll.js"],
     },
     "post_init_hook": "post_init_hook",
+    "uninstall_hook": "uninstall_hook",
     "installable": True,
     "application": True,
 }

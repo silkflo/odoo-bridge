@@ -58,6 +58,10 @@
                     <field name="bridge_enabled" widget="boolean_toggle"/>
                     <field name="connector_owner_user_id" options="{'no_create': True}"/>
                 </group>
+                <p class="text-muted" id="styd_setup_reporting_user_help">
+                    The reporting user: Speak To Your Database reads as this Odoo user on the bridge token.
+                    A dedicated read-only user is best.
+                </p>
 
                 <separator string="Recommended: connect without opening a port"/>
                 <div id="styd_setup_outbound">

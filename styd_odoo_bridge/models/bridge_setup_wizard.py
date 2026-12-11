@@ -29,6 +29,8 @@ class StydOdooBridgeSetupWizard(models.TransientModel):
         comodel_name="res.users",
         string="Reporting user",  # the connector owner (same field, same key), as in Settings since 0.12
         domain="[('share', '=', False)]",
+        help="Speak To Your Database reads as this Odoo user on the bridge token. A dedicated read-only "
+             "user is best: give it only the read rights answers may use.",
     )
 
     # Read-only state

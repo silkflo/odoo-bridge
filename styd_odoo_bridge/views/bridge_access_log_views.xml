@@ -17,6 +17,7 @@
                 <field name="reason_code"/>
                 <field name="http_status"/>
                 <field name="source_ip"/>
+                <field name="repeat_count" optional="show"/>
                 <field name="token_fingerprint" optional="show"/>
                 <field name="member_uid" optional="hide"/>
                 <field name="duration_ms" optional="hide"/>
@@ -45,6 +46,7 @@
                             <field name="reason_code"/>
                             <field name="http_status"/>
                             <field name="source_ip"/>
+                            <field name="repeat_count"/>
                             <field name="token_fingerprint"/>
                             <field name="member_uid"/>
                             <field name="pairing_ref"/>
@@ -109,13 +111,13 @@
                 Every call to a Speak To Your Database bridge endpoint is logged here:
                 granted requests, denied requests (disabled bridge, missing or
                 invalid token), and internal errors. The raw token is never stored.
+                The same refusal from one address within a minute is counted on one
+                row (Repeats). Rows are kept 90 days.
             </p>
         </field>
     </record>
 
-    <!-- Menu (admin only), under the app menu defined with the Connection Setup.
-         On 16.0 the log records the outbound channel's calls (the HTTP routes of
-         this version have no audit). -->
+    <!-- Menu (admin only), under the app menu defined with the Connection Setup. -->
     <menuitem id="menu_styd_bridge_access_log"
               name="Access Logs"
               parent="menu_styd_bridge_root"
