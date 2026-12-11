@@ -45,3 +45,37 @@ Wanted, not yet on the page. Take them on a test database with fictional data, a
 6. `connection-setup.png` (replace): the current image shows the old **Connector Owner** label; retake it with
    **Reporting user**, and update its `alt` text.
 7. Optional, per version: the same Discuss answer on Odoo 16 (buttons in capitals) and 20, for the version branches.
+
+## S11 audit fixes (2026-12-11)
+
+The page was corrected for `audits/S11_BRIDGE_0_12_AUDIT.md` (H2, M3, every F and P line of its claims table, L1 to
+L5) and for the new-install read mode. Each claim now holds for the module after the S11 module fixes, the same on
+16.0 to 20.0:
+
+| Where | Was | Now |
+|---|---|---|
+| Hero title and subtitle (H2) | "each person within their own Odoo rights", "Odoo's own access rights and record rules deciding what each person sees" | "read-only" in the title; the subtitle scopes per-person rights to the outbound connection and Discuss, and says the bridge token starts with the reporting user's rights on a new install, per member on request |
+| "Who sees what" heading and lead (H2) | "Each person sees what Odoo lets them see, nothing more", "whichever way you connect" | "Who sees what: Odoo's own rights, path by path"; always on the outbound connection and in Discuss, on the token with the two 0.12 modes; new installs start with one, upgrades keep reading as before |
+| Card "Each person" (M1, N4) | reporting user: "nobody ever sees more" | an administrator member reads as the reporting user, never above it; no record is read that the reporting user cannot read |
+| Card "Read-only" (H2, L1) | "your rights and rules decide"; token reads read-only after 19 s | rights and rules decide on the outbound connection, Discuss and the two rights-based modes; every token read, data and settings, read-only and stopped after 19 s |
+| Modes table, first row (M3, new installs) | "Default / As before", "an upgrade keeps this mode, and a new install starts with it"; "STYD applies each member's rights" | "As before / Kept on upgrade"; a new install starts with Reporting user; the three report models are read as the reporting user; STYD narrows to model rights and the standard sales rules, not custom record rules |
+| Modes table, Reporting user row (N4, new installs) | "Nobody sees more than that user can" | "No record is read that this user cannot read" (linked-record names as in Odoo's lists); new installs start here; every token read refused until a reporting user is chosen |
+| Modes table, Per member row (M1) | "an Odoo administrator's reads run as the reporting user" | "reads as the reporting user, never above it" |
+| Note under the table (M3) | "upgrading changes nothing until you choose another mode" | upgrades keep As before, with the three upgrade notes: report models as the reporting user (refused without one), 19 s stop, internal users only in the directory |
+| Discuss, CSV (L5) | "only its members can open them" | "Odoo protects them like any other file shared in that conversation" (see below) |
+| Security, ORM card and FAQ (P) | "sends no SQL" | "reads your data through the Odoo ORM, never with its own SQL" |
+| Security, company card (P, M1) | token limited to the reporting user's or the asker's companies | business data so limited (an administrator: the reporting user's); the user directory lists internal users of every company |
+| Security, log card (L2) | every request recorded | plus: one line per address and minute for repeated refusals, kept 90 days |
+| FAQ, who sees what (P, M1) | "STYD applies each member's rights on its side" | model rights and standard sales rules, not other record rules; an administrator reads as the reporting user |
+| Setup note (new installs) | "then choose its security mode" | a new install needs a Reporting user first; until then token reads are refused |
+| Changelog 0.12.0 | | as-before mode kept on upgrade, new installs in Reporting user; settings reads read-only too; access-log retention and counting; neutralized copy turns the token off (so 0.11's "a copy never takes over the connection" now holds for the token as well, L3); uninstall removes the settings; CSV escaping; the renamed field also on the pairing screen |
+
+**CSV files.** "Only people who can open the conversation" is what Odoo's search and attachment check do, and the
+module's tests assert it. The page does not say it, because a download by attachment id follows Odoo's own rule for
+every file shared in Discuss, which on Odoo 18 lets any internal user fetch a file whose id they know (PORT_NOTES_0_12.md
+on each branch has the result per version). The page says what the tests prove: the CSV is protected exactly like any
+other file shared in the same conversation, and never public.
+
+Unchanged and still true: "Read-only", HR never read over the token, the Discuss links and button, the standby
+takeover, the token stored hashed. The `connection-setup.png` alt text keeps "Connector Owner" until the screenshot is
+retaken (item 6 above).
