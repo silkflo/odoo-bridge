@@ -76,11 +76,15 @@ HANDOVER_GRACE_S = 2.0     # a stopping leader lets the requests in flight finis
 HANDOVER_POST_TIMEOUT = 5  # then posts the rest's answers once, with this timeout (s)
 SEEN_GC_S = 60
 STATUS_WRITE_S = 60        # last_seen_at written at most once a minute
+# 401 not_paired (a hub that has just started can say it before its store is ready):
+# wait 15, 30, 60, 120, 240, 480 s on the first refusals, then NOT_PAIRED_RETRY_S on
+# every next one. The first good answer starts the ladder again.
+NOT_PAIRED_STEPS_S = (15, 30, 60, 120, 240, 480)
 NOT_PAIRED_RETRY_S = 600
 # A hello refused because the hub pinned another database (a copy or a move):
 # wait at least this long, or the hub's retry_after_s when it says more.
 PAIRING_MOVED_RETRY_S = 300
-TOO_OLD_RETRY_S = 3600
+TOO_OLD_RETRY_S = 600      # 426: a one-off refusal costs 10 minutes, not an hour
 DEFAULT_RETRY_AFTER_S = 60
 
 # The hello's ``instance``: made once per Odoo process (protocol section 16).
@@ -384,11 +388,15 @@ class PairingStream:
         self._gen = 0
         self._state_lock = threading.Lock()
         self.failures = 0
+        self.not_paired_count = 0
         self.pause_until = 0.0
         self.version = None
         self.status = "starting"
         self._status_written = None
         self._last_seen_write = 0.0
+        # The two poll threads can set the status at once: one write at a time, or
+        # PostgreSQL refuses the second ("could not serialize access") with an ERROR line.
+        self._status_lock = threading.Lock()
         # One value for the life of this Odoo process: the hub delivers a Discuss
         # answer only to the instance that was live when the question was asked.
         self.instance = PROCESS_INSTANCE
@@ -514,6 +522,7 @@ class PairingStream:
         self.stats["polls"] += 1
         if status == 200 and data.get("t") == "batch":
             self.failures = 0
+            self.not_paired_count = 0
             self._set_status("ok", seen=True)
             for msg in data.get("messages") or []:
                 if not self.stop_event.is_set():
@@ -536,9 +545,10 @@ class PairingStream:
             self._session_lost(gen)
             return False
         if status == 401 and code == "not_paired":
-            # Not an unpair (it can be a store hiccup): keep the pairing, retry in 10 min.
+            # Not an unpair (it can be a store hiccup): keep the pairing, retry soon at
+            # first, then every 10 min.
             self._session_lost(gen)
-            self.pause_until = time.monotonic() + NOT_PAIRED_RETRY_S
+            self.pause_until = time.monotonic() + self._not_paired_delay()
             self._set_status("not_paired")
             return False
         if status == 426:
@@ -557,8 +567,20 @@ class PairingStream:
         self._fail(code or ("http_%s" % status))
         return False
 
+    def _not_paired_delay(self):
+        """15, 30, 60, 120, 240, 480 s, then NOT_PAIRED_RETRY_S (reset by a good batch)."""
+        with self._state_lock:
+            steps = NOT_PAIRED_STEPS_S
+            delay = steps[self.not_paired_count] if self.not_paired_count < len(steps) else NOT_PAIRED_RETRY_S
+            self.not_paired_count += 1
+            return delay
+
     def _set_status(self, code, seen=False):
         self.status = code
+        with self._status_lock:
+            self._write_status(code, seen)
+
+    def _write_status(self, code, seen):
         now = time.monotonic()
         changed = code != self._status_written
         due = seen and now - self._last_seen_write >= STATUS_WRITE_S

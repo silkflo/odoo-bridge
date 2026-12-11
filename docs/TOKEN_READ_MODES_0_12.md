@@ -193,8 +193,8 @@ may run this read.`: STYD maps both by code, never by these words.
   409 `bridge_token_missing` until an administrator generates a new token there.
 - **Uninstall** deletes every `styd_odoo_bridge.*` system parameter (`uninstall_hook`): a reinstall starts with
   the Bridge off, no token, the default mode and no reporting user.
-  It deletes nothing in Discuss: the assistant's past chats stay as history (questions, answers, their CSV files,
-  and the pairing messages, whose Approve / Refuse buttons then do nothing).
+  Uninstall removes no chat or message from Discuss. The assistant's contact goes with the module, so its old
+  messages show no author.
 - **`/health`** (HTTP route) adds `token_owner_rights_v1` and `token_member_rights_v1` to `supported_features`,
   a key `"token_read_mode": "sudo" | "reporting_user" | "per_member"` and a key
   `"styd_group_restricted": true | false` ("Only members of the STYD group", in every mode). The channel's
@@ -265,6 +265,15 @@ every 6 to 15 minutes (`limit_time_worker_cron`), and a read in flight failed wi
 - **Single cron worker.** With one cron worker there is no standby and no other worker to wake: the
   replacement worker takes over at its first cron pass (Odoo sleeps up to about 70 s before it, and it starts
   after the trigger was announced). Two cron workers or more give the takeover in seconds.
+- **Waits after a refusal** (release check F11). A hub that has just started can answer `401 not_paired`
+  before its store is ready: the stream waits 15, 30, 60, 120, 240, 480 s on the first refusals, then 600 s on
+  every next one, and the first good answer starts that ladder again (before: 600 s at once). A pairing the hub
+  really revoked gets 7 refused hellos in the first 16 minutes, then one every 10 minutes. A `426`
+  (`module_too_old`, `protocol_unsupported`) waits 600 s (before: 3600 s). Network errors and `5xx` keep the
+  1 to 60 s backoff; `409 pairing_moved` and `429` keep the hub's `retry_after_s`.
+- **Status writes** (release check F5). The two poll threads of a pairing write its status one at a time, so
+  PostgreSQL no longer refuses the second write ("could not serialize access", an ERROR line in Odoo's log) on a
+  hub outage.
 
 ## 10. Tests
 
@@ -293,6 +302,9 @@ connector owner (an internal user with only the STYD group) with "Only members o
 directory, the search, the snapshot, the capabilities and member reads, over the channel and over the token in the
 three modes; and (S12 B1) a handover that wakes the keeper once the lock is gone, the trigger it adds, and none
 when the channel is not wanted. Both files run in the release gate (default + deep).
+
+`styd_odoo_bridge/tests/test_release_fixes_0_12.py` (deep): the `not_paired` ladder (15 s to 480 s, then 600 s),
+its reset by a good answer, the 600 s wait after a `426`, and status writes one at a time (F11, F5).
 
 `styd_odoo_bridge/tests/test_s12_fixes.py`: the Settings "Bridge Token" indicator through the form's first
 onchange and through `Form(res.config.settings)` (B4); no "connector owner" left in a user-facing text (L2); the
