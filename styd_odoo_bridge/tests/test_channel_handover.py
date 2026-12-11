@@ -14,6 +14,7 @@ Deep tests (tools/release_gate/README.md): they create users and start threads
 against a fake hub on 127.0.0.1. All data is made up."""
 
 import contextlib
+import datetime
 import hashlib
 import json
 import re
@@ -25,6 +26,7 @@ import uuid
 import psycopg2
 
 from odoo import Command
+from odoo import fields as odoo_fields
 from odoo.tests import tagged
 from odoo.tests.common import HttpCase
 
@@ -170,6 +172,51 @@ class TestChannelHandover(ChannelCase):
         self.assertIn(channel._on_process_exit, hooks)
         # Hooks run last-registered first: ours runs while the executor still works.
         self.assertGreater(hooks.index(channel._on_process_exit), hooks.index(futures_thread._python_exit))
+
+    def test_05_a_handover_wakes_the_keeper_once_the_lock_is_gone(self):
+        """S12 B1: with no standby running yet in another process (a cron worker that has
+        not run the keeper since it started sleeps up to a minute), the takeover took
+        about 65 s. The leader now triggers the keeper right after it lets the lock go."""
+        self.make_pairing()
+        self.sync()
+        calls = []
+        runners = []
+
+        def wake(dbname, registry=None):
+            calls.append((dbname, runners[0].lock_conn is None))
+            return True
+
+        self.patch(channel, "wake_keeper", wake)
+        leader = self.start_runner()
+        runners.append(leader)
+        self.assertTrue(self.hub.wait_for(lambda: self.hub.hellos, timeout=15))
+        self.assertEqual(leader.state, "leader")
+        self.patch(channel, "_RUNNERS", {self.dbname: leader})
+        channel._on_process_exit()  # the cron worker exits (limit_time_worker_cron, a deploy)
+        self.assertEqual(calls, [(self.dbname, True)], "woken once, after the lock went")
+        leader.join(15)
+        self.assertFalse(leader.is_alive())
+        self.assertEqual(len(calls), 1, "the runner's own shutdown does not hand over twice")
+
+    def test_06_the_wake_is_a_keeper_trigger_now(self):
+        """What a waking leader leaves: one trigger of the keeper cron, due now (Odoo
+        announces it with NOTIFY cron_trigger on commit, which wakes a sleeping cron
+        worker). Nothing when the channel is not wanted."""
+        cron = self.env.ref(channel.KEEPER_CRON_XMLID)
+        Trigger = self.env["ir.cron.trigger"].sudo()
+        before = Trigger.search([("cron_id", "=", cron.id)])
+        self.make_pairing()
+        self.sync()
+        self.assertTrue(channel.wake_keeper(self.dbname, self.registry))
+        self.reload()
+        added = Trigger.search([("cron_id", "=", cron.id)]) - before
+        self.assertEqual(len(added), 1, "one trigger")
+        self.assertLessEqual(added.call_at, odoo_fields.Datetime.now() + datetime.timedelta(seconds=60), "due now")
+        self.icp.set_param("styd_odoo_bridge.enabled", "False")
+        self.sync()
+        self.assertFalse(channel.wake_keeper(self.dbname, self.registry), "Bridge off: nothing to wake")
+        self.reload()
+        self.assertEqual(Trigger.search([("cron_id", "=", cron.id)]) - before, added)
 
 
 @tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")

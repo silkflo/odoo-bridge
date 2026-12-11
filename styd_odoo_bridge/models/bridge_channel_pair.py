@@ -246,7 +246,7 @@ def _tr(env, source, *args):
 def check_owner(user):
     """The owner must pass the member rule (section 7): active, internal, not uid 1."""
     if not user or user.id == SUPERUSER_ID or not user.active or user.share:
-        raise UserError(_tr(user.env, "The connector owner must be an active internal Odoo user."))
+        raise UserError(_tr(user.env, "The reporting user must be an active internal Odoo user."))
 
 
 def hub_from_settings(env):
@@ -364,10 +364,16 @@ class StydOdooBridgeChannelWizard(models.TransientModel):
         return self.env.context.get("lang") or self.env.user.lang or "en_US"
 
     def _local_time(self, value):
-        """A UTC datetime in the user's time zone, to the minute."""
+        """A UTC datetime in the user's time zone, to the minute, with the zone
+        (the table below gives UTC): "2026-12-11 14:42 CET", "... UTC" for a user
+        without a time zone, "... UTC+03" where the zone has no abbreviation."""
         if not value:
             return "-"
-        return fields.Datetime.context_timestamp(self, value).strftime("%Y-%m-%d %H:%M")
+        local = fields.Datetime.context_timestamp(self, value)
+        zone = local.strftime("%Z") or "UTC"
+        if zone[:1] in "+-":
+            zone = "UTC" + zone
+        return "%s %s" % (local.strftime("%Y-%m-%d %H:%M"), zone)
 
     @api.model
     def _selection_pairings(self):

@@ -289,6 +289,13 @@ class ResConfigSettings(models.TransientModel):
         # Computed without dependencies: given here too, so a new form shows them.
         res["styd_bridge_member_key_once"] = self.env.context.get(MEMBER_KEY_ONCE_CTX) or False
         res["styd_bridge_member_key_set"] = self._styd_member_key_is_set()
+        # The same for the token indicator: before 20, the form's first onchange
+        # takes it from here and never runs the compute (it showed off with a
+        # token configured, so an admin could generate a second one).
+        try:
+            res["styd_bridge_token_configured"] = bool(service._token_is_configured())
+        except Exception:
+            res["styd_bridge_token_configured"] = False
         from .bridge_discuss import ICP_DISCUSS_USERS, _ids
         users = self.env["res.users"].sudo().browse(_ids(service._icp_get(ICP_DISCUSS_USERS, ""))).exists()
         res["styd_discuss_user_ids"] = [(6, 0, users.ids)]
