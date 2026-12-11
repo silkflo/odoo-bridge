@@ -22,3 +22,6 @@ from . import test_pairing_ux
 from . import test_pairing_restore
 from . import test_read_0_12
 from . import test_customer_safety
+from . import test_token_read_modes
+from . import test_channel_handover
+from . import test_discuss_v2

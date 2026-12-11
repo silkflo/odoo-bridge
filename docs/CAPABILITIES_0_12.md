@@ -30,6 +30,10 @@ is `"0.12.0"`.
 | `model_supplierinfo_v1` | `product.supplierinfo` is readable, never with sudo (section 4). |
 | `model_pos_config_v1` | `pos.config` is readable with at least the fields STYD reads today (section 4b). Served by 16.0, 17.0, 18.0, 19.0 and 20.0. |
 
+On 18.0 and 20.0 the HTTP `/health` route also adds `token_owner_rights_v1` and `token_member_rights_v1` (and a key
+`token_read_mode`): the token path's read modes, [TOKEN_READ_MODES_0_12.md](TOKEN_READ_MODES_0_12.md). The
+channel's `health` op does not send them.
+
 The 0.11 names stay first, unchanged: `security_snapshot_v1`, `odoo_user_directory_v1`,
 `odoo_capability_snapshot_v1`, `tz_aware_v1`, `odoo_user_directory_paging_v1`.
 
