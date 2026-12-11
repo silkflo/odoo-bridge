@@ -1,8 +1,8 @@
 # Bridge 0.12: token path read modes (contract)
 
-Status: contract for `18.0.0.12.0`, ported to `19.0.0.12.0` (this branch) with the same behaviour; what differs
-in the code on 19.0 is in [PORT_NOTES_0_12.md](../PORT_NOTES_0_12.md). Not yet ported to 15.0, 16.0 or 17.0; 20.0 has its own port.
-STYD builds against the names below: none of them may be renamed.
+Status: contract for 0.12.0, built first on 18.0 (`18.0.0.12.0`). This branch (`19.0.0.12.0`) serves it
+with the same behaviour: same routes, codes, `/health` keys and access-log rows. What the port changed in
+the code is in [PORT_NOTES_0_12.md](PORT_NOTES_0_12.md).
 
 The **token path** is the HTTP API under `/styd_bridge/v1/`, let in by the bearer token. Until 0.12 it read
 every business model with sudo, scoped to the connector owner's companies. 0.12 adds two read modes that run
@@ -99,8 +99,9 @@ Member headers sent in `sudo` or `reporting_user` mode are ignored.
 ### The member signing key
 
 - Generated (`secrets.token_urlsafe(32)`) when an administrator saves `per_member` and no key exists yet.
-- Stored in `styd.odoo.bridge.member.key`, a model whose only `ir.model.access` row grants nothing (as the
-  pairing secrets): no group reads it through Odoo, it is never in `ir.config_parameter`. Only module code
+- Stored in `styd.odoo.bridge.member.key`, a model no group reads through Odoo (as the pairing secrets: on
+  15.0 to 19.0 its only `ir.model.access` row grants nothing; Odoo 20's `ir.access` has no row that grants
+  nothing, so on 20.0 it has no access row); it is never in `ir.config_parameter`. Only module code
   reads it, with sudo. HMAC needs the key itself on this side, so unlike the bearer token it cannot be kept as a
   hash.
 - Shown **once** in Settings, right after it is generated (with a copy button), through the action's context
