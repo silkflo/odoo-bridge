@@ -49,3 +49,11 @@ code was added.
   ([CAPABILITIES_0_12.md, On 16.0](CAPABILITIES_0_12.md#on-160)). They hold in every token read mode.
 - Every HTTP route now writes an access-log row (it wrote none on 16.0 before). This makes 16 equal to 17
   to 20, but it is new on this branch: a busy token path fills the log as it does on the other versions.
+
+## Release gate on the newest image (S10, 2026-12-11)
+
+`python tools/release_gate/release_gate.py 16 --image odoo:16.0@sha256:0f36a5002a200bb1649771c2cb9403ca5392d7ac4bb23f9ad500b339df3f5a3a` (build 16.0.20250909, image of 2025-09-09, the newest
+`odoo:16.0` on 2026-12-11): **GATE PASSED, 14 checks, 0 failed**. Every test run (a to d) 388 tests, 0 failed, 0
+errors; (e) 76 default tests; (f) no ERROR / WARNING line from this module. Upgrades to `16.0.0.12.0`, each
+followed by the default tests (76 run, 0 failed): store (origin/16.0, 16.0.0.11.2), 0.11.2, `origin/release/0.11.1-16.0` (16.0.0.11.1).
+Nothing broke on this image: no code change.
