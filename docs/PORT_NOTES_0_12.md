@@ -44,3 +44,39 @@ and 16.0's screenshots, none of 19.0.
 errors; (e) 76 default tests; (f) no ERROR / WARNING line from this module. Upgrades to `19.0.0.12.0`, each
 followed by the default tests (76 run, 0 failed): store (origin/19.0, 19.0.0.11.2), 0.11.2, `origin/release/0.11.1-19.0` (19.0.0.11.1).
 Nothing broke on this image: no code change.
+
+## S11 audit fixes (2026-12-11)
+
+The fixes for `audits/S11_BRIDGE_0_12_AUDIT.md` were made on the 18.0 reference line first and ported here with
+the same behaviour, refusal codes, details, settings and tests (18.0's `PORT_NOTES_0_12.md` has the full list):
+
+- **New installs start in `reporting_user`.** `post_init_hook` stores `token_read_mode = reporting_user` when no mode
+  is stored. An upgrade runs no install hook and no migration touches the mode, so a 0.11 database keeps reading as
+  before (nothing stored = `sudo`). Until a reporting user is chosen, every token-path route but `/health` answers
+  `400 reporting_user_missing`, "Choose a reporting user in Settings > Speak To Your Database.", in `reporting_user`
+  and `per_member` alike. The outbound connection and Discuss are unchanged. Settings warns until one is chosen;
+  Settings, the setup screen and the pairing screen recommend a dedicated read-only user (the pairing field is now
+  named "Reporting user").
+- **M1** an administrator member reads as the reporting user (`owner_rights`); **L1** the five metadata routes read
+  in the read-only cursor with the 19 s timeout (`504 read_timeout`); **L2** 90-day autovacuum of the access log, and
+  pre-auth refusals (`unauthorized`, `bridge_disabled`, `bridge_token_missing`) written once per address per minute
+  with a Repeats count; **L3** `neutralize.sql` turns the bridge off and deletes the token hash; **L4**
+  `uninstall_hook` deletes every `styd_odoo_bridge.*` parameter (now exported by `__init__.py`); **L5, N3** CSV
+  formula escaping after leading Unicode spaces and for `|`, answer-in-channel off by default.
+- The §7 tests: test_02 (POST vector), test_03 and test_h06 (install and upgrade mode), test_16 (no reporting user),
+  test_23 (admin member), test_25 to test_28, test_50, test_51, test_h04, test_h05, test_15 and test_32 (CSV).
+
+**Where 19.0 differs from 18.0:**
+
+- No code difference: the 18.0 patch applied without a conflict. Hooks take `env`, the views use `<setting>` and
+  `invisible="…"`, the tests create users with `channel_common.GROUPS` (`group_ids` on 19) and `discuss.channel`
+  rooms.
+
+**CSV files in a private group, a non-member, on 19.0** (logged by test_15 in every run): `{'read': False, 'search': False, 'check': False, 'download': False}`. A plain file
+shared in the same conversation answers the same on every path (test_15 asserts it). On 19 every path is closed to a non-member. Download by id is Odoo's own
+rule for attachments (looser on 16 to 18), so the docs say the CSV is protected like any other file shared in that conversation.
+
+**Release gate (S11, 2026-12-11).** The S10 command and image, upgrades from store (19.0.0.11.2), 0.11.2 and `origin/release/0.11.1-19.0` (19.0.0.11.1): **GATE PASSED, 14 checks,
+0 failed**. Every test run (a to d) 401 tests, 0 failed, 0 errors; (e) 78 default tests; (f) no ERROR / WARNING line
+from this module (the gate lists Odoo 19's own `http_interface` configuration warning apart); every upgrade followed by 78 default tests, 0 failed. Fresh databases store `reporting_user`; the
+upgraded databases store no mode (read as before).

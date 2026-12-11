@@ -614,6 +614,8 @@ class TestOwnRightsHttp(OwnRightsCase, HttpCase):
         self.icp._icp_set("styd_odoo_bridge.enabled", "True")
         self.icp._icp_set("styd_odoo_bridge.token_hash", hashlib.sha256(self.TOKEN.encode("utf-8")).hexdigest())
         self.icp._icp_set("styd_odoo_bridge.token", False)
+        # The mode of an upgraded database (absent: sudo); a new install starts in reporting_user.
+        self.icp._icp_set("styd_odoo_bridge.token_read_mode", "sudo")
 
     def post(self, path, body):
         res = self.url_open(path, data=json.dumps(body),

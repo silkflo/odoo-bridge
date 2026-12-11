@@ -19,3 +19,9 @@ UPDATE styd_odoo_bridge_pairing
 -- The token path's member signing key is removed too: a copy refuses every
 -- per-member signed read until an administrator regenerates a key on it.
 DELETE FROM styd_odoo_bridge_member_key;
+
+-- The bearer token path is turned off and its token removed (the hash and any
+-- legacy plain token): a copy never answers the production token. Turn the
+-- Bridge on and generate a new token on the copy if it needs one.
+UPDATE ir_config_parameter SET value = 'False' WHERE key = 'styd_odoo_bridge.enabled';
+DELETE FROM ir_config_parameter WHERE key IN ('styd_odoo_bridge.token_hash', 'styd_odoo_bridge.token');

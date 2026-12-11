@@ -8,11 +8,13 @@ are tagged ``styd_bridge_deep`` (tools/release_gate/README.md). All data is made
 
 import hashlib
 import json
+import os
 import secrets
 import time
 
 from odoo import Command, api
 from odoo.exceptions import AccessError, UserError
+from odoo.modules.module import get_module_path
 from odoo.tests import tagged
 from odoo.tests.common import HttpCase, TransactionCase
 
@@ -29,6 +31,14 @@ TOKEN = "styd-test-token-modes-fictional-0123456789"
 OWNER_ICP = "styd_odoo_bridge.connector_owner_user_id"
 SEARCH_READ = "/styd_bridge/v1/search-read"
 READ_GROUP = "/styd_bridge/v1/read-group"
+
+
+def clear_param_cache(env):
+    """After SQL on ir_config_parameter: Odoo's cached parameters are dropped."""
+    registry = env.registry
+    # Every cache: Odoo 20 keeps the parameters in its own ("stable") cache.
+    (getattr(registry, "clear_all_caches", None) or registry.clear_caches)()
+    env.invalidate_all()
 
 
 # ---------------------------------------------------------------------------
@@ -79,6 +89,14 @@ class TestTokenSignature(TransactionCase):
         self.assertEqual(tsig.sign("q9Xh3Lr0bTnW7cZ2vYk5mP8sD1fG4jA6eR0uI3oK7wE", "1765360800",
                                    "n0nce-ABCDEFGHIJ_1234", "GET", "/styd_bridge/v1/models", "7", b""),
                          "ccafdba0b7fd58ab9987a987487eb509e73ffb7727f6d5dd641426cbddf4649b")
+        # STYD's POST vector (testBridgeTokenReadModes.ts [1]): the same key, a JSON body.
+        body = b'{"model":"sale.order","domain":[],"fields":["name"],"limit":5}'
+        self.assertEqual(tsig.sig_base("1765360800", "n0nce-ABCDEFGHIJ_1234", "post", SEARCH_READ, "7", body),
+                         "v1|1765360800|n0nce-ABCDEFGHIJ_1234|POST|/styd_bridge/v1/search-read|7|"
+                         "2b38f7f07871038411c5f23dbecab9f089d5f3e0ecfc8dd1cb270ae56a6337f0")
+        self.assertEqual(tsig.sign("q9Xh3Lr0bTnW7cZ2vYk5mP8sD1fG4jA6eR0uI3oK7wE", "1765360800",
+                                   "n0nce-ABCDEFGHIJ_1234", "POST", SEARCH_READ, "7", body),
+                         "f9d422bac4b989de40f91e0de4d5f508296a1b1552e50f3e453e8093ecfb7909")
 
     def test_03_refusals(self):
         a, sig = self.signed()
@@ -121,6 +139,16 @@ class TestTokenModeParameter(TransactionCase):
             self.assertEqual(self.service._get_token_read_mode(), mode)
         self.icp.set_param(ICP_TOKEN_READ_MODE, "everything")
         self.assertEqual(self.service._get_token_read_mode(), "reporting_user", "never wider than chosen")
+
+    def test_03_install_and_upgrade_mode(self):
+        """A new install stores reporting_user (post_init_hook); an upgrade from 0.11 runs no
+        install hook and stores nothing, so it reads as sudo. This database is one or the
+        other (the release gate runs both and logs which)."""
+        stored = (self.icp.get_param(ICP_TOKEN_READ_MODE) or "").strip()
+        import logging
+        logging.getLogger(__name__).info("STYD token read mode stored on this database: %r", stored or None)
+        self.assertIn(stored, ("", "sudo", "reporting_user", "per_member"))
+        self.assertEqual(self.service._get_token_read_mode(), stored or "sudo")
 
     def test_02_health(self):
         self.icp.set_param(ICP_TOKEN_READ_MODE, "per_member")
@@ -278,6 +306,13 @@ class TestTokenModesHttp(TokenModesCase, HttpCase):
     def last_log(self, endpoint=SEARCH_READ):
         return self.env["styd.odoo.bridge.access.log"].sudo().search([("endpoint", "=", endpoint)], limit=1)
 
+    def seen_ms(self, nonce):
+        """The stored time of a member signature's nonce, None when not stored."""
+        self.env.cr.execute("SELECT seen_ms FROM styd_odoo_bridge_channel_seen WHERE request_id = %s",
+                            (tsig.SEEN_PREFIX + nonce,))
+        row = self.env.cr.fetchone()
+        return row[0] if row else None
+
     # -- sudo (default): unchanged ---------------------------------------------------
     def test_01_sudo_mode_is_unchanged(self):
         self.set_owner(self.rep_a)
@@ -372,7 +407,7 @@ class TestTokenModesHttp(TokenModesCase, HttpCase):
         for mode in ("reporting_user", "per_member"):
             self.set_mode(mode)
             self.restrict(mode == "per_member")
-            for owner in (None, self.env["res.users"].browse(1), archived, portal):
+            for owner in (self.env["res.users"].browse(1), archived, portal):
                 self.set_owner(owner)
                 self.assertRefused(self.read_orders(), 400, "reporting_user_invalid")
                 self.assertEqual(self.last_log().reason_code, "reporting_user_invalid")
@@ -392,6 +427,44 @@ class TestTokenModesHttp(TokenModesCase, HttpCase):
         self.assertRefused(self.call(READ_GROUP, {"model": "sale.report", "group_by": ["user_id"]}),
                            400, "model_not_allowed")
         self.assertEqual(self.read_orders()[0], 200, "sudo reads need no reporting user")
+
+    def test_16_no_reporting_user_refuses_every_route(self):
+        """reporting_user (where a new install starts) and per_member with no reporting user
+        chosen: every route but /health is refused with reporting_user_missing, signed or not,
+        never read in another mode."""
+        detail = "Choose a reporting user in Settings > Speak To Your Database."
+        self.join(self.rep_a, self.admin)
+        routes = [
+            lambda **kw: self.read_orders(**kw),
+            lambda **kw: self.call(READ_GROUP, {"model": "res.partner", "group_by": ["type"]}, **kw),
+            lambda **kw: self.call("/styd_bridge/v1/models", **kw),
+            lambda **kw: self.call("/styd_bridge/v1/models/res.partner/fields", **kw),
+            lambda **kw: self.call("/styd_bridge/v1/security/snapshot", **kw),
+            lambda **kw: self.call("/styd_bridge/v1/users/directory", **kw),
+            lambda **kw: self.call("/styd_bridge/v1/users/search?q=styd", **kw),
+            lambda **kw: self.call("/styd_bridge/v1/capabilities", **kw),
+        ]
+        for mode in ("reporting_user", "per_member"):
+            self.set_mode(mode)
+            self.restrict(mode == "per_member")
+            self.set_owner(None)
+            members = (None, self.rep_a, self.admin) if mode == "per_member" else (None,)
+            for member in members:
+                for route in routes:
+                    answer = route(member=member) if member else route()
+                    self.assertRefused(answer, 400, "reporting_user_missing")
+                    self.assertEqual(answer[1]["detail"], detail)
+            log = self.last_log("/styd_bridge/v1/capabilities")
+            self.assertEqual((log.outcome, log.reason_code, log.http_status), ("denied", "reporting_user_missing", 400))
+            status, body = self.call("/styd_bridge/v1/health")
+            self.assertEqual((status, body["token_read_mode"]), (200, mode), "/health answers, with the mode")
+            self.set_owner(self.rep_a)
+            self.assertEqual(self.read_orders()[0], 200, "a reporting user chosen: reads run")
+        # sudo (what an upgrade keeps): no reporting user needed, as before.
+        self.set_mode("sudo")
+        self.set_owner(None)
+        self.assertEqual(self.read_orders()[0], 200)
+        self.assertEqual(self.call("/styd_bridge/v1/users/directory")[0], 200)
 
     def test_14_restriction_needs_the_reporting_user_in_the_group(self):
         self.set_mode("reporting_user")
@@ -500,6 +573,15 @@ class TestTokenModesHttp(TokenModesCase, HttpCase):
         self.set_owner(self.rep_a)
         status, body = self.read_orders(member=self.admin)
         self.assertEqual((status, body["count"]), (200, 2), "never elevated: the reporting user's rows")
+        # Every route answers owner_rights for an administrator member (STYD reads that as "not the
+        # asker"): the report models too, with the reporting user's rows, never above them.
+        status, body = self.call(READ_GROUP, {"model": "sale.report", "domain": self.sale_domain_json,
+                                              "group_by": ["user_id"]}, member=self.admin)
+        self.assertEqual((status, body["access_mode"]), (200, "owner_rights"), body)
+        self.assertEqual([g["user_id"][0] for g in body["groups"]], [self.rep_a.id])
+        for path in ("/styd_bridge/v1/models", "/styd_bridge/v1/models/sale.report/fields"):
+            status, body = self.call(path, member=self.admin)
+            self.assertEqual((status, body["access_mode"]), (200, "owner_rights"), path)
 
     def test_24_regenerated_key_refuses_the_old_one(self):
         self.per_member()
@@ -511,6 +593,118 @@ class TestTokenModesHttp(TokenModesCase, HttpCase):
         self.assertNotEqual(new, old)
         self.assertRefused(self.read_orders(member=self.rep_a, key=old), 401, "signature_invalid")
         self.assertEqual(self.read_orders(member=self.rep_a, key=new)[0], 200)
+
+    def test_25_a_member_reads_their_own_companies_only(self):
+        """No company_ids in the request: the member's own companies decide (not the
+        reporting user's), and their record rules."""
+        self.per_member()
+        home = self.manager.company_id
+        self.assertNotIn(self.other_company, self.manager.company_ids)
+        member_b = self.env["res.users"].with_context(no_reset_password=True).create({
+            "name": "STYD modes member B", "login": "styd_modes_member_b",
+            "company_id": self.other_company.id, "company_ids": [Command.set([self.other_company.id])],
+            GROUPS: [Command.set([self.env.ref("base.group_user").id])]})
+        self.join(member_b)
+        Partner = self.env["res.partner"]
+        in_a = Partner.create({"name": "STYD modes company A contact", "company_id": home.id})
+        in_b = Partner.create({"name": "STYD modes company B contact", "company_id": self.other_company.id})
+        domain = [["name", "ilike", "STYD modes company"]]
+        status, body = self.call(SEARCH_READ, {"model": "res.partner", "domain": domain, "fields": ["name"]},
+                                 member=member_b)
+        self.assertEqual((status, body["access_mode"]), (200, "member_rights"), body)
+        self.assertEqual(({r["id"] for r in body["records"]}, body["count"]), ({in_b.id}, 1))
+        status, body = self.call(READ_GROUP, {"model": "res.partner", "domain": domain, "group_by": ["company_id"]},
+                                 member=member_b)
+        self.assertEqual(status, 200, body)
+        self.assertEqual([g["company_id"][0] for g in body["groups"]], [self.other_company.id])
+        self.assertRefused(self.call(SEARCH_READ, {"model": "res.partner", "domain": domain, "fields": ["name"],
+                                                   "company_ids": [home.id]}, member=member_b),
+                           400, "company_invalid")
+        # Unsigned: the reporting user's companies, so the other way round.
+        status, body = self.call(SEARCH_READ, {"model": "res.partner", "domain": domain, "fields": ["name"]})
+        self.assertEqual((status, {r["id"] for r in body["records"]}), (200, {in_a.id}))
+
+    def test_26_a_neutralized_copy_never_answers_the_token(self):
+        self.per_member()
+        self.assertEqual(self.read_orders(member=self.rep_a)[0], 200)
+        with open(os.path.join(get_module_path("styd_odoo_bridge"), "data", "neutralize.sql"),
+                  encoding="utf-8") as fh:
+            self.env.cr.execute(fh.read())
+        clear_param_cache(self.env)
+        service = self.env["styd.odoo.bridge.service"].sudo()
+        self.assertFalse(self.env["styd.odoo.bridge.member.key"].sudo().search([]), "the member key is deleted")
+        self.assertFalse(service._get_bridge_enabled())
+        self.assertFalse(service._get_bridge_token_hash() or service._get_bridge_token(), "no token left")
+        for answer in (self.call("/styd_bridge/v1/health"), self.read_orders(), self.read_orders(member=self.rep_a)):
+            self.assertRefused(answer, 403, "bridge_disabled")
+        # Turned back on by hand, the copy still has no token: the production token is refused.
+        self.icp._icp_set("styd_odoo_bridge.enabled", "True")
+        self.assertRefused(self.call("/styd_bridge/v1/health"), 500, "bridge_token_missing")
+
+    def test_27_nonces_expire_through_the_route(self):
+        """A nonce is kept 300 s, longer than the 240 s its timestamp is accepted, then a
+        later signed read sweeps it."""
+        from odoo.addons.styd_odoo_bridge.controllers import bridge_api
+        from odoo.addons.styd_odoo_bridge.models import bridge_channel_protocol as proto
+        self.assertGreater(proto.REPLAY_TTL_MS, 2 * 120 * 1000)
+        self.per_member()
+        gc_at = [time.monotonic()]  # no sweep until the test says so
+        self.patch(bridge_api, "_nonce_gc_at", gc_at)
+        old, new = secrets.token_urlsafe(16), secrets.token_urlsafe(16)
+        self.assertEqual(self.read_orders(member=self.rep_a, nonce=old)[0], 200)
+        self.assertIsNotNone(self.seen_ms(old))
+        self.env.cr.execute("UPDATE styd_odoo_bridge_channel_seen SET seen_ms = seen_ms - %s WHERE request_id = %s",
+                            (proto.REPLAY_TTL_MS + 1000, tsig.SEEN_PREFIX + old))
+        gc_at[0] = -1e12  # sweep at the next fresh nonce
+        self.assertEqual(self.read_orders(member=self.rep_a, nonce=new)[0], 200)
+        self.assertIsNone(self.seen_ms(old), "older than 300 s: swept by the route")
+        self.assertIsNotNone(self.seen_ms(new))
+        gc_at[0] = -1e12  # sweep at the next fresh nonce
+        self.assertEqual(self.read_orders(member=self.rep_a)[0], 200)
+        self.assertIsNotNone(self.seen_ms(new), "a fresh nonce outlives a sweep")
+        self.assertRefused(self.read_orders(member=self.rep_a, nonce=new), 401, "signature_invalid")
+        self.assertIn("signature=replayed", self.last_log().detail)
+
+    def test_28_access_log_throttle_and_retention(self):
+        Log = self.env["styd.odoo.bridge.access.log"].sudo()
+        start = Log.search([], limit=1).id or 0
+        bad = {"Authorization": "Bearer styd-not-the-token-fictional"}
+
+        def rows(reason):
+            self.env.invalidate_all()
+            return Log.search([("id", ">", start), ("reason_code", "=", reason)])
+
+        for _i in range(3):
+            self.assertRefused(self.call("/styd_bridge/v1/health", headers=bad), 401, "unauthorized")
+        self.assertRefused(self.call(SEARCH_READ, {"model": "res.partner"}, headers=bad), 401, "unauthorized")
+        self.assertRefused(self.call("/styd_bridge/v1/models", headers={"Authorization": ""}), 401, "unauthorized")
+        logged = rows("unauthorized")
+        self.assertEqual((len(logged), logged.repeat_count), (1, 4), "one row a minute per IP, the rest counted")
+        self.icp._icp_set("styd_odoo_bridge.enabled", "False")
+        for _i in range(2):
+            self.assertRefused(self.call("/styd_bridge/v1/health"), 403, "bridge_disabled")
+        self.assertEqual(rows("bridge_disabled").mapped("repeat_count"), [1])
+        self.icp._icp_set("styd_odoo_bridge.enabled", "True")
+        for _i in range(2):
+            self.assertEqual(self.call("/styd_bridge/v1/health")[0], 200)
+        self.assertEqual(len(rows("ok")), 2, "granted reads: one row each")
+        # A minute later, a new row.
+        self.env.cr.execute("UPDATE styd_odoo_bridge_access_log SET create_date = create_date - INTERVAL '61 seconds' "
+                            "WHERE id = %s", (logged.id,))
+        self.assertRefused(self.call("/styd_bridge/v1/health", headers=bad), 401, "unauthorized")
+        self.assertEqual(rows("unauthorized").mapped("repeat_count"), [0, 4])
+        # Kept 90 days: Odoo's daily autovacuum deletes older rows.
+        self.assertTrue(getattr(type(Log)._gc_old_rows, "_autovacuum", False))
+        old, recent = Log.create({"endpoint": "styd-test-old", "outcome": "granted", "reason_code": "ok"}), \
+            Log.create({"endpoint": "styd-test-recent", "outcome": "granted", "reason_code": "ok"})
+        self.env.flush_all()
+        self.env.cr.execute("UPDATE styd_odoo_bridge_access_log SET create_date = create_date - INTERVAL '91 days' "
+                            "WHERE id = %s", (old.id,))
+        self.env.cr.execute("UPDATE styd_odoo_bridge_access_log SET create_date = create_date - INTERVAL '89 days' "
+                            "WHERE id = %s", (recent.id,))
+        Log._gc_old_rows()
+        self.assertFalse(Log.browse(old.id).exists())
+        self.assertTrue(Log.browse(recent.id).exists())
 
     # -- Settings --------------------------------------------------------------------
     def test_30_settings(self):
@@ -550,6 +744,8 @@ class TestTokenModesHttp(TokenModesCase, HttpCase):
     # -- the user directory --------------------------------------------------------
     def test_40_directory_lists_internal_users_only(self):
         portal = self.new_user("portal_dir", [self.env.ref("base.group_portal")])
+        self.set_owner(self.manager)
+        self.join(self.manager)
 
         def ids(path):
             status, body = self.call(path)
@@ -590,14 +786,63 @@ class TestTokenModesHttp(TokenModesCase, HttpCase):
             return real(orm, *args, **kwargs)
 
         self.patch(orm_class, "_orm_search_read", slow_read)
-        for mode in ("sudo", "reporting_user"):
+        for mode in ("sudo", "reporting_user", "per_member"):
+            member = None
+            if mode == "per_member":
+                self.per_member()
+                member = self.rep_a
             self.set_mode(mode)
             self.set_owner(self.rep_a)
-            answer = self.call(SEARCH_READ, {"model": "res.partner", "fields": ["name"], "limit": 1})
+            answer = self.call(SEARCH_READ, {"model": "res.partner", "fields": ["name"], "limit": 1}, member=member)
             self.assertRefused(answer, 504, "read_timeout")
             log = self.last_log()
             self.assertEqual((log.reason_code, log.http_status), ("read_timeout", 504))
-            self.assertEqual(self.read_orders()[0], 200, "the next read runs as usual")
+            self.assertEqual(log.member_uid, 0 if mode == "sudo" else self.rep_a.id, mode)
+            self.assertEqual(self.read_orders(member=member)[0], 200, "the next read runs as usual")
         # Any other failure stays orm_error.
         self.patch(orm_class, "_orm_search_read", lambda orm, *a, **k: 1 / 0)
         self.assertRefused(self.read_orders(), 500, "orm_error")
+
+    def test_51_metadata_routes_read_like_business_reads(self):
+        """/health, /security/snapshot, /users/directory, /users/search and /capabilities
+        run in a read-only transaction with the 19 s statement timeout, as business reads."""
+        from odoo.addons.styd_odoo_bridge.models import bridge_channel_protocol as proto
+        self.set_owner(self.rep_a)
+        Service = type(self.env["styd.odoo.bridge.service"])
+        routes = {
+            "/styd_bridge/v1/health": "_build_health_payload",
+            "/styd_bridge/v1/security/snapshot": "_build_security_snapshot_payload",
+            "/styd_bridge/v1/users/directory": "_build_user_directory_snapshot_payload",
+            "/styd_bridge/v1/users/search?q=styd": "_build_user_search_payload",
+            "/styd_bridge/v1/capabilities": "_build_capability_snapshot_payload",
+        }
+        seen = {}
+        for path, method in routes.items():
+            def probe(service, *args, _real=getattr(Service, method), _path=path, **kwargs):
+                service.env.cr.execute("SHOW transaction_read_only")
+                read_only = service.env.cr.fetchone()[0]
+                service.env.cr.execute("SHOW statement_timeout")
+                seen[_path] = (read_only, service.env.cr.fetchone()[0])
+                return _real(service, *args, **kwargs)
+            self.patch(Service, method, probe)
+        for path in routes:
+            status, body = self.call(path)
+            self.assertEqual(status, 200, (path, body))
+            self.assertEqual(seen[path], ("on", "19s"), path)
+            self.assertEqual(self.last_log(path.split("?")[0]).reason_code, "ok")
+        # The timeout answers read_timeout; a write is refused by PostgreSQL.
+        self.patch(proto, "statement_timeout_ms", lambda timeout_ms=None: 200)
+
+        def slow(service, *args, **kwargs):
+            service.env.cr.execute("SELECT pg_sleep(2)", log_exceptions=False)
+
+        def writes(service, *args, **kwargs):
+            service.env.cr.execute("UPDATE ir_config_parameter SET value = value WHERE id = 0", log_exceptions=False)
+
+        self.patch(Service, "_build_capability_snapshot_payload", slow)
+        self.assertRefused(self.call("/styd_bridge/v1/capabilities"), 504, "read_timeout")
+        log = self.last_log("/styd_bridge/v1/capabilities")
+        self.assertEqual((log.reason_code, log.http_status), ("read_timeout", 504))
+        self.patch(Service, "_build_security_snapshot_payload", writes)
+        self.assertRefused(self.call("/styd_bridge/v1/security/snapshot"), 500, "snapshot_build_failed")
+        self.assertEqual(self.call("/styd_bridge/v1/users/directory")[0], 200, "the next read runs as usual")

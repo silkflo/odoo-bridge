@@ -3,12 +3,14 @@
 
 import csv
 import io
+import logging
 import re
 from unittest.mock import patch
 
 from markupsafe import Markup
 
 from odoo import Command
+from odoo.exceptions import AccessError
 from odoo.tests import TransactionCase, tagged
 from odoo.tools import mute_logger
 
@@ -19,7 +21,10 @@ from odoo.addons.styd_odoo_bridge.models import bridge_discuss_text as text_mod
 from odoo.addons.styd_odoo_bridge.models import bridge_discuss_v2 as v2
 from odoo.addons.styd_odoo_bridge.models.bridge_orm import ORM_HR_MODELS, ORM_MODEL_ALLOWLIST
 
-from .test_discuss import DiscussCase
+from .channel_common import GROUPS
+from .test_discuss import CHANNEL, DiscussCase
+
+_logger = logging.getLogger(__name__)
 
 THREAD = "c" + "k3x9q2m7p4w8r1t6y0u5i2o3"  # a Prisma cuid (v1): "c" + 24 base36
 NASTY = "<script>alert(1)</script> & \"q\" 'a' \xa0nbsp\x00\x07  \U0001F600 &amp; <b>x</b>\r\nline2"
@@ -390,6 +395,83 @@ class TestDiscussV2Links(V2Case):
         self.assertStoredAsBuilt(message, built)
         self.assertIn('class="btn btn-sm btn-primary"', str(message.body))
 
+    def test_15_csv_files_follow_the_conversation(self):
+        """A CSV file is attached to its conversation, never public, so Odoo protects it
+        exactly like any other file shared in that conversation: the same answer on every
+        path (search, Odoo's attachment check, reading it, downloading it by id). Search and
+        the check follow who can open the conversation: in a public channel, every internal
+        user, member or not; in a private group, its members; never a portal user.
+        Answering in the channel stays off by default."""
+        self.assertFalse(self.env["res.config.settings"].create({}).styd_discuss_answer_in_channel)
+        self.icp.set_param(discuss.ICP_ANSWER_IN_CHANNEL, "True")
+        Users = self.env["res.users"].with_context(no_reset_password=True)
+        bystander = Users.create({"name": "STYD v2 bystander", "login": "styd_v2_bystander",
+                                  GROUPS: [Command.set([self.env.ref("base.group_user").id])]})
+        portal = Users.create({"name": "STYD v2 portal", "login": "styd_v2_portal",
+                               GROUPS: [Command.set([self.env.ref("base.group_portal").id])]})
+        room = self.env[CHANNEL].sudo().create({"name": "STYD v2 public room", "channel_type": "channel"})
+        self.join(room, self.asker.partner_id | self.outsider.partner_id)
+        self.ask(self.asker, room, "Ventes ?", mention=True)
+        q = self.Question.search([("channel_id", "=", room.id), ("state", "!=", "blocked")])
+        self.run_job()
+        message, _built, _files = self.post_v2(q, self.v2_args(q, csv={
+            "filename": "sales.csv", "columns": ["a"], "rows": [["1"]]}))
+        csv_file = message.attachment_ids
+        self.assertEqual((csv_file.res_model, csv_file.res_id, csv_file.public), (room._name, room.id, False))
+        Attachment = self.env["ir.attachment"]
+
+        def shared_file(conversation):
+            """A file as a person shares it in the conversation (Discuss's upload)."""
+            return Attachment.sudo().create({"name": "shared.csv", "raw": b"a\n1\n", "mimetype": "text/csv",
+                                             "res_model": conversation._name, "res_id": conversation.id})
+
+        def opens(record, user):
+            try:
+                record.with_user(user).read(["name"])
+                return True
+            except AccessError:
+                return False
+
+        def paths(record, user):
+            out = {"read": opens(record, user)}
+            try:
+                out["search"] = bool(Attachment.with_user(user).search([("id", "=", record.id)]))
+            except AccessError:
+                out["search"] = False
+            try:
+                record.with_user(user).check("read")
+                out["check"] = True
+            except AccessError:
+                out["check"] = False
+            try:
+                found = self.env["ir.binary"].with_user(user)._find_record(res_model="ir.attachment",
+                                                                          res_id=record.id)
+                out["download"] = bool(found.raw)
+            except AccessError:
+                out["download"] = False
+            return out
+
+        plain = shared_file(room)
+        for user in (self.asker, self.outsider, bystander, portal):
+            got = paths(csv_file, user)
+            self.assertEqual(got, paths(plain, user), user.login)
+            self.assertEqual((got["search"], got["check"]), (opens(room, user),) * 2, user.login)
+        self.assertTrue(paths(csv_file, bystander)["search"], "a public channel: an internal non-member too")
+        self.assertFalse(any(paths(csv_file, portal).values()), "never a portal user")
+        # A private group: the same rule as its other files.
+        group = self.env[CHANNEL].sudo().create({"name": "", "channel_type": "group"})
+        self.join(group, self.asker.partner_id | self.outsider.partner_id)
+        ours = Attachment.sudo().create({"name": "group.csv", "raw": b"a\n1\n", "mimetype": "text/csv",
+                                         "res_model": group._name, "res_id": group.id})
+        theirs = shared_file(group)
+        for user in (self.asker, bystander, portal):
+            got = paths(ours, user)
+            self.assertEqual(got, paths(theirs, user), user.login)
+            self.assertEqual((got["search"], got["check"]), (opens(group, user),) * 2, user.login)
+        self.assertFalse(paths(ours, bystander)["search"], "a private group: its members only")
+        # Download by id is Odoo's own rule for every attachment; logged per version (PORT_NOTES).
+        _logger.info("STYD CSV in a private group, non-member paths: %s", paths(ours, bystander))
+
     def test_13_open_in_styd(self):
         q, chat = self.sent_question()
         message, built, _files = self.post_v2(q, self.v2_args(
@@ -547,6 +629,13 @@ class TestDiscussV2Text(TransactionCase):
     def test_30_languages(self):
         for key in ("open_in_styd", "v2_cut_rows", "v2_cut_cols", "v2_cut_both", "v2_file_partial"):
             self.assertEqual(set(text_mod.MESSAGES[key]), set(text_mod.LANGS), key)
+
+    def test_32_csv_formula_escaping(self):
+        for text in ("=1+1", "+1", "-1", "@x", "|cmd", " =x", "\xa0=x", "\u3000+x", "\u200b@x", "\ufeff=x",
+                     "\n-x", "\t=x"):
+            self.assertTrue(v2.csv_cell(text).startswith("'"), repr(text))
+        for text in ("safe", "a|b", "a=b", "\xa0x"):
+            self.assertEqual(v2.csv_cell(text), text, repr(text))
 
     def test_31_escape_matches_the_sanitizer(self):
         self.assertEqual(str(v2.esc("a<b>&\"'\xa0\x00\x1f\t\r\nz")), "a&lt;b&gt;&amp;\"'&nbsp; \nz")
