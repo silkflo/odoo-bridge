@@ -27,6 +27,9 @@ class DirectoryPageError(ValueError):
 ICP_TOKEN_READ_MODE = "styd_odoo_bridge.token_read_mode"
 TOKEN_READ_MODES = ("sudo", "reporting_user", "per_member")
 TOKEN_READ_MODE_DEFAULT = "sudo"
+# A new install starts here (post_init_hook); an upgrade keeps what it had (absent: sudo).
+TOKEN_READ_MODE_NEW_INSTALL = "reporting_user"
+ICP_REPORTING_USER = "styd_odoo_bridge.connector_owner_user_id"
 # Advertised in /health (HTTP route only): the token path can read as the reporting
 # user (reporting_user) and as a signed member (per_member).
 TOKEN_READ_FEATURES = ("token_owner_rights_v1", "token_member_rights_v1")
@@ -391,6 +394,14 @@ class StydOdooBridgeService(models.AbstractModel):
         if not raw:
             return TOKEN_READ_MODE_DEFAULT
         return raw if raw in TOKEN_READ_MODES else "reporting_user"
+
+    def _reporting_user_missing(self):
+        """True when the token path reads with Odoo's rights (reporting_user or
+        per_member) and no reporting user is chosen yet: every token route but
+        /health is then refused (reporting_user_missing)."""
+        if self._get_token_read_mode() == "sudo":
+            return False
+        return not str(self._icp_get(ICP_REPORTING_USER, "") or "").strip()
 
     def _get_restrict_to_group(self):
         """Settings > "Only members of the STYD group" (channel, and token path since 0.12)."""

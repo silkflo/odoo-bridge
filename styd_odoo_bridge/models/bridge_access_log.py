@@ -1,4 +1,6 @@
-from odoo import fields, models
+from datetime import timedelta
+
+from odoo import api, fields, models
 
 
 class StydOdooBridgeAccessLog(models.Model):
@@ -53,6 +55,7 @@ class StydOdooBridgeAccessLog(models.Model):
     source_ip = fields.Char(
         string="Source IP",
         readonly=True,
+        index=True,
     )
     token_fingerprint = fields.Char(
         string="Token Fingerprint",
@@ -86,3 +89,52 @@ class StydOdooBridgeAccessLog(models.Model):
         string="Rows",
         readonly=True,
     )
+    repeat_count = fields.Integer(
+        string="Repeats",
+        readonly=True,
+        help="The same refusal from the same source IP again within a minute of this row "
+             "(a missing or wrong token, the bridge off, no token set): counted here, not logged "
+             "one by one.",
+    )
+
+    # Kept this many days, then deleted by Odoo's daily autovacuum.
+    RETENTION_DAYS = 90
+    # Refusals before the bearer token is known (anyone who reaches the URL can
+    # cause one): one row per source IP and reason a minute, the rest counted.
+    THROTTLED_REASONS = ("unauthorized", "bridge_disabled", "bridge_token_missing")
+    THROTTLE_SECONDS = 60
+
+    @api.model
+    def _count_repeat(self, reason_code, source_ip):
+        """Count one more ``reason_code`` refusal from ``source_ip`` on the row
+        logged for them within the last minute: True when counted (no new row is
+        needed), False when the caller logs a new row. Serialised per IP and
+        reason (a transaction lock), so two workers never log the same minute twice."""
+        ip = source_ip or ""
+        cr = self.env.cr
+        cr.execute("SELECT pg_advisory_xact_lock(hashtext('styd_odoo_bridge.access_log'), hashtext(%s))",
+                   ("%s|%s" % (reason_code, ip),))
+        cr.execute(
+            """UPDATE styd_odoo_bridge_access_log SET repeat_count = COALESCE(repeat_count, 0) + 1
+                WHERE id = (SELECT id FROM styd_odoo_bridge_access_log
+                             WHERE reason_code = %s AND COALESCE(source_ip, '') = %s
+                               AND create_date >= %s
+                             ORDER BY id DESC LIMIT 1)
+            RETURNING id""",
+            (reason_code, ip, self._now() - timedelta(seconds=self.THROTTLE_SECONDS)))
+        counted = bool(cr.fetchone())
+        if counted:
+            self.invalidate_model(["repeat_count"])
+        return counted
+
+    @api.autovacuum
+    def _gc_old_rows(self):
+        """Delete the rows older than RETENTION_DAYS days."""
+        self.flush_model()
+        self.env.cr.execute("DELETE FROM styd_odoo_bridge_access_log WHERE create_date < %s",
+                            (self._now() - timedelta(days=self.RETENTION_DAYS),))
+        self.invalidate_model()
+
+    def _now(self):
+        """The clock Odoo stamps ``create_date`` with: the transaction's timestamp (UTC)."""
+        return self.env.cr.now()

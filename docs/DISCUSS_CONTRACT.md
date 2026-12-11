@@ -377,7 +377,9 @@ keeps it **waiting for an administrator's approval**:
 `database.uuid` and `database.create_date`. A copy made with Odoo's own tools (Duplicate, or a restore
 marked as a copy) gets a new uuid and creation date, so its pairings never connect: the wizard says "This
 database is a copy of the paired one", and the executor answers `not_paired`. On Odoo 16 and later,
-neutralizing a database also unpairs every pairing and clears its secrets.
+neutralizing a database also unpairs every pairing and clears its secrets, deletes the token path's
+member signing key, turns the Bridge off and removes its bearer token (0.12): a neutralized copy answers
+neither the channel nor the production token.
 
 **Unpair before copying a database.** A copy made any other way (`pg_dump` and restore, a disk or virtual
 machine snapshot, a database restored "as moved") keeps the uuid and the creation date, so neither the module
@@ -601,8 +603,9 @@ The file:
   when needed (RFC 4180).
 - Numbers are written as numbers (`7200.0`, `-3`). Booleans are `true` / `false`, and null is an empty
   field.
-- **Formula injection** is escaped: a text cell whose first non-space character is `=`, `+`, `-` or `@`
-  gets a leading `'` (`'=SUM(A1)`, `'-3 %`). Tabs and carriage returns are already gone. Numbers sent as
+- **Formula injection** is escaped: a text cell whose first character is `=`, `+`, `-`, `@` or `|`, after
+  any space (the no-break space and other Unicode spaces too) or invisible zero-width character, gets a
+  leading `'` (`'=SUM(A1)`, `'-3 %`, `'|cmd`). Tabs and carriage returns are already gone. Numbers sent as
   JSON numbers are never prefixed, so send numbers as numbers.
 - The secret filter runs on every cell and header.
 - At most **1 MiB**. Rows past that are left out; a cut table's note then says how many rows the file holds.
@@ -615,8 +618,15 @@ cut table shows only `Showing x of y rows.` and no file.
 
 The module creates each file as an `ir.attachment` **on the conversation** (`res_model` = the channel
 model, `res_id` = the conversation the answer is posted in; never public), and posts it with the message
-(`attachment_ids`). Only the conversation's members can read it. No PNG and no other file type in this
-release.
+(`attachment_ids`). Odoo protects it exactly like any other file shared in that conversation: the same
+answer on every path (search, Odoo's attachment check, reading the record, downloading it by id). Search and
+Odoo's attachment check follow who can open the conversation: in a direct message or a private group, its
+members; in a public channel, every internal user, member or not; never a portal user
+(`test_discuss_v2.py`, `test_15_csv_files_follow_the_conversation`). Odoo's own download by id
+(`/web/content/<id>`) is looser on some versions, for every file of every conversation alike: see each
+branch's PORT_NOTES_0_12.md. An answer is posted in a channel only when "Answer mentions in the channel" is on
+(off by default); otherwise it goes to the asker's direct message with the assistant. No PNG and no other file
+type in this release.
 
 ### 12.7 "Open in STYD"
 

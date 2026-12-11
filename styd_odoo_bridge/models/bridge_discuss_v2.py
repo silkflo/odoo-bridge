@@ -711,12 +711,16 @@ def render(answer, user_lang, secrets=(), links=(), origin=None, workspace=None)
 # ---------------------------------------------------------------------------
 # CSV
 # ---------------------------------------------------------------------------
-_FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+_FORMULA_START = ("=", "+", "-", "@", "|", "\t", "\r")
+# What a spreadsheet may skip before a formula: any space (the no-break space
+# too), and the invisible zero-width characters.
+_CSV_LEAD_RE = re.compile("^[\\s\u200b-\u200d\u2060\ufeff]*")
 
 
 def csv_cell(value, secrets=()):
     """One CSV cell: numbers as numbers, text filtered for secrets and escaped
-    against formula injection (a leading apostrophe)."""
+    against formula injection (a leading apostrophe when the text starts with
+    = + - @ | after any space or invisible character)."""
     if value is None:
         return ""
     if value is True:
@@ -728,7 +732,7 @@ def csv_cell(value, secrets=()):
     if isinstance(value, dict):  # a record of a table column
         value = value.get("label") or ""
     text = text_mod.redact(_clean(str(value)), secrets)
-    if text.lstrip(" \n").startswith(_FORMULA_START):
+    if text[_CSV_LEAD_RE.match(text).end():].startswith(_FORMULA_START):
         text = "'" + text
     return text
 
