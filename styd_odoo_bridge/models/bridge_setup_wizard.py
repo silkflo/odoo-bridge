@@ -7,8 +7,9 @@ from odoo.exceptions import AccessError
 class StydOdooBridgeSetupWizard(models.TransientModel):
     """Admin-friendly Connection Setup + token lifecycle.
 
-    Lets a system admin enable/disable the bridge, pick the connector owner, and
-    generate / rotate / revoke the bridge token -- without using SQL.
+    Lets a system admin enable/disable the bridge, pick the reporting user (the
+    connector owner), and generate / rotate / revoke the bridge token -- without
+    using SQL.
 
     Token handling (hash-at-rest):
       - A new token is strong random (secrets.token_urlsafe, 32 bytes entropy).
@@ -26,7 +27,7 @@ class StydOdooBridgeSetupWizard(models.TransientModel):
     bridge_enabled = fields.Boolean(string="Bridge Enabled")
     connector_owner_user_id = fields.Many2one(
         comodel_name="res.users",
-        string="Connector Owner",
+        string="Reporting user",  # the connector owner (same field, same key), as in Settings since 0.12
         domain="[('share', '=', False)]",
     )
 

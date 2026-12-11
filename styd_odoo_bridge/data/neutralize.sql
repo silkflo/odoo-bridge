@@ -15,3 +15,7 @@ UPDATE styd_odoo_bridge_pairing
        status_code = 'revoked',
        status_since = NOW() AT TIME ZONE 'UTC'
  WHERE state != 'revoked' OR secret IS NOT NULL OR pending_secret IS NOT NULL OR previous_secret IS NOT NULL;
+
+-- The token path's member signing key is removed too: a copy refuses every
+-- per-member signed read until an administrator regenerates a key on it.
+DELETE FROM styd_odoo_bridge_member_key;

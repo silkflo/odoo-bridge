@@ -7,6 +7,14 @@ Shape (Bridge channel protocol, version 1):
     process and database; that thread takes a PostgreSQL session advisory lock
     on its OWN connection (outside Odoo's pool, which cron workers close), so
     exactly one process per database talks to the hub;
+  * a process that finds the lock taken stands by: it tries the lock again every
+    few seconds (one ``pg_try_advisory_lock`` on one kept connection), so when
+    the leader's cron worker is replaced (hosted Odoo does it every few
+    minutes) it takes the channel over within seconds, not at the next keeper
+    run;
+  * a leader that stops (its process exits, or the channel stops) answers the
+    requests it still holds with a retryable ``module_error`` (error_type
+    ``leader_handover``) before it lets the lock go;
   * the leader runs one ``PairingStream`` per active pairing: a hello, then two
     long-polls outstanding over HTTPS with ``requests``, with backoff and jitter,
     and the hub's clock offset;
@@ -18,9 +26,11 @@ TLS is always verified (or against the custom CA bundle setting). There is no
 switch to skip verification. ``HTTPS_PROXY`` is honoured by ``requests``.
 """
 
+import atexit
 import datetime
 import logging
 import os
+import random
 import threading
 import time
 import urllib.parse
@@ -59,6 +69,10 @@ POLLERS = 2
 POLL_TIMEOUT = (10, 40)    # hold 25 s + 15
 POST_TIMEOUT = (10, 30)
 REFRESH_S = 10             # leader: re-read pairings, settings (fresh), lock health
+STANDBY_RETRY_S = 3.0      # standby: try the leader lock this often (one cheap query)...
+STANDBY_JITTER_S = 1.0     # ...plus up to this much, so standbys do not try together
+HANDOVER_GRACE_S = 2.0     # a stopping leader lets the requests in flight finish this long
+HANDOVER_POST_TIMEOUT = 5  # then posts the rest's answers once, with this timeout (s)
 SEEN_GC_S = 60
 STATUS_WRITE_S = 60        # last_seen_at written at most once a minute
 NOT_PAIRED_RETRY_S = 600
@@ -379,6 +393,11 @@ class PairingStream:
         self.instance = PROCESS_INSTANCE
         self.threads = []
         self.stats = {"polls": 0, "requests": 0, "results": 0, "pongs": 0}
+        # Requests taken and not answered yet (id -> True). Whoever claims an id
+        # first answers it: the op when it ends, or the handover when this
+        # process stops leading. Never two answers for one request.
+        self._pending = {}
+        self._pending_lock = threading.Lock()
 
     # -- secrets ---------------------------------------------------------------
     def current_secret(self):
@@ -495,8 +514,12 @@ class PairingStream:
         if status == 200 and data.get("t") == "batch":
             self.failures = 0
             self._set_status("ok", seen=True)
-            if not self.stop_event.is_set():
-                for msg in data.get("messages") or []:
+            for msg in data.get("messages") or []:
+                if not self.stop_event.is_set():
+                    self.dispatch(msg)
+                elif isinstance(msg, dict) and msg.get("t") == "request":
+                    # A poll that was out when this stream stopped: its requests are
+                    # answered (retryable) instead of left to the hub's timeout.
                     self.dispatch(msg)
             return True
         if status == 409 and code == "pairing_moved":
@@ -577,8 +600,15 @@ class PairingStream:
             if fields["op"] not in proto.OPS:
                 self._spawn(self.post_results, [executor_mod.refusal(fields["id"], "op_not_allowed")])
                 return
+            if self.runner.handing_over or self.stop_event.is_set():
+                self._spawn(self.post_results, [executor_mod.handover_refusal(fields["id"])])
+                return
+            self._track(fields["id"])
             if not self.runner.executor.try_submit(self._run_request, fields, args, msg.get("timeout_ms")):
-                self._spawn(self.post_results, [executor_mod.refusal(fields["id"], "busy", "The Odoo module is busy.")])
+                if self._claim(fields["id"]):
+                    answer = executor_mod.handover_refusal(fields["id"]) if self.runner.handing_over else \
+                        executor_mod.refusal(fields["id"], "busy", "The Odoo module is busy.")
+                    self._spawn(self.post_results, [answer])
             return
         if t == "discuss_answer":
             self._spawn(self.handle_discuss_answer, fields, args)
@@ -600,17 +630,57 @@ class PairingStream:
                 _logger.exception("STYD channel: background step failed")
         threading.Thread(target=target, daemon=True, name="styd-channel-io").start()
 
-    def _run_request(self, fields, args, timeout_ms):
-        result = executor_mod.execute_request(
-            self.dbname, self.pairing, fields, args, timeout_ms=timeout_ms, registry=self.runner.registry)
-        self.post_results([result])
+    # -- requests in flight -----------------------------------------------------------
+    def _track(self, request_id):
+        with self._pending_lock:
+            self._pending[request_id] = True
 
-    def post_results(self, results):
+    def _claim(self, request_id):
+        """True for the first caller only: that caller answers the request."""
+        with self._pending_lock:
+            return self._pending.pop(request_id, None) is not None
+
+    def pending_ids(self):
+        with self._pending_lock:
+            return list(self._pending)
+
+    def _run_request(self, fields, args, timeout_ms):
+        request_id = fields["id"]
+        if self.runner.handing_over:
+            # Queued behind a handover: never started, answered at once (retryable).
+            if self._claim(request_id):
+                self.post_results([executor_mod.handover_refusal(request_id)], timeout=HANDOVER_POST_TIMEOUT,
+                                  attempts=1)
+            return
+        try:
+            result = executor_mod.execute_request(
+                self.dbname, self.pairing, fields, args, timeout_ms=timeout_ms, registry=self.runner.registry,
+                handover=lambda: self.runner.handing_over)
+        except BaseException:  # execute_request answers every Exception itself
+            if self._claim(request_id):
+                error = executor_mod.module_error(
+                    executor_mod.ERROR_TYPE_HANDOVER if self.runner.handing_over else executor_mod.ERROR_TYPE_INTERNAL)
+                self.post_results([executor_mod.refusal(request_id, error["code"], error["message"])],
+                                  timeout=HANDOVER_POST_TIMEOUT, attempts=1)
+            raise
+        if self._claim(request_id):
+            self.post_results([result])
+        # else: the handover answered it already (leader_handover); this late result is dropped.
+
+    def answer_handover(self):
+        """This process stops leading: answer every request still held with
+        module_error (error_type leader_handover), in one post. Returns how many."""
+        answers = [executor_mod.handover_refusal(rid) for rid in self.pending_ids() if self._claim(rid)]
+        if answers:
+            self.post_results(answers, timeout=HANDOVER_POST_TIMEOUT, attempts=1)
+        return len(answers)
+
+    def post_results(self, results, timeout=None, attempts=2):
         """Post as soon as each op ends; retry a failed post once."""
         payload = {"t": "results", "results": results}
-        for attempt in (1, 2):
+        for attempt in range(1, attempts + 1):
             try:
-                status, _data = self.signer.post(PATH_RESULT, payload, timeout=POST_TIMEOUT)
+                status, _data = self.signer.post(PATH_RESULT, payload, timeout=timeout or POST_TIMEOUT)
                 if status == 200:
                     self.stats["results"] += len(results)
                     return True
@@ -752,20 +822,34 @@ class ChannelRunner(threading.Thread):
                      "public_url": None}
         self._hub_key = None
         self._last_gc = 0.0
+        # True once this process stops leading (it exits, or the channel stops):
+        # no new request is taken, and the ones held are answered leader_handover.
+        self.handing_over = False
+        self._handover_lock = threading.Lock()
+        self._handover_done = False
 
     @property
     def registry(self):
         return self._registry or Registry(self.dbname)
 
     # -- leader election ---------------------------------------------------------
-    def take_lock(self):
+    def _lock_connection(self):
+        """A connection of its own (outside Odoo's pool), in autocommit."""
         _db, info = odoo.sql_db.connection_info_for(self.dbname)
         conn = psycopg2.connect(**info)
         conn.autocommit = True
+        return conn
+
+    @staticmethod
+    def _try_lock(conn):
+        with conn.cursor() as cr:
+            cr.execute("SELECT pg_try_advisory_lock(%s)", (LOCK_KEY,))
+            return bool(cr.fetchone()[0])
+
+    def take_lock(self):
+        conn = self._lock_connection()
         try:
-            with conn.cursor() as cr:
-                cr.execute("SELECT pg_try_advisory_lock(%s)", (LOCK_KEY,))
-                got = cr.fetchone()[0]
+            got = self._try_lock(conn)
         except Exception:
             conn.close()
             raise
@@ -774,6 +858,32 @@ class ChannelRunner(threading.Thread):
             return False
         self.lock_conn = conn
         return True
+
+    def standby(self):
+        """Another process leads. Try the lock again every few seconds on ONE kept
+        connection (a single ``pg_try_advisory_lock``, nothing else), so this
+        process takes the channel over within seconds when the leader stops (its
+        cron worker replaced). True once this runner holds the lock; False when
+        it was stopped, or its connection failed (the keeper starts it again)."""
+        conn = None
+        try:
+            while not self.stop_event.wait(STANDBY_RETRY_S + random.uniform(0.0, STANDBY_JITTER_S)):
+                if conn is None or conn.closed:
+                    conn = self._lock_connection()
+                if self._try_lock(conn):
+                    self.lock_conn, conn = conn, None
+                    return True
+            return False
+        except Exception as exc:
+            _logger.info("STYD channel: pid=%s standby ended (%s); the keeper starts it again",
+                         os.getpid(), type(exc).__name__)
+            return False
+        finally:
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
 
     def lock_alive(self):
         if self.lock_conn is None or self.lock_conn.closed:
@@ -800,7 +910,10 @@ class ChannelRunner(threading.Thread):
             if not self.take_lock():
                 self.state = "standby"
                 _logger.info("STYD channel: pid=%s standby (another process holds the channel)", os.getpid())
-                return
+                if not self.standby():
+                    self.state = "stopped"
+                    return
+                _logger.info("STYD channel: pid=%s took the channel over (the leader stopped)", os.getpid())
             self.state = "leader"
             _logger.info("STYD channel: pid=%s is the channel leader", os.getpid())
             self.executor = executor_mod.ChannelExecutor(self.dbname)  # limits set by each tick
@@ -871,7 +984,43 @@ class ChannelRunner(threading.Thread):
     def stop(self):
         self.stop_event.set()
 
+    def handover(self, reason="stop"):
+        """This process stops leading the channel. Take no new request, give the
+        requests in flight HANDOVER_GRACE_S to finish, answer the rest with a
+        retryable module_error (error_type leader_handover), THEN let the lock go:
+        a standby takes over within seconds and STYD's retry is answered there.
+        The answers go before the lock, so they reach the hub before the next
+        leader's hello replaces this session. Idempotent: a second caller (the
+        runner's own shutdown while the exit hook hands over) waits for the first
+        to finish, so the lock never goes before the answers. Never raises."""
+        with self._handover_lock:
+            if self._handover_done:
+                return 0
+            self._handover_done = True
+            self.handing_over = True
+            self.stop_event.set()
+            answered = 0
+            try:
+                streams = list(self.all_streams)
+                for stream in streams:
+                    stream.stop()  # the pollers take no new batch
+                deadline = time.monotonic() + HANDOVER_GRACE_S
+                while self.executor is not None and self.executor.inflight and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                for stream in streams:
+                    answered += stream.answer_handover()
+            except Exception:
+                _logger.exception("STYD channel: handover could not answer every request")
+            finally:
+                self.release_lock()
+            if answered or reason != "stop":
+                _logger.info("STYD channel: pid=%s handed the channel over (%s); %d request(s) answered "
+                             "leader_handover", os.getpid(), reason, answered)
+            return answered
+
     def shutdown(self):
+        if self.lock_conn is not None:
+            self.handover("stop")
         self.stop_streams()
         if self.executor is not None:
             self.executor.shutdown(wait=False)
@@ -897,6 +1046,34 @@ def stop_runner(dbname):
         runner = _RUNNERS.pop(dbname, None)
     if runner:
         runner.stop()
+
+
+def _on_process_exit():
+    """This process exits (hosted Odoo replaces its cron worker after a few
+    minutes: Odoo's ``limit_time_worker_cron``, a normal exit). Every leader in
+    it hands the channel over: the requests it holds are answered
+    leader_handover (retryable) and the lock is let go at once, so a standby
+    process takes over within seconds. Standbys just stop."""
+    with _RUNNERS_LOCK:
+        runners = list(_RUNNERS.values())
+    for runner in runners:
+        try:
+            if runner.lock_conn is not None:
+                runner.handover("process_exit")
+            else:
+                runner.stop()
+        except Exception:
+            _logger.exception("STYD channel: handover at exit failed")
+
+
+# threading's exit hooks run when the interpreter starts to exit, before Python
+# waits for the executor's threads (concurrent.futures registers its own hook the
+# same way, earlier, and these hooks run last-registered first): the requests in
+# flight can still finish or be answered. ``atexit`` on a Python without it.
+try:
+    threading._register_atexit(_on_process_exit)
+except (AttributeError, RuntimeError):
+    atexit.register(_on_process_exit)
 
 
 # ---------------------------------------------------------------------------
