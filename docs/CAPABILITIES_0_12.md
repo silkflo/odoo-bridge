@@ -151,12 +151,12 @@ path.**
 - **Channel** (`access_mode: "member_rights"`): as the member STYD names (the pairing's owner when it
   names none), as for every model on the channel. A salesperson with "own documents only" sees their own
   lines in `sale.report`.
-- **HTTP routes** (`access_mode: "owner_rights"`, new): as the connector owner's own Odoo user
-  (`with_user`), not sudo. Refused with `model_not_allowed` ("This model is read as the connector
-  owner's own Odoo user: choose a connector owner (an active internal user) in the Bridge settings.")
-  when no owner is set, or the owner is the superuser, archived or a portal user. Every other model on
+- **HTTP routes** (`access_mode: "owner_rights"`, new): as the reporting user's own Odoo user
+  (`with_user`), not sudo. Refused with `model_not_allowed` ("This model is read as the reporting
+  user's own Odoo user: choose a reporting user (an active internal user, not the superuser) in Settings >
+  Speak To Your Database.") when no owner is set, or the owner is the superuser, archived or a portal user. Every other model on
   the HTTP routes stays `sudo_company_scoped`, unchanged.
-- No rights: HTTP 403 `access_denied` ("The connector owner's Odoo access rights do not allow this
+- No rights: HTTP 403 `access_denied` ("The reporting user's Odoo access rights do not allow this
   read." / on the channel "The member's Odoo access rights do not allow this read."); nothing is read.
   In `orm.models` such a model is listed with `allowed: false`.
 - Company scoping is unchanged (the reader's allowed companies, plus the bridge's `company_id` filter).

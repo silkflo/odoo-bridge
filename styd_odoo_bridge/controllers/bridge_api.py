@@ -224,7 +224,7 @@ class StydBridgeApi(http.Controller):
                 endpoint,
                 "denied",
                 "bridge_token_missing",
-                500,
+                409,
                 "Bridge token is not configured in Odoo settings.",
             )
             return {
@@ -232,7 +232,8 @@ class StydBridgeApi(http.Controller):
                 "response": self._error_response(
                     "bridge_token_missing",
                     "Bridge token is not configured in Odoo settings.",
-                    status=500,
+                    # A setup state, not a server error (0.12: 500 before).
+                    status=409,
                 ),
             }
 
@@ -409,7 +410,7 @@ class StydBridgeApi(http.Controller):
     # 0.12: sale.report, purchase.report and product.supplierinfo are read as the
     # connector owner's own Odoo user (no sudo): Odoo may refuse that user. Since
     # the token read modes, every model may be (the reporting user, or the member).
-    OWNER_ACCESS_DENIED_DETAIL = "The connector owner's Odoo access rights do not allow this read."
+    OWNER_ACCESS_DENIED_DETAIL = "The reporting user's Odoo access rights do not allow this read."
     MEMBER_ACCESS_DENIED_DETAIL = "The member's Odoo access rights do not allow this read."
 
     def _access_mode(self, model):

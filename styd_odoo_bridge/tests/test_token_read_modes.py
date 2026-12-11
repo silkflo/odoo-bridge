@@ -649,7 +649,7 @@ class TestTokenModesHttp(TokenModesCase, HttpCase):
             self.assertRefused(answer, 403, "bridge_disabled")
         # Turned back on by hand, the copy still has no token: the production token is refused.
         self.icp._icp_set("styd_odoo_bridge.enabled", "True")
-        self.assertRefused(self.call("/styd_bridge/v1/health"), 500, "bridge_token_missing")
+        self.assertRefused(self.call("/styd_bridge/v1/health"), 409, "bridge_token_missing")
 
     def test_27_nonces_expire_through_the_route(self):
         """A nonce is kept 300 s, longer than the 240 s its timestamp is accepted, then a

@@ -266,7 +266,7 @@ def check_member(su_env, member_uid, op, owner_uid):
         if not group or group not in user_groups(user):
             raise proto.ChannelError("member_not_allowed", "This Odoo user is not in the Speak To Your Database group.")
     if op in proto.OWNER_ONLY_OPS and member_uid != owner_uid:
-        raise proto.ChannelError("member_not_allowed", "Only the connector owner may run this read.")
+        raise proto.ChannelError("member_not_allowed", "Only the reporting user may run this read.")
     return user
 
 
