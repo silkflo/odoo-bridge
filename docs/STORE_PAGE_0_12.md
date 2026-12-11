@@ -150,3 +150,20 @@ the S11 version-drift check). U/ = `apps/api/src/` on universal-db-ai `origin/ma
 
 Not on the page, on purpose: per-person rights in As before; "only members can open the CSV" (S11 L5); any comparison
 with other modules.
+
+## Screenshots from the real install test (S12, 2026-12-11)
+
+Taken on Odoo 18 with fictional Northstar / demo data at 1600 px (`audits/S12_REAL_INSTALL_TEST.md` §7), added under
+`static/description/images/` and their slots opened:
+
+| Item | File | Note |
+|---|---|---|
+| 1 | `token-read-modes.png` | as taken |
+| 2 | `member-key-once.png` | the key was replaced with dots in the page before the capture; alt text says "hidden" |
+| 3 | `styd-member-key.png` | **not taken** (needs the STYD web app); its slot stays commented |
+| 4 | `discuss-v2-answer.png` | as taken. No ranking bars (the lab's answer had no ranking), so the alt text no longer names them, nor a CSV file |
+| 5 | `discuss-v2-csv.png` | as taken: "Showing 20 of 42 rows", the `table.csv` card. The "opened" picture of the audit is not added (Odoo 18 has no CSV preview; that image is a rendering of the file, not an Odoo screen); the alt text says what the image shows |
+| 6 | `connection-setup.png` (replaced) | "Reporting user" field, Bridge Enabled, Token Configured. The lab address on the Bridge Base URL line (`http://127.0.0.1:…`) is blurred, and the image ends under the Rotate Token / Revoke Token buttons. Alt text: "Reporting user" field, the outbound steps, Rotate / Revoke Token |
+
+Also (S12 L4): the IT card "Copies and uninstall" adds "The assistant's past chats stay in Discuss as history."
+The page still has no script and no style block, every `<img>` file exists, and the tags balance.
