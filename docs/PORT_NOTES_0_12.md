@@ -97,3 +97,38 @@ rule for attachments, so the docs say the CSV is protected like any other file s
 0 failed**. Every test run (a to d) 399 tests, 0 failed, 0 errors; (e) 78 default tests; (f) no ERROR / WARNING line
 from this module; every upgrade followed by 78 default tests, 0 failed. Fresh databases store `reporting_user`; the
 upgraded databases store no mode (read as before).
+
+## S12 real-install fixes (2026-12-11)
+
+Fixes for `audits/S12_REAL_INSTALL_TEST.md` (B1, B4, L2, L3, L4, L5). Made on 18.0 first; the same patch applies here with no change (same code, same tests). No version bump (0.12.0 is not
+released yet), no data change, no migration.
+
+- **B1, handover with no standby.** After a leader hands the channel over (its process exits, or the channel stops)
+  and lets the lock go, it triggers the keeper cron (`bridge_channel.wake_keeper`: an `ir.cron` trigger in a cursor
+  of its own, which Odoo announces with `NOTIFY cron_trigger` on commit), when the channel is still wanted. A cron
+  worker that runs no standby yet wakes at once, its keeper starts a runner and that runner takes the free lock.
+  Before: the next keeper run, about 60 s. With a single cron worker nothing changes (no other worker to wake).
+- **B4, Settings "Bridge Token" indicator.** `get_values` gives `styd_bridge_token_configured`, like the other
+  computed fields without dependencies: the form's first onchange showed it off while a token was configured.
+- **L2, wording.** "Connector owner" is now "Reporting user" in every text the module shows: the pairing screen's
+  box for an administrator (7 languages), the pairing `UserError`, the `access_denied` detail ("The reporting
+  user's Odoo access rights do not allow this read."), the channel's owner-only refusal, the snapshot errors and
+  the pairing field label. Codes are unchanged.
+- **L3, pairing banner time.** The banner and the request line give their zone: `2026-12-11 14:42 CET`, `... UTC`
+  for a user without a time zone, `... UTC+03` for a zone with no abbreviation. The table below stays in UTC.
+- **L5, status code.** The Bridge on with no token configured answers **409** `bridge_token_missing` (was 500),
+  same `error` string and detail, on every token route, `/health` included; the access-log row says 409.
+  The only status change of S12 (TOKEN_READ_MODES_0_12.md §5).
+- **L4, uninstall.** Nothing deleted: TOKEN_READ_MODES_0_12.md §6 says the assistant's past chats stay in Discuss
+  as history.
+- **Tests.** `tests/test_s12_fixes.py` (new): the indicator through the form's first onchange and `get_values`
+  (default) and through `Form(res.config.settings)` (deep); no "connector owner" left in a string the module shows
+  (default); the banner time with its zone (default); 409 through the routes (deep). `test_channel_handover.py`
+  test_05 (a handover wakes the keeper once, after the lock is gone) and test_06 (the wake is one keeper trigger,
+  due now; none when the Bridge is off); `test_pairing_ux.py` test_u20 checks the banner's zone;
+  `test_token_read_modes.py` test_26 expects 409. On the unpatched 18.0 tip these fail (10 failed or errored in
+  run (a)); with the fix they pass.
+
+**Release gate (S12, 2026-12-11).** The S10 command and image (`odoo:16.0@sha256:0f36a500…`, build 16.0.20250909, still the newest `odoo:16.0` on 2026-12-11), upgrades from store (16.0.0.11.2), 0.11.2 and `origin/release/0.11.1-16.0` (16.0.0.11.1): **GATE PASSED, 14 checks, 0 failed**. Every test run (a to d) 408 tests, 0 failed, 0 errors; (e) 83 default tests; (f) no ERROR / WARNING line from this module; every upgrade followed by 83 default tests, 0 failed.
+
+**B1 lab (2 cron workers, prefork).** Odoo 16 in prefork (2 HTTP, 2 cron workers), one active pairing, the leader recycled with SIGINT 4 s after it took over, so the other cron worker has run no keeper yet: a new leader 0.1 s after the handover line, three rounds out of three (0.1 / 0.1 / 0.1 s, twice in a cron worker the master had just started). The same lab on the unpatched 18.0 tip: 57.5 s and 60.1 s.

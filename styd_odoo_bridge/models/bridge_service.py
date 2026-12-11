@@ -438,14 +438,14 @@ class StydOdooBridgeService(models.AbstractModel):
         user_id = self._get_connector_owner_user_id(owner_uid)
         if not user_id:
             raise ValueError(
-                "Bridge connector owner is not configured. "
-                "Please set styd_odoo_bridge.connector_owner_user_id in Odoo settings."
+                "No reporting user is configured. "
+                "Choose one in Settings > Speak To Your Database."
             )
 
         user = self.env["res.users"].sudo().browse(user_id)
         if not user.exists():
             raise ValueError(
-                "Configured bridge connector owner user does not exist."
+                "The configured reporting user does not exist."
             )
 
         return user
