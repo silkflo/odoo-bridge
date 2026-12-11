@@ -24,7 +24,7 @@
                 <div class="oe_title">
                     <h1>Speak To Your Database &#8212; Connection Setup</h1>
                     <p class="text-muted">
-                        Enable the bridge and choose the connector owner, then connect this Odoo to
+                        Enable the bridge and choose the reporting user, then connect this Odoo to
                         Speak To Your Database. Recommended: the outbound connection, with no port to open.
                         The bridge token is under Advanced (token).
                     </p>
@@ -71,7 +71,7 @@
                     </p>
                     <ol>
                         <li>Set <strong>Bridge Enabled</strong> to Yes and choose a
-                            <strong>Connector Owner</strong>, then click <strong>Save Settings</strong>.</li>
+                            <strong>Reporting user</strong>, then click <strong>Save Settings</strong>.</li>
                         <li>Open <strong>Connect without opening a port</strong> and click
                             <strong>Show pairing code</strong>.</li>
                         <li>In Speak To Your Database, open <strong>Settings</strong> &#8594;
@@ -111,7 +111,7 @@
                     <p>To connect this Odoo instance to Speak To Your Database with a token:</p>
                     <ol>
                         <li>Set <strong>Bridge Enabled</strong> to Yes and choose a
-                            <strong>Connector Owner</strong>, then click <strong>Save Settings</strong>.</li>
+                            <strong>Reporting user</strong>, then click <strong>Save Settings</strong>.</li>
                         <li>Click <strong>Generate Token</strong> or <strong>Rotate Token</strong>,
                             then copy the token shown once.</li>
                         <li>Open <strong>Speak To Your Database</strong> &#8594;

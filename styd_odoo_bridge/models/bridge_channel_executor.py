@@ -21,7 +21,9 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from odoo import SUPERUSER_ID, api
+import psycopg2
+
+from odoo import SUPERUSER_ID, api, sql_db
 from odoo.exceptions import AccessError
 from odoo.modules.registry import Registry
 
@@ -38,6 +40,39 @@ AUDIT_DETAIL_MAX_LEN = 500
 USERS_SEARCH_MAX_LEN = 128
 
 ACCESS_DENIED_DETAIL = "The member's Odoo access rights do not allow this read."
+
+# ---------------------------------------------------------------------------
+# module_error: the module took a request but could not run it. STYD retries
+# the code (it is temporary). The message names one fixed error_type (never
+# data, never an exception's text), in words STYD logs as they are: letters,
+# spaces and ( ) _ : . only.
+#   leader_handover       this process stopped leading the channel while the
+#                         request was in flight (its cron worker was replaced,
+#                         or the channel stopped): another process takes over
+#                         within seconds, so the retry is answered there
+#   database_unavailable  the database connection failed before the op ran
+#   internal_error        anything else before the op ran
+# ---------------------------------------------------------------------------
+MODULE_ERROR = "module_error"
+ERROR_TYPE_HANDOVER = "leader_handover"
+ERROR_TYPE_DATABASE = "database_unavailable"
+ERROR_TYPE_INTERNAL = "internal_error"
+MODULE_ERROR_TYPES = (ERROR_TYPE_HANDOVER, ERROR_TYPE_DATABASE, ERROR_TYPE_INTERNAL)
+MODULE_ERROR_MESSAGE = "The module could not run this request (error_type: %s)."
+_DATABASE_ERRORS = (psycopg2.OperationalError, psycopg2.InterfaceError) + tuple(
+    e for e in (getattr(sql_db, "PoolError", None),) if isinstance(e, type))
+
+
+def module_error(error_type):
+    """The ``error`` object of a module_error result, with its fixed error_type."""
+    if error_type not in MODULE_ERROR_TYPES:
+        error_type = ERROR_TYPE_INTERNAL
+    return {"code": MODULE_ERROR, "message": MODULE_ERROR_MESSAGE % error_type}
+
+
+def module_error_type(exc):
+    """The fixed error_type of an exception raised before the op ran."""
+    return ERROR_TYPE_DATABASE if isinstance(exc, _DATABASE_ERRORS) else ERROR_TYPE_INTERNAL
 
 
 def icp_get(icp, key, default=False):
@@ -385,11 +420,15 @@ def discuss_read_guard(su_env, pairing_id, user, args):
 # ---------------------------------------------------------------------------
 # one request, end to end
 # ---------------------------------------------------------------------------
-def execute_request(dbname, pairing, fields, args, timeout_ms=None, registry=None):
+def execute_request(dbname, pairing, fields, args, timeout_ms=None, registry=None, handover=None):
     """Run a verified request envelope and return its result message (section 6.3).
 
     ``pairing``: the pairing snapshot (``pairing_id``, ``owner_uid``).
     ``fields``: the envelope's signed fields. ``args``: the parsed args_json.
+    ``handover``: a callable, true once this process stops leading the channel.
+    A request that fails while it is true (before the op ran, or with a 500 from
+    the op, which a stopping process can cause) answers module_error with the
+    error_type leader_handover: STYD retries it, and the next leader answers.
     """
     t0 = time.perf_counter()
     op = fields.get("op")
@@ -416,21 +455,30 @@ def execute_request(dbname, pairing, fields, args, timeout_ms=None, registry=Non
                 else:
                     env = api.Environment(cr, user.id, member_context(user))
                     status, body, rows, detail = _run_member_op(env, op, args, pairing.get("owner_uid"))
-        out.update(ok=True, status=status, body=body)
-        audit.update(
-            outcome="granted" if status == 200 else ("error" if status >= 500 else "denied"),
-            reason_code="ok" if status == 200 else (body.get("error") if isinstance(body, dict) else "error"),
-            http_status=status,
-            row_count=rows,
-            detail=detail,
-        )
+        if status >= 500 and _handing_over(handover):
+            # The op failed while this process was stopping: retryable, not the op's 500.
+            _logger.warning("STYD channel: %s answered %s during a leader handover (module_error, error_type=%s)",
+                            op, status, ERROR_TYPE_HANDOVER)
+            out.update(ok=False, error=module_error(ERROR_TYPE_HANDOVER))
+            audit.update(outcome="error", reason_code=MODULE_ERROR, detail=ERROR_TYPE_HANDOVER)
+        else:
+            out.update(ok=True, status=status, body=body)
+            audit.update(
+                outcome="granted" if status == 200 else ("error" if status >= 500 else "denied"),
+                reason_code="ok" if status == 200 else (body.get("error") if isinstance(body, dict) else "error"),
+                http_status=status,
+                row_count=rows,
+                detail=detail,
+            )
     except proto.ChannelError as exc:
         out.update(ok=False, error={"code": exc.code, "message": exc.message})
         audit.update(reason_code=exc.code)
     except Exception as exc:
-        _logger.warning("STYD channel: request failed before the op ran (op=%s, error_type=%s)", op, type(exc).__name__)
-        out.update(ok=False, error={"code": "module_error", "message": "The module could not run this request."})
-        audit.update(outcome="error", reason_code="module_error")
+        error_type = ERROR_TYPE_HANDOVER if _handing_over(handover) else module_error_type(exc)
+        _logger.warning("STYD channel: request failed before the op ran (op=%s, error_type=%s, exception=%s)",
+                        op, error_type, type(exc).__name__)
+        out.update(ok=False, error=module_error(error_type))
+        audit.update(outcome="error", reason_code=MODULE_ERROR, detail=error_type)
     out["exec_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
     write_audit(
         registry or Registry(dbname),
@@ -443,9 +491,23 @@ def execute_request(dbname, pairing, fields, args, timeout_ms=None, registry=Non
     return out
 
 
+def _handing_over(handover):
+    try:
+        return bool(handover and handover())
+    except Exception:
+        return False
+
+
 def refusal(request_id, code, message=None):
     """An ok:false result for a request the module did not run."""
     return {"t": "result", "id": request_id, "ok": False, "error": {"code": code, "message": message or code}, "exec_ms": 0.0}
+
+
+def handover_refusal(request_id):
+    """The answer to a request this process took but will not run or finish: it
+    stops leading the channel (module_error, error_type leader_handover)."""
+    error = module_error(ERROR_TYPE_HANDOVER)
+    return refusal(request_id, error["code"], error["message"])
 
 
 def write_audit(registry, op, member_uid, pairing_id, duration_ms, outcome, reason_code, http_status,
