@@ -41,14 +41,16 @@ DISCUSS_CHANNEL = "discuss.channel" if MAJOR >= 17 else "mail.channel"
 REVIEWED_PUBLIC = {
     "styd.odoo.bridge.setup.wizard": {"default_get"} | SETUP_ACTIONS,
     "styd.odoo.bridge.channel.wizard": {"default_get"} | CHANNEL_ACTIONS,
-    "res.config.settings": {"get_values", "set_values"},
+    # 0.12 token read modes: execute (a first member signing key) and Regenerate.
+    "res.config.settings": {"get_values", "set_values", "execute", "action_styd_bridge_regenerate_member_key"},
     # Odoo's own method, overridden only to refuse the assistant as the author.
     DISCUSS_CHANNEL: {"message_post"},
 }
 MODULE_MODELS = ["styd.odoo.bridge.service", "styd.odoo.bridge.orm", "styd.odoo.bridge.setup.wizard",
                  "res.config.settings", "styd.odoo.bridge.channel.wizard", "styd.odoo.bridge.channel",
                  "styd.odoo.bridge.pairing", "styd.odoo.bridge.channel.seen", "styd.odoo.bridge.access.log",
-                 "styd.discuss.question", "styd.discuss.inbox", "styd.discuss.welcome", DISCUSS_CHANNEL]
+                 "styd.discuss.question", "styd.discuss.inbox", "styd.discuss.welcome",
+                 "styd.odoo.bridge.member.key", DISCUSS_CHANNEL]
 if MAJOR >= 19:
     MODULE_MODELS.append("styd.odoo.bridge.status")
     REVIEWED_PUBLIC["styd.odoo.bridge.status"] = set(STATUS_ACTIONS)
@@ -67,7 +69,8 @@ FORMER_PUBLIC = {
 }
 # Tables with secrets, ids or logs: no read for anyone but the system.
 CLOSED_MODELS = ("styd.odoo.bridge.pairing", "styd.odoo.bridge.channel.seen", "styd.odoo.bridge.access.log",
-                 "styd.discuss.question", "styd.discuss.inbox", "styd.discuss.welcome")
+                 "styd.discuss.question", "styd.discuss.inbox", "styd.discuss.welcome",
+                 "styd.odoo.bridge.member.key")
 
 
 @tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
@@ -177,6 +180,11 @@ class TestRpcAccess(TransactionCase):
     def test_22_settings(self):
         self.assertRefused("res.config.settings", "get_values", self.ids_args("res.config.settings", "get_values"))
         self.assertRefused("res.config.settings", "set_values", [[]])
+        settings = self.env["res.config.settings"].create({})
+        self.assertRefused("res.config.settings", "execute", [settings.ids])
+        key_rows = self.env["styd.odoo.bridge.member.key"].sudo().search([])
+        self.assertRefused("res.config.settings", "action_styd_bridge_regenerate_member_key", [settings.ids])
+        self.assertEqual(self.env["styd.odoo.bridge.member.key"].sudo().search([]), key_rows, "no key made")
         self.assertEqual(self.get_icp("styd_odoo_bridge.enabled"), "True")
 
     def test_23_secret_tables_and_log(self):

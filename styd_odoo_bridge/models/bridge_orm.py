@@ -20,7 +20,14 @@ ORM_MEMBER_ACCESS_MODE = "member_rights"
 # to env.companies (the member's own).
 ORM_MEMBER_RIGHTS_CTX = "styd_bridge_member_rights"
 ORM_OWNER_CTX = "styd_bridge_connector_owner_uid"
-ORM_INTERNAL_CTX_KEYS = (ORM_MEMBER_RIGHTS_CTX, ORM_OWNER_CTX)
+# 0.12 token read modes (docs/TOKEN_READ_MODES_0_12.md), set ONLY from the entry
+# points' explicit ``owner_rights`` and ``token_path`` arguments, as the two above.
+# owner_rights: every model is read as the reporting user (the connector owner),
+# never sudo. token_path: the read came over the HTTP token path, where HR and
+# timesheet lines stay refused even when it runs as a member (per_member mode).
+ORM_OWNER_RIGHTS_CTX = "styd_bridge_owner_rights"
+ORM_TOKEN_PATH_CTX = "styd_bridge_token_path"
+ORM_INTERNAL_CTX_KEYS = (ORM_MEMBER_RIGHTS_CTX, ORM_OWNER_CTX, ORM_OWNER_RIGHTS_CTX, ORM_TOKEN_PATH_CTX)
 
 # Datetime values in search-read records, when a tz is applied (tz_aware_v1).
 ORM_TZ_DATETIME_FORMAT = "iso8601_offset"
@@ -411,15 +418,31 @@ class StydOdooBridgeOrm(models.AbstractModel):
         """True when the outbound channel runs this read as the member (no sudo)."""
         return bool(self.env.context.get(ORM_MEMBER_RIGHTS_CTX))
 
-    def _orm_mode(self, member_rights=False, owner_uid=None):
+    def _orm_owner_rights(self):
+        """True when the token path reads every model as the reporting user (no sudo)."""
+        return bool(self.env.context.get(ORM_OWNER_RIGHTS_CTX))
+
+    def _orm_token_path(self):
+        """True for a read of the HTTP token path (HR stays refused there in every mode)."""
+        return bool(self.env.context.get(ORM_TOKEN_PATH_CTX))
+
+    def _orm_hr_open(self):
+        """HR and timesheet lines are read only as the asking member, over the channel."""
+        return self._orm_member_rights() and not self._orm_token_path()
+
+    def _orm_mode(self, member_rights=False, owner_uid=None, owner_rights=False, token_path=False):
         """This model for one read, from the entry point's explicit arguments:
-        whatever the caller's context said about member rights or the owner is
-        replaced."""
+        whatever the caller's context said about member rights, the owner, owner
+        rights or the token path is replaced."""
         ctx = {k: v for k, v in self.env.context.items() if k not in ORM_INTERNAL_CTX_KEYS}
         if member_rights:
             ctx[ORM_MEMBER_RIGHTS_CTX] = True
         if owner_uid:
             ctx[ORM_OWNER_CTX] = int(owner_uid)
+        if owner_rights and not member_rights:
+            ctx[ORM_OWNER_RIGHTS_CTX] = True
+        if token_path or owner_rights:
+            ctx[ORM_TOKEN_PATH_CTX] = True
         return self.with_context(ctx)
 
     def _orm_owner_uid(self):
@@ -428,25 +451,27 @@ class StydOdooBridgeOrm(models.AbstractModel):
     def _orm_base(self, model_name):
         """The model to read: sudo for the HTTP routes, the member's own env for the channel.
         0.12: a model of ORM_OWN_RIGHTS_MODELS is never sudo: on the HTTP routes it is
-        read as the connector owner's own Odoo user."""
+        read as the connector owner's own Odoo user. With owner rights (the token
+        path's reporting_user mode) every model is read that way."""
         model = self.env[model_name]
         if self._orm_member_rights():
             return model
-        if model_name in ORM_OWN_RIGHTS_MODELS:
+        if model_name in ORM_OWN_RIGHTS_MODELS or self._orm_owner_rights():
             return model.with_user(self._orm_connector_owner())
         return model.sudo()
 
     def _orm_connector_owner(self):
-        """The connector owner the HTTP routes read ORM_OWN_RIGHTS_MODELS as: an active
-        internal user, never the superuser (whose reads skip every rule)."""
+        """The connector owner (Settings: "Reporting user") the HTTP routes read as
+        without sudo: an active internal user, never the superuser (whose reads skip
+        every rule)."""
         owner_id = self.env["styd.odoo.bridge.service"].sudo()._get_connector_owner_user_id()
         owner = self.env["res.users"].sudo().with_context(active_test=False).browse(owner_id or [])
         owner = owner.exists()
         if not owner or owner.id == SUPERUSER_ID or not owner.active or owner.share:
             raise StydOrmError(
                 "model_not_allowed",
-                "This model is read as the connector owner's own Odoo user: choose a connector owner "
-                "(an active internal user) in the Bridge settings.")
+                "This model is read as the reporting user's own Odoo user: choose a reporting user "
+                "(an active internal user, not the superuser) in Settings > Speak To Your Database.")
         return owner
 
     def _orm_check_read_access(self, base):
@@ -458,8 +483,9 @@ class StydOdooBridgeOrm(models.AbstractModel):
         if not isinstance(model_name, str):
             raise StydOrmError("model_not_allowed", "Model is not allowed by this bridge.")
         if model_name in ORM_HR_MODELS:
-            # HR only as the asking member, over the outbound channel.
-            if not self._orm_member_rights():
+            # HR only as the asking member, over the outbound channel (never on the
+            # token path, whatever its read mode).
+            if not self._orm_hr_open():
                 raise StydOrmError(
                     "model_not_allowed",
                     "HR is read over the outbound channel only, as the asking member's own Odoo user.")
@@ -552,7 +578,7 @@ class StydOdooBridgeOrm(models.AbstractModel):
         """True for a timesheet read (HR), which may go on; raise when refused."""
         if not self._orm_is_timesheet_read(model, domain):
             return False
-        if not self._orm_member_rights():
+        if not self._orm_hr_open():
             raise StydOrmError(
                 "model_not_allowed",
                 "Timesheet lines are read over the outbound channel only, as the asking member's own Odoo "
@@ -1082,12 +1108,12 @@ class StydOdooBridgeOrm(models.AbstractModel):
         keys = model._read_group(domain, ["__count"], group_by, limit=cap + 1, lazy=False)
         return len(keys) if len(keys) <= cap else "more than %d" % cap
 
-    def _orm_list_models(self, member_rights=False, owner_uid=None):
-        self = self._orm_mode(member_rights, owner_uid)  # this read's mode, from the arguments
+    def _orm_list_models(self, member_rights=False, owner_uid=None, owner_rights=False, token_path=False):
+        self = self._orm_mode(member_rights, owner_uid, owner_rights, token_path)  # this read's mode
         out = []
         # HR models are listed only over the channel (as the member); the
-        # sudo routes never list or read them.
-        names = self.MODEL_ALLOWLIST | ORM_HR_MODELS if self._orm_member_rights() else self.MODEL_ALLOWLIST
+        # token path never lists or reads them.
+        names = self.MODEL_ALLOWLIST | ORM_HR_MODELS if self._orm_hr_open() else self.MODEL_ALLOWLIST
         for model_name in sorted(names):
             if model_name not in self.env:
                 continue
@@ -1107,8 +1133,9 @@ class StydOdooBridgeOrm(models.AbstractModel):
             })
         return out
 
-    def _orm_model_fields(self, model_name, member_rights=False, owner_uid=None):
-        self = self._orm_mode(member_rights, owner_uid)  # this read's mode, from the arguments
+    def _orm_model_fields(self, model_name, member_rights=False, owner_uid=None, owner_rights=False,
+                          token_path=False):
+        self = self._orm_mode(member_rights, owner_uid, owner_rights, token_path)  # this read's mode
         self._orm_check_model(model_name)
         model = self._orm_base(model_name)
         self._orm_check_read_access(model)
@@ -1139,8 +1166,9 @@ class StydOdooBridgeOrm(models.AbstractModel):
         return out
 
     def _orm_search_read(self, model, domain=None, fields=None, limit=None, offset=None, order=None,
-                         tz=None, tz_mode=None, lang=None, company_ids=None, member_rights=False, owner_uid=None):
-        self = self._orm_mode(member_rights, owner_uid)  # this read's mode, from the arguments
+                         tz=None, tz_mode=None, lang=None, company_ids=None, member_rights=False, owner_uid=None,
+                         owner_rights=False, token_path=False):
+        self = self._orm_mode(member_rights, owner_uid, owner_rights, token_path)  # this read's mode
         self._orm_check_model(model)
         base = self._orm_base(model)
         self._orm_check_read_access(base)
@@ -1187,8 +1215,8 @@ class StydOdooBridgeOrm(models.AbstractModel):
 
     def _orm_read_group(self, model, domain=None, group_by=None, aggregates=None, limit=None, order=None,
                         tz=None, tz_mode=None, lang=None, company_ids=None, member_rights=False, owner_uid=None,
-                        offset=None, context_tz=None):
-        self = self._orm_mode(member_rights, owner_uid)  # this read's mode, from the arguments
+                        offset=None, context_tz=None, owner_rights=False, token_path=False):
+        self = self._orm_mode(member_rights, owner_uid, owner_rights, token_path)  # this read's mode
         self._orm_check_model(model)
         base = self._orm_base(model)
         self._orm_check_read_access(base)
