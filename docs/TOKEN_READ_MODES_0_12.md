@@ -16,17 +16,30 @@ every business read with Odoo's own access rights and record rules. Nothing on t
 |---|---|
 | System parameter | `styd_odoo_bridge.token_read_mode` |
 | Settings | Speak To Your Database > **Token path reads** |
-| Values | `sudo` (default), `reporting_user`, `per_member` |
-| Absent | `sudo`: an upgrade changes nothing, and a new install starts with `sudo` too |
+| Values | `sudo`, `reporting_user`, `per_member` |
+| New install | `reporting_user`: the install hook (`post_init_hook`) stores it when no mode is stored |
+| Absent | `sudo`: an upgrade from 0.11 runs no install hook and no migration changes the mode, so it keeps reading as before |
 | Any other value (set by hand) | read as `reporting_user` (never wider than what was chosen) |
+
+A new install therefore refuses every bridge token read but `/health` until an administrator chooses a reporting
+user (section 4, `reporting_user_missing`). The outbound channel and Discuss are unchanged: they read as the person
+who asks. After an uninstall (which deletes the module's parameters), a reinstall is a new install.
+
+In `sudo` mode (what an upgrade keeps) the token path reads as before, with three notes on upgrade from 0.11:
+
+1. `sale.report`, `purchase.report` and `product.supplierinfo` are read as the reporting user (no sudo); with no
+   usable reporting user they answer 400 `model_not_allowed`.
+2. Every token route reads in a read-only transaction stopped after 19 s (section 6); a longer read answers 504
+   `read_timeout`.
+3. The user directory and the user search list internal users only: portal users are no longer listed.
 
 The connector owner (`styd_odoo_bridge.connector_owner_user_id`) is labelled **Reporting user** in Settings
 and in the Connection Setup wizard. It is the same field and the same key.
 
 | Mode | Settings label | Business reads run as |
 |---|---|---|
-| `sudo` | As before: the reporting user's companies, without Odoo's rights | sudo, company-scoped (unchanged; 0.12's `sale.report`, `purchase.report`, `product.supplierinfo` as the reporting user, as before) |
-| `reporting_user` | With the reporting user's own Odoo rights | the reporting user, no sudo, every allowlisted model |
+| `sudo` | As before: the reporting user's companies, without Odoo's rights | sudo, company-scoped (what an upgrade keeps; 0.12's `sale.report`, `purchase.report`, `product.supplierinfo` as the reporting user) |
+| `reporting_user` | With the reporting user's own Odoo rights | the reporting user, no sudo, every allowlisted model (where a new install starts) |
 | `per_member` | With each person's own Odoo rights (signed requests) | the signed member, no sudo; the reporting user when the request names no member |
 
 Business reads are the four ORM routes: `POST /search-read` (the read and its `count`), `POST /read-group`
@@ -72,9 +85,12 @@ v1|<timestamp>|<nonce>|<METHOD>|<path>|<member_uid>|<sha256 hex of the raw body>
   `secrets.token_urlsafe(32)` stands for (the channel's rule for its pairing secret,
   `bridge_channel_protocol.secret_key`), and only that. A signature keyed with the UTF-8 bytes of the text
   itself is refused (401 `signature_invalid`, `signature=bad_signature` in the access log).
-- Fixed vector (a made-up key, the one STYD pins): key `q9Xh3Lr0bTnW7cZ2vYk5mP8sD1fG4jA6eR0uI3oK7wE`, timestamp
-  `1765360800`, nonce `n0nce-ABCDEFGHIJ_1234`, uid `7`, `GET /styd_bridge/v1/models` (no body) →
-  `ccafdba0b7fd58ab9987a987487eb509e73ffb7727f6d5dd641426cbddf4649b`.
+- Fixed vectors (a made-up key, the ones STYD pins): key `q9Xh3Lr0bTnW7cZ2vYk5mP8sD1fG4jA6eR0uI3oK7wE`, timestamp
+  `1765360800`, nonce `n0nce-ABCDEFGHIJ_1234`, uid `7`:
+  - `GET /styd_bridge/v1/models` (no body) → `ccafdba0b7fd58ab9987a987487eb509e73ffb7727f6d5dd641426cbddf4649b`;
+  - `POST /styd_bridge/v1/search-read`, body `{"model":"sale.order","domain":[],"fields":["name"],"limit":5}`
+    (body hash `2b38f7f07871038411c5f23dbecab9f089d5f3e0ecfc8dd1cb270ae56a6337f0`) →
+    `f9d422bac4b989de40f91e0de4d5f508296a1b1552e50f3e453e8093ecfb7909`.
 
 Checks, in order (module code: `models/bridge_token_signature.py`, `controllers/bridge_api.py`):
 
@@ -88,8 +104,10 @@ Checks, in order (module code: `models/bridge_token_signature.py`, `controllers/
    parameter was changed by hand, member reads are refused): else **403 `member_not_allowed`**.
 4. The channel's `check_member`: an existing, active, internal (`share` false) user, not the superuser, in
    `Speak To Your Database: member`. Else **403 `member_not_allowed`**.
-5. A member in `base.group_system` (an Odoo administrator) is never refused and never elevated: the read runs
-   as the **reporting user** instead, with `access_mode` `owner_rights`.
+5. A member in `base.group_system` (an Odoo administrator) is not refused, and reads as the reporting user,
+   never above it: the read runs as the **reporting user** instead, and every route answers `access_mode`
+   `owner_rights` (the report models included), so STYD knows the read was not the asker's own. An
+   administrator therefore gets the reporting user's rows and companies, which may be fewer than their own.
 6. Otherwise the read runs exactly like the channel's member op: `api.Environment(cr, uid,
    member_context(user))` (the member's companies, default company first, lang and tz), `member_rights=True`,
    no sudo. Response `access_mode`: **`member_rights`**. `company_ids` outside the member's companies answers
@@ -109,13 +127,15 @@ Member headers sent in `sudo` or `reporting_user` mode are ignored.
   only; never again. **Regenerate** makes a new key: the old one is refused at once.
 - Only Odoo administrators see Settings or regenerate the key (`_styd_bridge_check_admin`).
 - A neutralized copy of the database (`neutralize.sql`) loses the key: signed member reads are refused there
-  until an administrator regenerates one.
+  until an administrator regenerates one. It also loses the bearer token and the Bridge is turned off there
+  (section 6).
 
 ## 4. The reporting user (both non-sudo modes)
 
 | Reporting user | Answer |
 |---|---|
-| not set, the superuser, archived, or a portal user | **400 `reporting_user_invalid`** on search-read, read-group and fields (an administrator member in `per_member` too, since they read as the reporting user); `/models` lists every model with `allowed: false` |
+| not chosen (`styd_odoo_bridge.connector_owner_user_id` empty), as on a new install | **400 `reporting_user_missing`**, detail `Choose a reporting user in Settings > Speak To Your Database.`, on **every token route but `/health`**: the four business routes (`/models` included) and `/security/snapshot`, `/users/directory`, `/users/search`, `/capabilities`; in `per_member` too, signed or not. Never read in another mode. `/health` answers, with `token_read_mode` |
+| the superuser, archived, or a portal user | **400 `reporting_user_invalid`** on search-read, read-group and fields (an administrator member in `per_member` too, since they read as the reporting user); `/models` lists every model with `allowed: false` |
 | "Only members of the STYD group" on and the user is outside `Speak To Your Database: member` | **403 `reporting_user_not_in_group`** on the four routes |
 | in `base.group_system` | allowed; Settings shows a warning |
 
@@ -129,21 +149,28 @@ Member headers sent in `sudo` or `reporting_user` mode are ignored.
 | 403 | `member_not_allowed` | per_member: the signed member may not be read as (section 3) |
 | 403 | `reporting_user_not_in_group` | non-sudo modes: restriction on, reporting user outside the group |
 | 403 | `access_denied` | Odoo refused the read (`AccessError`), as the reporting user or the member |
-| 400 | `reporting_user_invalid` | non-sudo modes: no usable reporting user (section 4); not on `/models` |
+| 400 | `reporting_user_missing` | non-sudo modes: no reporting user chosen (section 4); every route but `/health`. Detail: `Choose a reporting user in Settings > Speak To Your Database.` |
+| 400 | `reporting_user_invalid` | non-sudo modes: the reporting user is unusable (section 4); not on `/models` |
 | 400 | `model_not_allowed` | not allowlisted, HR, timesheet lines; in `sudo` mode, `sale.report`, `purchase.report` or `product.supplierinfo` with no usable reporting user (0.12, unchanged) |
 | 400 | `model_not_installed`, `field_not_allowed`, `domain_invalid`, `operator_not_allowed`, `order_invalid`, `limit_exceeded`, `company_invalid`, `tz_invalid`, `lang_invalid` | unchanged validators |
-| 504 | `read_timeout` | every mode: the read was stopped by the 19 s statement timeout (PostgreSQL `query_canceled`) |
+| 504 | `read_timeout` | every mode: the read was stopped by the 19 s statement timeout (PostgreSQL `query_canceled`); the five metadata routes answer it too |
 | 500 | `orm_error` | anything else |
 
 Every refusal body is `{"ok": false, "error": "<code>", "detail": "<fixed sentence>"}`.
 
 ## 6. Every mode
 
-- **Read-only transaction and statement timeout.** The four business routes read in a fresh cursor whose
+- **Read-only transaction and statement timeout.** Every token route reads in a fresh cursor whose
   transaction PostgreSQL keeps read-only (`SET TRANSACTION READ ONLY`), with a local statement timeout of
-  19 s, always rolled back: the channel's `readonly_cursor` and `statement_timeout_ms`. This applies in
-  `sudo` mode too.
-- **Access log.** Token rows carry the Odoo user the read ran as in `member_uid` (the reporting user or the
+  19 s, always rolled back: the channel's `readonly_cursor` and `statement_timeout_ms`. That is the four
+  business routes and the five metadata routes (`/health`, `/security/snapshot`, `/users/directory`,
+  `/users/search`, `/capabilities`), in every mode, `sudo` included. Before the read, only the token check
+  reads the module's settings on the request's cursor; the access-log row and the nonce are written on their
+  own cursors.
+- **Access log.** Every token route writes one row. A refusal before the token is known (`unauthorized`,
+  `bridge_disabled`, `bridge_token_missing`) is logged at most once a minute per source IP and reason: the
+  repeats within that minute are counted on that row (`repeat_count`, "Repeats"). Rows older than 90 days are
+  deleted by Odoo's daily autovacuum. Token rows carry the Odoo user the read ran as in `member_uid` (the reporting user or the
   member), or the user refused (`member_not_allowed`, `reporting_user_not_in_group`); `0` for a sudo read and
   for a refused signature (an unverified uid is never logged as a reader). An administrator member read as the reporting user
   adds `member=<uid> read_as=reporting_user` to `detail`; a refused signature adds `signature=<reason>`.
@@ -153,6 +180,12 @@ Every refusal body is `{"ok": false, "error": "<code>", "detail": "<fixed senten
   (`bridge_service._directory_domain`, one rule for both): portal users are never listed, on either path.
 - **HR stays refused** on the token path in every mode, also when the read runs as a member: HR models and
   timesheet lines answer 400 `model_not_allowed`, and `/models` never lists them (`bridge_orm.ORM_TOKEN_PATH_CTX`).
+- **A neutralized copy** (`neutralize.sql`, Odoo 16 and later) never answers the production token:
+  `styd_odoo_bridge.enabled` is set to `False` and `styd_odoo_bridge.token_hash` and `styd_odoo_bridge.token`
+  are deleted, besides the member key and the channel pairings. Turned back on by hand, the copy answers
+  `bridge_token_missing` until an administrator generates a new token there.
+- **Uninstall** deletes every `styd_odoo_bridge.*` system parameter (`uninstall_hook`): a reinstall starts with
+  the Bridge off, no token, the default mode and no reporting user.
 - **`/health`** (HTTP route) adds `token_owner_rights_v1` and `token_member_rights_v1` to `supported_features`,
   a key `"token_read_mode": "sudo" | "reporting_user" | "per_member"` and a key
   `"styd_group_restricted": true | false` ("Only members of the STYD group", in every mode). The channel's
@@ -161,7 +194,8 @@ Every refusal body is `{"ok": false, "error": "<code>", "detail": "<fixed senten
 ## 7. What stays sudo
 
 - The metadata routes: `/health`, `/security/snapshot`, `/users/directory`, `/users/search`, `/capabilities`
-  (no business records; the directory needs other users' groups, which only Access Rights can read).
+  (no business records; the directory needs other users' groups, which only Access Rights can read). They
+  read with sudo, in the read-only transaction with the statement timeout of section 6.
 - The token check, the reading of the module's own settings, the access-log write and the nonce store.
 - Odoo's own many2one labels: `[id, display_name]` in a record or a group is computed by Odoo with sudo
   (`Many2one.convert_to_read`), as in Odoo's own list views. It is not record data the module adds.
@@ -226,9 +260,18 @@ the three modes end to end through the routes (deep tests, `styd_bridge_deep`): 
 with "own documents" as reporting user, a custom record rule, `access_denied`, `field_not_allowed` for a
 `groups=` field, `company_invalid`, HR refused, unusable reporting users, the group restriction, the access-log
 uid, signed members and their own rules, bad / expired / replayed signatures (a signature keyed with the key's
-text refused, STYD's fixed vector), members who may not be read as, an administrator member, key regeneration,
-Settings, the user directory (the channel's too), `reporting_user_invalid` in both non-sudo modes,
-`read_timeout`, and `styd_group_restricted` in `/health`.
+text refused, STYD's GET and POST vectors), members who may not be read as, an administrator member
+(`owner_rights` on every route, the report models included), a member only in another company reading without
+`company_ids`, a neutralized copy (member key gone, Bridge off, token refused), nonce expiry through the route,
+the access log's throttle and retention, key regeneration, Settings, the user directory (the channel's too),
+`reporting_user_invalid` and `reporting_user_missing` (every route but `/health`) in both non-sudo modes,
+`read_timeout` in the three modes, the metadata routes'
+read-only transaction and timeout, and `styd_group_restricted` in `/health`. `test_hardening.py` (deep):
+`neutralize.sql` (pairings, member key, Bridge switch, token), the uninstall hook (no `styd_odoo_bridge.*`
+parameter left, the hooks reachable on the package as Odoo calls them), and the install hook (a new install
+stores `reporting_user`; a stored mode is kept; the upgrade guards store none, so an upgrade from 0.11 reads as
+`sudo`). The default test `test_03_install_and_upgrade_mode` logs the stored mode: the release gate's fresh
+databases show `reporting_user`, its upgraded ones none (`sudo`).
 
 `styd_odoo_bridge/tests/test_channel_handover.py` (deep): a standby taking over within seconds; a leader switch
 during a request (the request answered `leader_handover`, once, before the lock goes; the next one answered by the

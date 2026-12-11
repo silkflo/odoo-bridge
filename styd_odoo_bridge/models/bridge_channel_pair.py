@@ -314,10 +314,11 @@ class StydOdooBridgeChannelWizard(models.TransientModel):
 
     owner_user_id = fields.Many2one(
         comodel_name="res.users",
-        string="Connector owner",
+        string="Reporting user",  # the connector owner, as in Settings and Connection Setup since 0.12
         domain="[('share', '=', False)]",
         help="STYD reads as this Odoo user for its members who are not linked to an Odoo "
-             "user, and only this user may read the user directory and the schema.",
+             "user, and only this user may read the user directory and the schema. A dedicated "
+             "read-only user is best.",
     )
     pairing_choice = fields.Selection(selection="_selection_pairings", string="Pairing")
     pairings_html = fields.Html(compute="_compute_page", sanitize=False)

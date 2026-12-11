@@ -33,7 +33,7 @@
 
                         <setting
                             string="Reporting user"
-                            help="The Odoo user Speak To Your Database reads as on the bridge token when the token path reads with Odoo's own rights. Give it the rights answers may use; a dedicated read-only user is best. Its companies are the companies the token path reads."
+                            help="The Odoo user Speak To Your Database reads as on the bridge token. A dedicated read-only user is best: give it only the read rights answers may use. Its companies are the companies the token path reads."
                             id="styd_bridge_connector_owner_setting"
                         >
                             <field
@@ -42,6 +42,13 @@
                                 domain="[('share', '=', False)]"
                             />
                             <field name="styd_bridge_reporting_user_is_admin" invisible="1"/>
+                            <div class="alert alert-warning mt-2 mb-0" role="alert"
+                                 id="styd_bridge_reporting_user_missing_warning"
+                                 invisible="styd_bridge_connector_owner_user_id or styd_bridge_token_read_mode == 'sudo'">
+                                <strong>Choose a reporting user.</strong>
+                                Until one is chosen, every read over the bridge token is refused. The outbound
+                                connection and Discuss are not affected.
+                            </div>
                             <field name="styd_bridge_reporting_user_outside_group" invisible="1"/>
                             <div class="alert alert-warning mt-2 mb-0" role="alert"
                                  id="styd_bridge_reporting_user_admin_warning"
