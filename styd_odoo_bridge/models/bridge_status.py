@@ -31,7 +31,7 @@ class StydOdooBridgeStatus(models.TransientModel):
         compute="_compute_status",
     )
     connector_owner_display = fields.Char(
-        string="Connector Owner",
+        string="Reporting user",  # the connector owner, as in Settings since 0.12
         compute="_compute_status",
     )
     bridge_version = fields.Char(string="Bridge Version", compute="_compute_status")

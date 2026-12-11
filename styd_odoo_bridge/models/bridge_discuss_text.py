@@ -504,13 +504,13 @@ MESSAGES = {
         "pt": "Aprovado automaticamente: mesmo e-mail verificado.",
     },
     "page_owner_admin": {
-        "en": "The connector owner is an Odoo administrator. A dedicated Odoo user with only the access it needs is safer.",
-        "fr": "Le propriétaire du connecteur est administrateur Odoo. Un utilisateur Odoo dédié, avec juste les accès nécessaires, est plus sûr.",
-        "es": "El propietario del conector es administrador de Odoo. Un usuario de Odoo dedicado, solo con los accesos necesarios, es más seguro.",
-        "de": "Der Connector-Eigentümer ist Odoo-Administrator. Ein eigener Odoo-Benutzer mit nur den nötigen Rechten ist sicherer.",
-        "it": "Il proprietario del connettore è amministratore Odoo. Un utente Odoo dedicato, con solo gli accessi necessari, è più sicuro.",
-        "nl": "De eigenaar van de connector is Odoo-beheerder. Een aparte Odoo-gebruiker met alleen de nodige rechten is veiliger.",
-        "pt": "O proprietário do conector é administrador do Odoo. Um utilizador do Odoo dedicado, só com os acessos necessários, é mais seguro.",
+        "en": "The reporting user is an Odoo administrator. A dedicated Odoo user with only the access it needs is safer.",
+        "fr": "L'utilisateur de reporting est administrateur Odoo. Un utilisateur Odoo dédié, avec juste les accès nécessaires, est plus sûr.",
+        "es": "El usuario de informes es administrador de Odoo. Un usuario de Odoo dedicado, solo con los accesos necesarios, es más seguro.",
+        "de": "Der Berichtsbenutzer ist Odoo-Administrator. Ein eigener Odoo-Benutzer mit nur den nötigen Rechten ist sicherer.",
+        "it": "L'utente di reporting è amministratore Odoo. Un utente Odoo dedicato, con solo gli accessi necessari, è più sicuro.",
+        "nl": "De rapportagegebruiker is Odoo-beheerder. Een aparte Odoo-gebruiker met alleen de nodige rechten is veiliger.",
+        "pt": "O utilizador de relatórios é administrador do Odoo. Um utilizador do Odoo dedicado, só com os acessos necessários, é mais seguro.",
     },
     # A pairing STYD does not know any more (an archived connection, a restore):
     # a warning on the pairing screen, never "Connected".

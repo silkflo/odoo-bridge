@@ -77,7 +77,7 @@
                             <tr>
                                 <td><code>/styd_bridge/v1/security/snapshot</code></td>
                                 <td>GET</td>
-                                <td>Security scope snapshot for the configured connector owner.</td>
+                                <td>Security scope snapshot for the configured reporting user.</td>
                                 <td>Required</td>
                             </tr>
                             <tr>
@@ -107,7 +107,7 @@
                         <div class="col-lg-6">
                             <p><strong>What the bridge can read today:</strong></p>
                             <ul>
-                                <li>Security snapshot (connector-owner scope and access flags)</li>
+                                <li>Security snapshot (reporting user scope and access flags)</li>
                                 <li>Odoo user directory (active users + rights summary)</li>
                                 <li>User search (login / name / email)</li>
                                 <li>Capability snapshot (modules, models, fields, relations)</li>

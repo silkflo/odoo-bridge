@@ -14,7 +14,8 @@ Shape (Bridge channel protocol, version 1):
     run;
   * a leader that stops (its process exits, or the channel stops) answers the
     requests it still holds with a retryable ``module_error`` (error_type
-    ``leader_handover``) before it lets the lock go;
+    ``leader_handover``) before it lets the lock go, then triggers the keeper
+    cron, so a cron worker with no standby yet takes over within seconds too;
   * the leader runs one ``PairingStream`` per active pairing: a hello, then two
     long-polls outstanding over HTTPS with ``requests``, with backoff and jitter,
     and the hub's clock offset;
@@ -1016,6 +1017,12 @@ class ChannelRunner(threading.Thread):
             if answered or reason != "stop":
                 _logger.info("STYD channel: pid=%s handed the channel over (%s); %d request(s) answered "
                              "leader_handover", os.getpid(), reason, answered)
+            # After the lock: another process may be running no standby yet (a
+            # cron worker just started sleeps up to a minute before its first
+            # keeper run). The trigger wakes a cron worker now, its keeper starts
+            # a runner there and that runner takes the free lock: a new leader in
+            # seconds, not at the next keeper run.
+            wake_keeper(self.dbname, self._registry)
             return answered
 
     def shutdown(self):
@@ -1039,6 +1046,23 @@ def ensure_runner(dbname):
         _RUNNERS[dbname] = runner
         runner.start()
         return "started"
+
+
+def wake_keeper(dbname, registry=None):
+    """Ask a cron worker to run the keeper now (an ``ir.cron`` trigger, which
+    Odoo announces with ``NOTIFY cron_trigger`` on commit). Called by a leader
+    that hands the channel over, in its own cursor. Does nothing when the
+    channel is not wanted (Bridge off, no pairing, module gone). Never raises."""
+    try:
+        with (registry or Registry(dbname)).cursor() as cr:
+            env = api.Environment(cr, SUPERUSER_ID, {})
+            if "styd.odoo.bridge.channel" not in env:
+                return False
+            return env["styd.odoo.bridge.channel"]._wake_after_handover()
+    except Exception as exc:
+        _logger.info("STYD channel: pid=%s could not wake the keeper after a handover (%s); it runs within a "
+                     "minute", os.getpid(), type(exc).__name__)
+        return False
 
 
 def stop_runner(dbname):
@@ -1111,6 +1135,14 @@ class StydOdooBridgeChannel(models.AbstractModel):
         if cron:
             cron.sudo()._trigger()
         return bool(cron)
+
+    @api.model
+    def _wake_after_handover(self):
+        """The leader let the channel go: run the keeper now in some cron worker,
+        when the channel is still wanted. True when a trigger was added."""
+        if not self._channel_wanted():
+            return False
+        return self._trigger_keeper()
 
     def _register_hook(self):
         """At boot: ask a cron runner to run the keeper now instead of within a

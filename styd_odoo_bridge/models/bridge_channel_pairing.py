@@ -87,7 +87,7 @@ class StydOdooBridgePairing(models.Model):
     db_uuid = fields.Char(copy=False, readonly=True)
     db_create_date = fields.Char(copy=False, readonly=True)
     owner_uid = fields.Integer(
-        string="Connector owner uid",
+        string="Reporting user uid",
         help="Odoo user id STYD sends for members not linked to an Odoo user, and the "
              "only uid the owner-only reads (directory, snapshot, capabilities) run for.",
     )
