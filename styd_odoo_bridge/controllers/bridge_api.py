@@ -172,7 +172,12 @@ class StydBridgeApi(http.Controller):
             # top-level odoo.registry(), so we use request.env.registry.
             with request.env.registry.cursor() as cr:
                 env = api.Environment(cr, SUPERUSER_ID, {})
-                env["styd.odoo.bridge.access.log"].sudo().create(values)
+                Log = env["styd.odoo.bridge.access.log"].sudo()
+                # A refusal before the token is known (anyone on the internet can
+                # cause one) is logged at most once a minute per source IP and
+                # reason; the repeats are counted on that row.
+                if reason_code not in Log.THROTTLED_REASONS or not Log._count_repeat(reason_code, source_ip):
+                    Log.create(values)
                 cr.commit()
         except Exception:
             # Best-effort: never break the bridge response, but surface the
@@ -278,6 +283,38 @@ class StydBridgeApi(http.Controller):
     def _build_user_search_payload(self, service, query):
         return service._build_user_search_payload(query)
 
+    def _run_meta(self, endpoint, failure_code, build, reraise=False, needs_reporting_user=True):
+        """One metadata route (/health, /security/snapshot, /users/directory,
+        /users/search, /capabilities), once the token is checked: ``build(service)``
+        runs like a business read, in a fresh cursor whose transaction PostgreSQL
+        keeps read-only, with the same statement timeout (19 s), always rolled
+        back. The service is sudo, as before, without the internal context keys.
+        In reporting_user and per_member modes with no reporting user chosen, every
+        route but /health is refused (reporting_user_missing)."""
+        if needs_reporting_user and self._get_service()._reporting_user_missing():
+            return self._refuse(endpoint, self._missing_refusal())
+        try:
+            with readonly_cursor(request.env.registry, proto.statement_timeout_ms(None)) as cr:
+                ctx = {k: v for k, v in request.env.context.items() if k not in ORM_INTERNAL_CTX_KEYS}
+                service = api.Environment(cr, request.env.uid, ctx)["styd.odoo.bridge.service"].sudo()
+                payload = build(service)
+                # Serialised before the cursor closes: nothing is read after it.
+                response = self._json_response(payload, status=200)
+        except DirectoryPageError as exc:
+            self._audit_log(endpoint, "denied", exc.code, 400)
+            return self._error_response(exc.code, exc.message, status=400)
+        except psycopg2.errors.QueryCanceled:
+            _logger.warning("STYD bridge: %s stopped by the statement timeout", endpoint)
+            self._audit_log(endpoint, "error", "read_timeout", 504)
+            return self._error_response("read_timeout", self.READ_TIMEOUT_DETAIL, status=504)
+        except Exception as exc:
+            self._audit_log(endpoint, "error", failure_code, 500, str(exc))
+            if reraise:
+                raise
+            return self._error_response(failure_code, str(exc), status=500)
+        self._audit_log(endpoint, "granted", "ok", 200)
+        return response
+
     @http.route(
         "/styd_bridge/v1/health",
         type="http",
@@ -291,18 +328,11 @@ class StydBridgeApi(http.Controller):
         if not access["ok"]:
             return access["response"]
 
-        service = self._get_service()
-
-        try:
-            payload = service._build_health_payload(token_path=True)
-        except Exception as exc:
-            # Preserve the original behaviour (no JSON error shape existed here),
-            # but record the failure before re-raising.
-            self._audit_log(endpoint, "error", "health_build_failed", 500, str(exc))
-            raise
-
-        self._audit_log(endpoint, "granted", "ok", 200)
-        return self._json_response(payload, status=200)
+        # No JSON error shape existed here: a failure is logged, then re-raised. /health
+        # answers even with no reporting user, so STYD can read the mode.
+        return self._run_meta(endpoint, "health_build_failed",
+                              lambda service: service._build_health_payload(token_path=True), reraise=True,
+                              needs_reporting_user=False)
 
     @http.route(
         "/styd_bridge/v1/security/snapshot",
@@ -317,20 +347,8 @@ class StydBridgeApi(http.Controller):
         if not access["ok"]:
             return access["response"]
 
-        service = self._get_service()
-
-        try:
-            payload = service._build_security_snapshot_payload()
-        except Exception as exc:
-            self._audit_log(endpoint, "error", "snapshot_build_failed", 500, str(exc))
-            return self._error_response(
-                "snapshot_build_failed",
-                str(exc),
-                status=500,
-            )
-
-        self._audit_log(endpoint, "granted", "ok", 200)
-        return self._json_response(payload, status=200)
+        return self._run_meta(endpoint, "snapshot_build_failed",
+                              lambda service: service._build_security_snapshot_payload())
 
     @http.route(
         "/styd_bridge/v1/users/directory",
@@ -345,24 +363,9 @@ class StydBridgeApi(http.Controller):
         if not access["ok"]:
             return access["response"]
 
-        service = self._get_service()
-
-        try:
-            payload = service._build_user_directory_snapshot_payload(
-                cursor=kwargs.get("cursor"), limit=kwargs.get("limit"))
-        except DirectoryPageError as exc:
-            self._audit_log(endpoint, "denied", exc.code, 400)
-            return self._error_response(exc.code, exc.message, status=400)
-        except Exception as exc:
-            self._audit_log(endpoint, "error", "user_directory_build_failed", 500, str(exc))
-            return self._error_response(
-                "user_directory_build_failed",
-                str(exc),
-                status=500,
-            )
-
-        self._audit_log(endpoint, "granted", "ok", 200)
-        return self._json_response(payload, status=200)
+        return self._run_meta(endpoint, "user_directory_build_failed",
+                              lambda service: service._build_user_directory_snapshot_payload(
+                                  cursor=kwargs.get("cursor"), limit=kwargs.get("limit")))
 
     @http.route(
         "/styd_bridge/v1/users/search",
@@ -377,21 +380,9 @@ class StydBridgeApi(http.Controller):
         if not access["ok"]:
             return access["response"]
 
-        service = self._get_service()
         query = kwargs.get("q")
-
-        try:
-            payload = self._build_user_search_payload(service, query)
-        except Exception as exc:
-            self._audit_log(endpoint, "error", "user_search_failed", 500, str(exc))
-            return self._error_response(
-                "user_search_failed",
-                str(exc),
-                status=500,
-            )
-
-        self._audit_log(endpoint, "granted", "ok", 200)
-        return self._json_response(payload, status=200)
+        return self._run_meta(endpoint, "user_search_failed",
+                              lambda service: self._build_user_search_payload(service, query))
 
     @http.route(
         "/styd_bridge/v1/capabilities",
@@ -406,20 +397,8 @@ class StydBridgeApi(http.Controller):
         if not access["ok"]:
             return access["response"]
 
-        service = self._get_service()
-
-        try:
-            payload = service._build_capability_snapshot_payload()
-        except Exception as exc:
-            self._audit_log(endpoint, "error", "capability_snapshot_build_failed", 500, str(exc))
-            return self._error_response(
-                "capability_snapshot_build_failed",
-                str(exc),
-                status=500,
-            )
-
-        self._audit_log(endpoint, "granted", "ok", 200)
-        return self._json_response(payload, status=200)
+        return self._run_meta(endpoint, "capability_snapshot_build_failed",
+                              lambda service: service._build_capability_snapshot_payload())
 
     # ------------------------------------------------------------------
     # Read-only ORM endpoints (Phase 5B MVP)
@@ -457,6 +436,15 @@ class StydBridgeApi(http.Controller):
         "No usable reporting user: choose an active internal user, not the superuser, in "
         "Settings > Speak To Your Database.")
     READ_TIMEOUT_DETAIL = "The read took longer than the statement timeout and was stopped."
+    REPORTING_USER_MISSING_DETAIL = "Choose a reporting user in Settings > Speak To Your Database."
+
+    def _missing_refusal(self):
+        return TokenReadRefused("reporting_user_missing", self.REPORTING_USER_MISSING_DETAIL, 400)
+
+    def _refuse(self, endpoint, refused, detail=None):
+        detail = " ".join(d for d in (detail, refused.log_detail) if d) or None
+        self._audit_log(endpoint, "denied", refused.code, refused.status, detail, member_uid=refused.member_uid)
+        return self._error_response(refused.code, refused.message, status=refused.status)
 
     def _su_env(self):
         return api.Environment(request.env.cr, SUPERUSER_ID, {})
@@ -473,6 +461,10 @@ class StydBridgeApi(http.Controller):
         mode = service._get_token_read_mode()
         if mode == "sudo":
             return TokenReadPlan("sudo")
+        if service._reporting_user_missing():
+            # No reporting user chosen yet (a new install starts in reporting_user):
+            # refused, signed or not, never read in another mode.
+            raise self._missing_refusal()
         log_detail = None
         if mode == "per_member":
             raw_uid = request.httprequest.headers.get(tsig.HEADER_MEMBER_UID)
@@ -480,8 +472,8 @@ class StydBridgeApi(http.Controller):
                 user = self._signed_member(service, raw_uid.strip(), op)
                 if not service._is_odoo_admin(user):
                     return TokenReadPlan("member", uid=user.id, user=user)
-                # An administrator is never refused and never elevated: the read
-                # runs as the reporting user instead.
+                # An administrator is not refused, and reads as the reporting user,
+                # never above it: every route then answers access_mode owner_rights.
                 log_detail = "member=%d read_as=reporting_user" % user.id
         owner = self._reporting_user()
         if owner is None:
@@ -574,9 +566,7 @@ class StydBridgeApi(http.Controller):
         try:
             plan = self._read_plan(op)
         except TokenReadRefused as refused:
-            detail = " ".join(d for d in (model_detail, refused.log_detail) if d) or None
-            self._audit_log(endpoint, "denied", refused.code, refused.status, detail, member_uid=refused.member_uid)
-            return self._error_response(refused.code, refused.message, status=refused.status)
+            return self._refuse(endpoint, refused, model_detail)
         try:
             with readonly_cursor(request.env.registry, proto.statement_timeout_ms(None)) as cr:
                 orm, mode_kwargs = self._plan_orm(cr, plan)

@@ -140,10 +140,11 @@ class ResConfigSettings(models.TransientModel):
         string="Answer mentions in the channel",
         config_parameter="styd_odoo_bridge.discuss_answer_in_channel",
         help="Off (default): a mention in a channel or group is answered in a direct message to the "
-             "asker, and one line in the channel says so. On: the answer is posted in the channel and is "
-             "visible to everyone in the channel, external members included (HR questions are then "
-             "refused). When the channel has a portal user, a guest or anyone who is not an internal "
-             "user at answer time, the answer goes to the asker's direct message instead.",
+             "asker, and one line in the channel says so. On: the answer and its CSV files are posted in the "
+             "channel and are visible to everyone who can open the channel (in a public channel, every "
+             "internal user), external members included (HR questions are then refused). When the "
+             "channel has a portal user, a guest or anyone who is not an internal user at answer time, "
+             "the answer goes to the asker's direct message instead.",
     )
     styd_discuss_pairing = fields.Selection(
         selection="_styd_discuss_pairing_selection",
