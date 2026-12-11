@@ -124,3 +124,26 @@ released yet), no data change, no migration.
 **Release gate (S12, 2026-12-11).** The S10 command and image (`odoo:20.0@sha256:d6055b1c…`, build 20.0.20261203, still the newest `odoo:20.0` on 2026-12-11), upgrades from store (20.0.0.11.2), 0.11.2 and `origin/release/0.11.1-20.0` (20.0.0.11.1): **GATE PASSED, 14 checks, 0 failed**, first run. Every test run (a to d) 410 tests, 0 failed, 0 errors; (e) 83 default tests; (f) no ERROR / WARNING line from this module (Odoo 20's own `markdown` warning listed apart); every upgrade followed by 83 default tests, 0 failed. The Bridge status screen (as on 19.0, not on 16 to 18) gets the same rename as on 19.0.
 
 **B1 lab (2 cron workers, prefork).** Odoo 20 in prefork (2 HTTP, 2 cron workers), one active pairing, the leader recycled with SIGINT 4 s after it took over, so the other cron worker has run no keeper yet: a new leader 0.0 / 0.1 / 0.1 s after the handover line, three rounds out of three (twice in a cron worker the master had just started). The same lab on the unpatched 18.0 tip: 57.5 s and 60.1 s.
+
+## Release-check fixes (2026-12-12)
+
+Fixes for `docs/RELEASE_CHECK_0_12.md` (branch claude/bridge-0-12-release-check-ebcd53): F11, F5, F6, and the
+store page of record. Made on 18.0 first; the channel code and tests are the same here, so the same change applies. No version bump, no data change, no migration.
+
+- **F11, waits after a refusal.** `401 not_paired` waits 15, 30, 60, 120, 240, 480 s on the first refusals,
+  then 600 s (`NOT_PAIRED_STEPS_S`, `NOT_PAIRED_RETRY_S`); the first good answer starts the ladder again
+  (`PairingStream.not_paired_count`). `TOO_OLD_RETRY_S` 3600 to 600. A hub that answers `not_paired` for a few
+  seconds after it starts now costs about 15 s, not 10 minutes. The pairing screen text is unchanged.
+- **F5, status writes.** `PairingStream._set_status` writes under a lock of its own: the two poll threads no
+  longer write the pairing row at once, so a hub outage leaves no `could not serialize access` ERROR line.
+- **F6, uninstall sentence.** TOKEN_READ_MODES_0_12.md §6: "Uninstall removes no chat or message from Discuss.
+  The assistant's contact goes with the module, so its old messages show no author." (as measured in the
+  release check).
+- **Store page.** The images of claude/bridge-0-12-store-rewrite-bf310c (46d26f0) copied in, and
+  `static/description/index.html` built with `tools/store_page_for_version.py 20` from
+  claude/bridge-0-12-release-check-ebcd53 (`--check`: PASS).
+- **Tests.** `tests/test_release_fixes_0_12.py` (new, deep): the ladder then 600 s, its reset by a good answer,
+  600 s after a `426`, status writes one at a time. `test_channel_core.py` test_13 expects the first step (15 s),
+  test_14 renamed (ten minutes). On the unpatched 18.0 tip the four new tests fail (2 failed, 2 errors).
+
+**Release gate (release-check fixes, 2026-12-12).** Image `odoo:20.0@sha256:d6055b1c…` (the S10 image, still the newest), store (origin/20.0 e83e729) 20.0.0.11.2; upgrades from store, 0.11.2 and `origin/release/0.11.1-20.0`: **GATE PASSED: 14 check(s), 0 failed**. Every test run (a to d) 414 tests, 0 failed, 0 errors (4 more than S12: the new file); (e) 83 default tests; (f) no ERROR / WARNING line from this module; every upgrade exit 0, then 83 default tests, 0 failed.
