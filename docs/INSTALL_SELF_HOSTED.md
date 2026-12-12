@@ -246,12 +246,15 @@ Pair the copy only if it should answer on its own, with its own code.
 
 ### Where the connection runs (no scheduled action needed)
 
-One Odoo process holds the outbound connection for the database. Two things start it, and either one is enough:
+One Odoo process holds the outbound connection for the database. Three things start it, and any one is enough:
 
+- **A question from Speak To Your Database** (module 0.12 and later). If the connection is down when a question arrives, Speak To Your Database wakes it: it calls your Odoo's own address once, `POST <web.base.url>/styd_bridge/channel/wake`, signed with the pairing's secret. Odoo starts the connection at once and the question is answered a moment later. The call carries no data and gets none back.
 - **The scheduled action** *Speak To Your Database: keep the outbound channel alive*, every minute, in a cron worker.
 - **Web traffic.** Any page or call to Odoo checks the connection, at most once every 30 seconds in each Odoo process. The check runs in the background once Odoo has built the answer, so the page does not wait for it.
 
 So the module works with cron workers turned off (`max_cron_threads = 0`) and on hosts that run scheduled actions late, such as Odoo.sh.
+
+The wake needs no open port beyond your normal https site. It is sent only when `web.base.url` (**Settings → Technical → System Parameters**) is an `https://` address that Speak To Your Database can reach from the internet: set it to the address your users open and set `web.base.url.freeze` to `True` so Odoo keeps it. Your reverse proxy must pass `POST /styd_bridge/channel/wake` to Odoo like any other page. If your Odoo is not reachable from the internet, or its address is `http://`, nothing is sent and the scheduled action and web traffic start the connection as before.
 Pairing, approval and **Turn on the Bridge** start the connection at once too.
 
 When Odoo replaces the process that holds the connection (`limit_time_worker_cron`, `limit_request`, a memory limit, a restart):
@@ -261,7 +264,7 @@ When Odoo replaces the process that holds the connection (`limit_time_worker_cro
 
 A request caught in the switch gets a `module_error` answer. Speak To Your Database retries it.
 
-A database neutralized for testing (Odoo 16 and later: `odoo-bin neutralize`, Odoo.sh staging and development builds) never connects with the production pairing, whatever the traffic. See [Unpair before copying a database](#unpair-before-copying-a-database).
+A database neutralized for testing (Odoo 16 and later: `odoo-bin neutralize`, Odoo.sh staging and development builds) never connects with the production pairing, whatever the traffic, and refuses a wake. See [Unpair before copying a database](#unpair-before-copying-a-database).
 
 ## 8. Choose how the bridge token reads
 

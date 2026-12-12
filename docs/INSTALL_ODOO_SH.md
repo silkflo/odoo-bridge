@@ -409,13 +409,16 @@ After sync, Speak To Your Database should display:
 
 You can also pair the database from **Speak To Your Database → Connect without opening a port** (module 0.12 and later). Odoo then opens the connection out to Speak To Your Database, and you send no token.
 
-On Odoo.sh you need no scheduled action for this connection, and nothing to configure:
+On Odoo.sh you need no scheduled action for this connection, no open port beyond your normal https site, and nothing to configure:
 
 - Odoo.sh runs scheduled actions only from time to time (at most every 5 minutes on production, a few times a day on staging and development builds), and it replaces its workers every few minutes. The module does not wait for them.
-- Any web request to the database (a user in Odoo, a portal or website page, an API call) checks the connection, at most once every 30 seconds in each Odoo worker, in the background. If the worker that held the connection was replaced, the connection comes back within seconds of the next request.
-- The scheduled action *Speak To Your Database: keep the outbound channel alive* stays as a second way to start it. Leave it active.
+- **Speak To Your Database wakes the connection when a question arrives** (module 0.12 and later). If the connection is down, Speak To Your Database calls your database's own https address once (`/styd_bridge/channel/wake` on your Odoo.sh domain), signed with the pairing's secret. Odoo starts the connection at once, and the question is answered a moment later. The call carries no data and gets none back.
+- Any web request to the database (a user in Odoo, a portal or website page, an API call) also checks the connection, at most once every 30 seconds in each Odoo worker, in the background.
+- The scheduled action *Speak To Your Database: keep the outbound channel alive* stays as a third way to start it. Leave it active.
 
-**Staging and development builds.** Odoo.sh neutralizes these copies of the production database. Neutralization unpairs every pairing in the copy, clears its secrets, turns the Bridge off and deletes the bridge token, so a staging or development build never connects as production and never takes production's connection, whatever the traffic. To use Speak To Your Database on such a build, pair it on purpose with its own code.
+The wake uses the address Odoo.sh gives your database (**Settings → Technical → System Parameters → `web.base.url`**, the `https://` address users open). Keep it as Odoo.sh sets it.
+
+**Staging and development builds.** Odoo.sh neutralizes these copies of the production database. Neutralization unpairs every pairing in the copy, clears its secrets, turns the Bridge off and deletes the bridge token, so a staging or development build never connects as production and never takes production's connection, whatever the traffic. A wake that reaches such a build is refused and starts nothing. To use Speak To Your Database on such a build, pair it on purpose with its own code.
 
 ---
 

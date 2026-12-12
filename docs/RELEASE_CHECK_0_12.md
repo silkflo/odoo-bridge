@@ -82,7 +82,7 @@ The copy changes three places per version (`This module: Odoo 18.0`, `(this page
 | Every live `<img>` has `alt` text; the planned `styd-member-key.png` is inside an HTML comment | pass |
 | Image files exist (9 live) | pass |
 | Image sizes | banner 1200x600 (610 KB); the 9 page images are 1280 to 3839 px wide, 28 to 516 KB each, 1.7 MB in all. Three are 3.8k px wide (`answer-evidence`, `answer-in-chatgpt`, `styd-connect`) at under 360 KB each: fine, but wider than a page needs |
-| Links | 9 distinct external URLs. 6 answer 200 (site home with `utm_*`, YouTube). **3 answer 404**, two pages: `https://speaktoyourdatabase.com/docs/odoo/bridge-security-modes` (1 use) and `https://speaktoyourdatabase.com/docs/odoo/upgrade-bridge-0-12` (2 uses, two `utm_content` values). Neither slug appears in the STYD repository, so the pages are not written yet |
+| Links | 9 distinct external URLs. 6 answer 200 (site home with `utm_*`, YouTube). **3 answer 404**, two pages: `https://speaktoyourdatabase.com/docs/odoo/bridge-security-modes` (1 use) and `https://speaktoyourdatabase.com/docs/odoo/upgrade-bridge-0-12` (2 uses, two `utm_content` values). The slugs are not in STYD `main` (18a7c1d12), but both pages exist on the STYD branch `claude/bridge-0-12-release-messaging-e833eb` (cae7c6bdd, not merged into main): they 404 on the live site because that branch is not deployed |
 | LF endings, no BOM | pass |
 | Text equal across versions except the three version spots and the changelog history | pass for the generated pages. The history differs per version and is now generated, see section 3b |
 | No competitor named; "connector owner" appears only as the rename note and the 0.10.2 changelog line | pass |
@@ -241,20 +241,20 @@ For 16.0 the generated page differs from the reference in 13 diff lines (old and
 
 ### The two missing pages (404 today)
 
-Both are on `https://speaktoyourdatabase.com`. Check them on the STYD docs branch; none of the three links answers 200. The slugs do not appear in the STYD repository I read (`universal-db-ai`, main).
+Both are on `https://speaktoyourdatabase.com`. None of the three links answers 200 on the live site. I found both pages afterwards in the STYD worktree of `claude/bridge-0-12-release-messaging-e833eb` (commit cae7c6bdd, not merged into main): `apps/web/src/app/docs/odoo/bridge-security-modes` and `.../upgrade-bridge-0-12`, listed in `docsConfig.ts`, with a French version under `app/fr/docs/odoo/`. I did not read their text. The "must say" column below is what the store page promises; compare it with those pages.
 
 | Page | Linked from the store page | Link text | What it must say (taken from the 0.12 module and the store page promises) |
 |---|---|---|---|
 | `/docs/odoo/bridge-security-modes` | "Upgrade notes" paragraph in the IT administrator section (1 use, `utm_content=security-modes`) | "security modes" | The three **Token path reads** modes: *As before* (kept on upgrade; reads with full rights), *Reporting user* (new installs; reads with that user's own Odoo rights; refused until a user is chosen), *Per member* (signed requests, a member key shown once). How to choose a Reporting user and what it must be (active, internal user). How to switch mode and switch back. Error codes: `409 bridge_token_missing`, `400 reporting_user_missing`, `400 reporting_user_invalid`, `403 reporting_user_not_in_group`, `403 access_denied`, `504 read_timeout` (19 s). Source: `docs/TOKEN_READ_MODES_0_12.md` on the work lines |
 | `/docs/odoo/upgrade-bridge-0-12` | the "Odoo AI reporting" paragraph (`utm_content=upgrade`) and the IT section (`utm_content=upgrade-it`), 2 uses | "upgrade guide for 0.12", "upgrade to 0.12" | Upgrade from 0.11.x: copy the module over the old one, `-u styd_odoo_bridge`, restart. What is kept (pairing, token, "As before" mode). What changes (the "Reporting user" name, the 19 s read limit, internal users only in the directory, the pairing time zone, a leader handover in seconds). The pairing needs no new code. The same text as section 9 of `docs/INSTALL_SELF_HOSTED.md` |
 
-If you would rather not publish new pages for the store release, point the three links to `https://speaktoyourdatabase.com/` with the same `utm_*`, or remove the sentence "Step-by-step guides: ..."; the page text around them stands without the links.
+If that branch cannot be deployed before the store release, point the three links to `https://speaktoyourdatabase.com/` with the same `utm_*`, or remove the sentence "Step-by-step guides: ..."; the page text around them stands without the links.
 
 ## 4. Findings
 
 | Id | Severity | Finding |
 |---|---|---|
-| F1 | Medium, blocks the store page | The store page links to `/docs/odoo/bridge-security-modes` (once) and `/docs/odoo/upgrade-bridge-0-12` (twice). Both pages return 404. Publish the pages, or point the three links elsewhere. What each page must say is in section 3b |
+| F1 | Medium, blocks the store page | The store page links to `/docs/odoo/bridge-security-modes` (once) and `/docs/odoo/upgrade-bridge-0-12` (twice). Both pages return 404 on the live site. They are written on the STYD branch `claude/bridge-0-12-release-messaging-e833eb` (cae7c6bdd, not in main). Deploy that branch before the store release. Section 3b |
 | F2 | Medium, **kept by decision** | After a hub restart the channel is back after a median 5.3 s (3.3 to 5.8 s) from the moment the hub listens, the same as 0.11.10. Prefork with one cron worker: median 4.2 s on 0.11.10, 4.7 s on 0.12 (2.4 to 6.8 s over all runs). Setting `BACKOFF_MAX_S` from 60 to 2 gave 0.5 to 1.4 s in the lab, at the cost of every module retrying a down hub every 1 to 2 s. You chose to keep the backoff: it protects the hub when every server reconnects. Not applied. The document (section 11) and `test_channel_protocol` keep 60 |
 | F3 | Low, tool ready | The changelog history was one text for all versions, with a 0.11.10 entry that only 18.0 has. `tools/store_page_for_version.py` (this branch) builds each version's page from the 18.0 page and takes the history from the page live on `origin/<v>.0`. The two store branches are not changed yet (F12). Section 3b |
 | F4 | Info | The work lines still carry an older store page, with different changelogs per line. The new page and its 4 new images (`discuss-v2-answer.png`, `discuss-v2-csv.png`, `member-key-once.png`, `token-read-modes.png`; `connection-setup.png` is replaced) are only on `bf310c`. Copy them at release, then run the full gate again |
