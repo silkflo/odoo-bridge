@@ -231,7 +231,7 @@ Set your zone in your Odoo user preferences (**Preferences → Time zone**).
 A pairing belongs to the database that showed the code.
 
 - A copy made with Odoo's own tools (**Duplicate** in the database manager) gets a new database identity and never connects.
-- On Odoo 16 and later, neutralizing a database also unpairs it, turns the Bridge off and deletes the token.
+- On Odoo 16 and later, neutralizing a database also unpairs it, turns the Bridge off and deletes the token. This is what Odoo.sh does to its staging and development copies. The copy then never connects, even with web traffic and the Bridge turned on again. To use Speak To Your Database on the copy, pair it on purpose with its own code.
 
 A copy made another way (`pg_dump` and restore, a disk or virtual machine snapshot) keeps the same identity.
 The copy and the original would both connect as the same pairing.
@@ -244,15 +244,24 @@ Before you make such a copy:
 
 Pair the copy only if it should answer on its own, with its own code.
 
-### Cron workers
+### Where the connection runs (no scheduled action needed)
 
-The outbound connection runs in an Odoo cron worker.
-Odoo replaces its cron workers from time to time (`limit_time_worker_cron`).
+One Odoo process holds the outbound connection for the database. Two things start it, and either one is enough:
 
-- With two or more cron workers, another worker takes over within seconds.
-- With one cron worker, the takeover waits for Odoo's next cron pass. That can take up to about 70 seconds.
+- **The scheduled action** *Speak To Your Database: keep the outbound channel alive*, every minute, in a cron worker.
+- **Web traffic.** Any page or call to Odoo checks the connection, at most once every 30 seconds in each Odoo process. The check runs in the background once Odoo has built the answer, so the page does not wait for it.
+
+So the module works with cron workers turned off (`max_cron_threads = 0`) and on hosts that run scheduled actions late, such as Odoo.sh.
+Pairing, approval and **Turn on the Bridge** start the connection at once too.
+
+When Odoo replaces the process that holds the connection (`limit_time_worker_cron`, `limit_request`, a memory limit, a restart):
+
+- Another Odoo process that already stands by takes over within seconds.
+- Otherwise the next web request starts it again, or the next scheduled action.
 
 A request caught in the switch gets a `module_error` answer. Speak To Your Database retries it.
+
+A database neutralized for testing (Odoo 16 and later: `odoo-bin neutralize`, Odoo.sh staging and development builds) never connects with the production pairing, whatever the traffic. See [Unpair before copying a database](#unpair-before-copying-a-database).
 
 ## 8. Choose how the bridge token reads
 

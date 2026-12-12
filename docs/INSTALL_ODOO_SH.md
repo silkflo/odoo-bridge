@@ -405,6 +405,18 @@ After sync, Speak To Your Database should display:
 - user rights summary
 - mapping options for workspace members
 
+### Connect without opening a port: no scheduled action needed
+
+You can also pair the database from **Speak To Your Database → Connect without opening a port** (module 0.12 and later). Odoo then opens the connection out to Speak To Your Database, and you send no token.
+
+On Odoo.sh you need no scheduled action for this connection, and nothing to configure:
+
+- Odoo.sh runs scheduled actions only from time to time (at most every 5 minutes on production, a few times a day on staging and development builds), and it replaces its workers every few minutes. The module does not wait for them.
+- Any web request to the database (a user in Odoo, a portal or website page, an API call) checks the connection, at most once every 30 seconds in each Odoo worker, in the background. If the worker that held the connection was replaced, the connection comes back within seconds of the next request.
+- The scheduled action *Speak To Your Database: keep the outbound channel alive* stays as a second way to start it. Leave it active.
+
+**Staging and development builds.** Odoo.sh neutralizes these copies of the production database. Neutralization unpairs every pairing in the copy, clears its secrets, turns the Bridge off and deletes the bridge token, so a staging or development build never connects as production and never takes production's connection, whatever the traffic. To use Speak To Your Database on such a build, pair it on purpose with its own code.
+
 ---
 
 ## Upgrade the module later
