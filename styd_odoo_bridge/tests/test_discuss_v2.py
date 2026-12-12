@@ -126,7 +126,7 @@ class TestDiscussV2Render(V2Case):
             ({"type": "details", "summary": "How it was computed", "paragraphs": ["Confirmed orders.", "No taxes."]},
              '<details><summary>How it was computed</summary><p>Confirmed orders.</p><p>No taxes.</p></details>'),
             ({"type": "records", "items": [{"model": "res.partner", "id": self.p1.id, "label": "Alpine"}]},
-             '<ul><li><a href="/web#model=res.partner&amp;id=%d&amp;view_type=form">Alpine</a></li></ul>' % self.p1.id),
+             '<ul><li><a class="text-decoration-underline" href="/web#model=res.partner&amp;id=%d&amp;view_type=form">Alpine</a></li></ul>' % self.p1.id),
             ({"type": "table", "title": "By customer",
               "columns": [{"label": "Customer", "kind": "record"}, {"label": "Amount", "kind": "amount"},
                           {"label": "Share", "kind": "percent"}, {"label": "", "kind": "bar"}],
@@ -134,7 +134,7 @@ class TestDiscussV2Render(V2Case):
               "total": ["Total", "7 200 €", "100 %", None]},
              '<p><strong>By customer</strong></p><table class="table table-sm table-bordered"><thead><tr>'
              '<th>Customer</th><th class="text-end">Amount</th><th class="text-end">Share</th><th></th></tr></thead>'
-             '<tbody><tr><td><a href="/web#model=res.partner&amp;id=%d&amp;view_type=form">Alpine</a></td>'
+             '<tbody><tr><td><a class="text-decoration-underline" href="/web#model=res.partner&amp;id=%d&amp;view_type=form">Alpine</a></td>'
              '<td class="text-end">7 200 €</td><td class="text-end">42 %%</td><td><div class="progress mt-1" '
              'style="height:8px; width:100px"><div class="progress-bar" style="width:42%%"></div></div></td></tr>'
              '</tbody><tfoot><tr><th>Total</th><th class="text-end">7 200 €</th><th class="text-end">100 %%</th>'
@@ -165,7 +165,8 @@ class TestDiscussV2Render(V2Case):
         self.assertStoredAsBuilt(message, built)
         self.assertIn("progress-bar", str(message.body))
         self.assertIn("btn btn-sm btn-primary", str(message.body))
-        self.assertIn('href="/web#model=res.partner&amp;id=%d&amp;view_type=form"' % self.p1.id, str(message.body))
+        self.assertIn('<a class="text-decoration-underline" href="/web#model=res.partner&amp;id=%d&amp;view_type=form"'
+                      % self.p1.id, str(message.body))
 
     def test_03_every_string_is_escaped(self):
         q, chat = self.sent_question()
@@ -187,7 +188,7 @@ class TestDiscussV2Render(V2Case):
         self.assertLessEqual(classes, {"text-muted small", "text-end", "text-success", "text-danger",
                                        "badge text-bg-primary", "badge text-bg-light border",
                                        "table table-sm table-bordered", "progress mt-1", "progress-bar",
-                                       "btn btn-sm btn-primary"})
+                                       "btn btn-sm btn-primary", "text-decoration-underline"})
         styles = set(re.findall(r'style="([^"]*)"', body))
         self.assertTrue(all(s == "height:8px; width:100px" or re.match(r"^width:\d{1,3}%$", s) for s in styles))
         hrefs = re.findall(r'href="([^"]*)"', body)
@@ -314,7 +315,7 @@ class TestDiscussV2Links(V2Case):
 
     def test_10_record_links(self):
         q, chat = self.sent_question()
-        link = '<ul><li><a href="/web#model=res.partner&amp;id=%d&amp;view_type=form">X</a></li></ul>'
+        link = '<ul><li><a class="text-decoration-underline" href="/web#model=res.partner&amp;id=%d&amp;view_type=form">X</a></li></ul>'
         self.assertEqual(self.record_html(q, {"model": "res.partner", "id": self.p1.id, "label": "X"}),
                          link % self.p1.id, "allowed model, readable: a link")
         plain = "<ul><li>X</li></ul>"
@@ -367,7 +368,7 @@ class TestDiscussV2Links(V2Case):
             {"model": "hr.employee.public", "id": 1, "label": "Someone"}]}], open_in_styd={"thread_id": THREAD}))
         self.assertEqual(message.res_id, room.id)
         self.assertStoredAsBuilt(message, built)
-        self.assertEqual(str(message.body), '<ul><li><a href="/web#model=res.partner&amp;id=%d&amp;view_type=form">'
+        self.assertEqual(str(message.body), '<ul><li><a class="text-decoration-underline" href="/web#model=res.partner&amp;id=%d&amp;view_type=form">'
                                             'Alpine</a></li><li>Hidden</li><li>Someone</li></ul>' % self.p1.id,
                          "no Open in STYD button in a shared channel, even though STYD sent one")
 
