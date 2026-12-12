@@ -1,8 +1,17 @@
 """Bridge outbound channel: Odoo opens a connection OUT to STYD.
 
 Shape (Bridge channel protocol, version 1):
-  * a one-minute ``ir.cron`` watchdog (and a trigger at boot) calls
-    ``ensure_runner(dbname)`` in whatever process runs crons;
+  * ONE entry point, ``ensure_channel(dbname)`` ("make sure the channel runs"):
+    cheap, idempotent, never raises. Every path calls it: the one-minute
+    ``ir.cron`` keeper (the trigger at boot runs the keeper), web traffic
+    (``ir.http._post_dispatch``: ``ensure_channel_from_web``, at most once per
+    ``WEB_ENSURE_EVERY_S`` per process, in a thread of its own), and the
+    pairing screen once a pairing is made or approved
+    (``ensure_channel_in_background``, after the commit). Odoo.sh runs
+    scheduled actions best-effort and recycles workers often: the cron alone
+    is not enough there;
+  * ``ensure_channel`` calls ``ensure_runner(dbname)`` when the channel is
+    wanted (Bridge on, and a pairing of THIS database that a runner streams);
   * ``ensure_runner`` starts at most one ``ChannelRunner`` daemon thread per
     process and database; that thread takes a PostgreSQL session advisory lock
     on its OWN connection (outside Odoo's pool, which cron workers close), so
@@ -29,6 +38,7 @@ switch to skip verification. ``HTTPS_PROXY`` is honoured by ``requests``.
 
 import atexit
 import datetime
+import functools
 import logging
 import os
 import random
@@ -86,12 +96,18 @@ NOT_PAIRED_RETRY_S = 600
 PAIRING_MOVED_RETRY_S = 300
 TOO_OLD_RETRY_S = 600      # 426: a one-off refusal costs 10 minutes, not an hour
 DEFAULT_RETRY_AFTER_S = 60
+# Web traffic checks the channel at most this often per process and database
+# (an in-memory time: the fast path reads no table and writes nothing).
+WEB_ENSURE_EVERY_S = 30.0
 
 # The hello's ``instance``: made once per Odoo process (protocol section 16).
 PROCESS_INSTANCE = proto.new_instance_id()
 
 _RUNNERS = {}
 _RUNNERS_LOCK = threading.Lock()
+# dbname -> time.monotonic() before which web traffic does not check again
+_WEB_NEXT = {}
+_WEB_LOCK = threading.Lock()
 
 
 # ---------------------------------------------------------------------------
@@ -850,6 +866,11 @@ class ChannelRunner(threading.Thread):
         self.handing_over = False
         self._handover_lock = threading.Lock()
         self._handover_done = False
+        # Why the last tick stopped the runner (module gone, Bridge off, nothing
+        # to stream, bad settings): a state of the database, the same for every
+        # process, so its stop wakes no other process. None: lock lost, crash or
+        # process exit, where another process can take over.
+        self.idle_reason = None
 
     @property
     def registry(self):
@@ -957,12 +978,15 @@ class ChannelRunner(threading.Thread):
         loaded = self.store.load()
         if loaded is None:
             _logger.info("STYD channel: module not installed any more, stopping")
+            self.idle_reason = "module_gone"
             return False
         settings = loaded["settings"]
         if not settings["enabled"]:
             _logger.info("STYD channel: the Bridge is switched off, stopping")
+            self.idle_reason = "bridge_off"
             return False
         if not loaded["pairings"]:
+            self.idle_reason = "no_pairing"
             return False
         self.info["db_uuid"] = settings["db_uuid"]
         self.info["public_url"] = settings["public_url"]
@@ -974,6 +998,7 @@ class ChannelRunner(threading.Thread):
                 self.hub = HubClient(settings["hub_url"], resolve_verify(settings["ca_bundle"]))
             except ValueError as exc:
                 _logger.warning("STYD channel: bad channel settings: %s", exc)
+                self.idle_reason = "bad_settings"
                 return False
             self._hub_key = hub_key
             self.stop_streams()
@@ -1043,8 +1068,11 @@ class ChannelRunner(threading.Thread):
             # cron worker just started sleeps up to a minute before its first
             # keeper run). The trigger wakes a cron worker now, its keeper starts
             # a runner there and that runner takes the free lock: a new leader in
-            # seconds, not at the next keeper run.
-            wake_keeper(self.dbname, self._registry)
+            # seconds, not at the next keeper run. Not when the runner stopped
+            # because the database has nothing to stream (idle_reason): the
+            # keeper would find the same and the two would wake each other.
+            if self.idle_reason is None:
+                wake_keeper(self.dbname, self._registry)
             return answered
 
     def shutdown(self):
@@ -1068,6 +1096,107 @@ def ensure_runner(dbname):
         _RUNNERS[dbname] = runner
         runner.start()
         return "started"
+
+
+# ---------------------------------------------------------------------------
+# the entry point: "make sure the channel runs"
+# ---------------------------------------------------------------------------
+def live_runner_state(dbname):
+    """The state of this process's runner for ``dbname`` ("leader", "standby",
+    "starting") when one is alive, else None. Reads no table."""
+    runner = _RUNNERS.get(dbname)
+    if runner is not None and runner.is_alive():
+        return runner.state
+    return None
+
+
+def _wanted(env):
+    return "styd.odoo.bridge.channel" in env and env["styd.odoo.bridge.channel"]._channel_wanted()
+
+
+def ensure_channel(dbname, source="keeper", env=None, registry=None):
+    """THE entry point: make sure ONE channel runs for ``dbname``. Every path
+    calls it: the keeper cron, web traffic, the pairing screen (and the wake-up
+    route of part 2). Cheap, idempotent, never raises:
+
+    * a runner of this process alive (leader or standby): its state, no table read;
+    * else, in ``env`` (the keeper's) or a cursor of its own, whether the channel
+      is wanted (Bridge on, a pairing of THIS database that a runner streams).
+      Not wanted: "idle". Under test: "idle_under_test" (no thread, ever);
+    * else ``ensure_runner``: a runner here, which leads or stands by. The
+      advisory lock still decides: one leader per database, whoever calls.
+
+    ``source`` names the caller in the log ("keeper", "web", "pairing"...)."""
+    try:
+        state = live_runner_state(dbname)
+        if state is not None:
+            return state
+        if env is not None:
+            wanted = _wanted(env)
+        else:
+            registry = registry or Registry(dbname)
+            if not getattr(registry, "ready", True):
+                return "idle"  # the registry is loading (an upgrade): the next call sees it
+            with registry.cursor() as cr:
+                wanted = _wanted(api.Environment(cr, SUPERUSER_ID, {}))
+        if not wanted:
+            return "idle"
+        if under_test():
+            # A test drives its own runner against a fake hub; no path starts a
+            # thread (nor reaches the real hub) while Odoo runs tests.
+            return "idle_under_test"
+        state = ensure_runner(dbname)
+        if state == "started":
+            _logger.info("STYD channel: pid=%s started the channel (%s)", os.getpid(), source)
+        return state
+    except Exception as exc:
+        _logger.info("STYD channel: pid=%s could not check the channel (%s, %s)", os.getpid(), source,
+                     type(exc).__name__)
+        return "error"
+
+
+def ensure_channel_in_background(dbname, source="pairing", registry=None):
+    """``ensure_channel`` in a short thread of its own, so the caller (a web
+    request, a commit) never waits on it nor sees it fail. Never in the gevent
+    process (it serves the bus, not the ORM's threads) nor under test. True when
+    a thread was started. Never raises."""
+    try:
+        if odoo.evented or under_test():
+            return False
+
+        def target():
+            threading.current_thread().dbname = dbname
+            ensure_channel(dbname, source, registry=registry)
+
+        threading.Thread(target=target, daemon=True, name="styd-channel-ensure").start()
+        return True
+    except Exception as exc:
+        _logger.info("STYD channel: pid=%s could not start the channel check (%s)", os.getpid(), type(exc).__name__)
+        return False
+
+
+def ensure_channel_from_web(dbname):
+    """Web traffic (``ir.http._post_dispatch``): at most once per
+    ``WEB_ENSURE_EVERY_S`` per process and database, call the entry point in a
+    background thread. The fast path is a dict read and a clock read: no table,
+    no write, no thread. A runner already alive in this process starts nothing.
+    Returns what it did; never raises."""
+    try:
+        now = time.monotonic()
+        if _WEB_NEXT.get(dbname, 0.0) > now:
+            return "throttled"
+        with _WEB_LOCK:
+            if _WEB_NEXT.get(dbname, 0.0) > now:
+                return "throttled"
+            _WEB_NEXT[dbname] = now + WEB_ENSURE_EVERY_S
+        if odoo.evented or under_test():
+            return "skipped"
+        state = live_runner_state(dbname)
+        if state is not None:
+            return state
+        return "checking" if ensure_channel_in_background(dbname, "web") else "skipped"
+    except Exception:
+        return "error"
 
 
 def wake_keeper(dbname, registry=None):
@@ -1131,23 +1260,22 @@ class StydOdooBridgeChannel(models.AbstractModel):
 
     @api.model
     def _channel_wanted(self):
+        """The Bridge is on and a runner would have a pairing to stream: the
+        same pairings as ``PairingStore.load`` (state, secret, THIS database).
+        A copy of the database (other uuid), or a neutralized one (every
+        pairing revoked, secrets cleared), is never wanted: no runner starts
+        there, and a runner that stops there wakes nobody."""
         if not executor_mod._truthy(
                 executor_mod.icp_get(self.env["ir.config_parameter"].sudo(), executor_mod.ICP_ENABLED, "False")):
             return False
         Pairing = self.env["styd.odoo.bridge.pairing"].sudo()
-        return bool(Pairing.search_count([("state", "in", ("active", "waiting_approval"))]))
+        return bool(Pairing.search_count(Pairing._streamable_domain()))
 
     @api.model
     def _cron_keeper(self):
         """Every minute: make sure ONE channel thread runs for this database
         (the advisory lock decides which process). Returns at once."""
-        if not self._channel_wanted():
-            return "idle"
-        if under_test():
-            # A test drives its own runner against a fake hub; the watchdog never
-            # starts a thread (nor reaches the real hub) while Odoo runs tests.
-            return "idle_under_test"
-        state = ensure_runner(self.env.cr.dbname)
+        state = ensure_channel(self.env.cr.dbname, "keeper", env=self.env)
         _logger.debug("STYD channel keeper: pid=%s state=%s", os.getpid(), state)
         return state
 
@@ -1157,6 +1285,21 @@ class StydOdooBridgeChannel(models.AbstractModel):
         if cron:
             cron.sudo()._trigger()
         return bool(cron)
+
+    @api.model
+    def _ensure_channel_soon(self):
+        """A pairing was made or approved, or the Bridge switched on: the keeper
+        cron is triggered (as before), and once this transaction commits the
+        entry point runs in this process too, so the channel comes up even where
+        scheduled actions are slow or off (Odoo.sh, max_cron_threads=0). Never
+        from the boot hook: the prefork master must start no thread."""
+        triggered = self._trigger_keeper()
+        cr = self.env.cr
+        postcommit = getattr(cr, "postcommit", None)
+        if postcommit is not None and not under_test() and not postcommit.data.get("styd_channel_ensure"):
+            postcommit.data["styd_channel_ensure"] = True
+            postcommit.add(functools.partial(ensure_channel_in_background, cr.dbname, "pairing"))
+        return triggered
 
     @api.model
     def _wake_after_handover(self):

@@ -150,3 +150,59 @@ store page of record. Made on 18.0 first; the channel code and tests are the sam
   test_14 renamed (ten minutes). On the unpatched 18.0 tip the four new tests fail (2 failed, 2 errors).
 
 **Release gate (release-check fixes, 2026-12-12).** Image `odoo:17.0@sha256:8779f815…` (the S10 image, still the newest), store (origin/17.0 b30fd5a) 17.0.0.11.2; upgrades from store, 0.11.2 and `origin/release/0.11.1-17.0`: **GATE PASSED: 14 check(s), 0 failed**. Every test run (a to d) 412 tests, 0 failed, 0 errors (4 more than S12: the new file); (e) 83 default tests; (f) no ERROR / WARNING line from this module; every upgrade exit 0, then 83 default tests, 0 failed.
+
+
+## Safety net, part 1: the channel runs without the keeper cron (2026-12-12)
+
+Why: Odoo.sh runs scheduled actions best-effort (never more often than every 5 minutes on production, a couple of
+times a day on staging and development builds) and recycles its workers every few minutes, so the one-minute keeper
+cron cannot keep the channel up there. A killed leader waited for the next cron run. The same code on 16 to 20
+(`bridge_channel.py` is identical on the five lines); no version bump, no data change, no migration.
+
+- **One entry point, `bridge_channel.ensure_channel(dbname, source, env=None, registry=None)`**: "make sure the
+  channel runs". Cheap, idempotent, never raises (answers `"error"`). A runner alive in this process answers its state
+  (`leader`, `standby`, `starting`) without reading a table; else it reads, in the caller's `env` or a cursor of its
+  own, whether the channel is wanted, and calls `ensure_runner` (the advisory lock still elects one leader per
+  database). Not wanted: `"idle"`; under test: `"idle_under_test"`, never a thread. Every path calls it: the keeper
+  cron (`_cron_keeper`), web traffic, the pairing screen. `ensure_channel_in_background(dbname, source)` runs it in a
+  short thread (`styd-channel-ensure`); never in the gevent process (`odoo.evented`) nor under test.
+- **Wanted = what a runner streams.** `_channel_wanted` is now the Bridge switch plus a pairing in
+  `_streamable_domain()` (state, secret, THIS database's uuid and creation date, ack or grace), the same rows as
+  `PairingStore.load`. Before, it counted any active or waiting pairing: on a copy of the database (other uuid) the
+  keeper started a runner that found nothing and stopped, and since S12 (B1) that stop triggered the keeper again.
+- **No wake loop.** A runner that stops because the database has nothing to stream (`idle_reason`: `module_gone`,
+  `bridge_off`, `no_pairing`, `bad_settings`) no longer wakes the keeper after it lets the lock go; a process exit,
+  a lost lock connection or a crash still does (S12 B1 unchanged).
+- **Web traffic.** `models/ir_http.py` overrides `ir.http._post_dispatch(response)` (the same classmethod on 16 to
+  20). It calls `ensure_channel_from_web(request.db)`: at most once per `WEB_ENSURE_EVERY_S` (30 s) per process and
+  database, an in-memory monotonic time (no table read, no write on the fast path); a runner alive here starts
+  nothing; else the entry point in a background thread. Any exception is swallowed: the request is served whatever
+  happens. Where the versions differ: on 16 and 17 a page that `ir.http._serve_fallback` serves (no route matched:
+  website pages by URL, attachment URLs) goes to the dispatcher's `post_dispatch` only, so it does not reach the hook
+  (every route does); 18 and 19 call `_post_dispatch` from `_serve_ir_http` and `_serve_ir_http_fallback` inside
+  `_transactioning`; 20 from `odoo/http/router.py` (`serve_ir_http`, `_serve_ir_http_fallback`).
+- **Pairing screen.** A pairing confirmed by the hub, approved (page or Discuss) or the Bridge switched on from the
+  pairing screen calls `_ensure_channel_soon()`: the keeper trigger as before, and the entry point after the commit
+  (`cr.postcommit`, once per transaction). The boot hook (`_register_hook`) still only triggers the keeper: the
+  prefork master must start no thread.
+- **Neutralized copies.** `data/neutralize.sql` (since 0.12.0: every pairing revoked with reason `neutralized`, its
+  secrets cleared, the member key deleted, the Bridge off, the token deleted) is what `odoo-bin neutralize` and Odoo.sh
+  run on staging and development copies. With the pairing revoked nothing is wanted, so no path starts a channel
+  there, even with the Bridge switched on again and every cron active. Pairing the copy again on purpose works as on
+  any database (and the web path then runs its channel although neutralization deactivated the keeper cron).
+- **Tests.** `tests/test_safety_net_0_12.py` (new). Default (customers' builds): the web path starts nothing under
+  test, the hook is in the registry, Odoo's own `get_neutralization_queries` finds this module's SQL, the keeper and
+  `_ensure_channel_soon` start nothing under test. Deep: the entry point starts a runner only when wanted, answers a
+  live runner without a table, never raises; wanted is what a runner streams (copy, ack grace); the 30 s guard per
+  process and database, with no table read in the request; no thread where a runner lives or in gevent; the
+  background check; one post-commit check per transaction; no wake after an idle stop, a wake after a process exit;
+  Odoo's neutralization queries leave nothing wanted; `HttpCase`: a request calls the hook with its database and is
+  served (200) when the check raises.
+
+**Lab (2026-12-12, image `odoo:17.0@sha256:8779f815…`, local STYD hub with the memory store, fictional data).** Paired with `--max-cron-threads=0`: approved, first hello 0.12 s after the claim, health call ok.
+- (a) cron workers off, 2 HTTP workers: no hello in 60 s without traffic; first request (`/web/login`, 200, 0.269 s) brought the channel 0.34 s after it started; 10/10 calls ok over 5 minutes without traffic; leader an HTTP worker (pid 22).
+- (b) no cron. `--limit-request=6`, 2 workers, traffic every 2 s for 240 s: 115 requests, 0 not 200, 18 worker exits, 14 handovers, 14 hellos, no offline window (polled every 0.5 s). 1 worker, leader `SIGKILL`ed, next request 40 s later, 3 rounds: no hello before the request, back 0.16 s / 0.15 s / 0.17 s after it. 2 workers, traffic every 5 s, leader `SIGKILL`ed, 3 rounds: back 0.35 s / 0.23 s / 0.28 s after the kill; health call ok after.
+- (c) copy of the paired database (`createdb -T`) next to the original (keeper cron on): `odoo-bin neutralize` exit 0; the copy's pairing `revoked:false:neutralized`, `database.is_neutralized=true`, `styd_odoo_bridge.enabled=False`. Then the Bridge switched on again, every cron active, 2 cron workers and 87 requests on the copy over 180 s: no hub event for the pairing, original session kept: yes, online yes, 0 channel log lines on the copy, health call on the original ok.
+- (d) normal server (2 cron workers, no web request at all): channel up 3.27 s after start; leader stopped by `SIGINT` back 0.3 s, by `SIGKILL` back 0.17 s; 10 keeper runs logged; health call ok.
+
+**Release gate (safety net part 1, 2026-12-12).** Image `odoo:17.0@sha256:8779f815…`, store (origin/17.0 b30fd5a) 17.0.0.11.2; upgrades from `0.11.2`, `origin/release/0.11.1-17.0`, `store (origin/17.0)`: **GATE PASSED: 14 check(s), 0 failed**. Every test run (a to d) 427 tests, 0 failed, 0 errors (15 more than the release-check fixes: the new file); (e) 87 default tests (4 more); (f) no ERROR / WARNING line from this module; every upgrade exit 0, then 87 default tests, 0 failed.

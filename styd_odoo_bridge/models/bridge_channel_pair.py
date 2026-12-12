@@ -210,7 +210,7 @@ def _pair_thread(dbname, row_id, code_hash, owner_uid, hub, info):
         if outcome == "paired":
             from odoo.modules.registry import Registry
             with Registry(dbname).cursor() as cr:
-                api.Environment(cr, SUPERUSER_ID, {})["styd.odoo.bridge.channel"]._trigger_keeper()
+                api.Environment(cr, SUPERUSER_ID, {})["styd.odoo.bridge.channel"]._ensure_channel_soon()
     except Exception:
         _logger.exception("STYD channel: pair session crashed")
 
@@ -701,7 +701,7 @@ class StydOdooBridgeChannelWizard(models.TransientModel):
         self._check_admin()
         self.env["styd.odoo.bridge.service"]._icp_set(executor_mod.ICP_ENABLED, "True")
         _logger.info("STYD channel: Bridge switched on from the pairing screen by uid %s", self.env.uid)
-        self.env["styd.odoo.bridge.channel"]._trigger_keeper()
+        self.env["styd.odoo.bridge.channel"]._ensure_channel_soon()
         return self._reopen()
 
     def action_show_code(self):
@@ -754,7 +754,7 @@ class StydOdooBridgeChannelWizard(models.TransientModel):
         if not rec or not rec._database_matches():
             raise UserError(_("This pairing is no longer waiting for approval. Reload the page."))
         rec._approve(self.env.uid, "page")
-        self.env["styd.odoo.bridge.channel"]._trigger_keeper()
+        self.env["styd.odoo.bridge.channel"]._ensure_channel_soon()
         return self._reopen()
 
     def action_refuse(self):
@@ -868,7 +868,7 @@ class StydOdooBridgeChannelWizard(models.TransientModel):
             return "stale"
         if decision == "approve":
             rec._approve(self.env.uid, "discuss")
-            self.env["styd.odoo.bridge.channel"]._trigger_keeper()
+            self.env["styd.odoo.bridge.channel"]._ensure_channel_soon()
             return "approved"
         unpair(self.env, rec, "refused", self.env.uid)
         return "refused"
