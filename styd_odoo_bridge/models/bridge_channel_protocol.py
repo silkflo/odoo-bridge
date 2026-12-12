@@ -9,6 +9,7 @@ sides test against the same vectors (tests/data/b2_protocol_vectors.json).
     pair code hash      sha256hex("styd-bridge-pair-v1\\n" + CODE)
     paired ack          hex HMAC-SHA256(key, "styd-bridge-paired-v1\\n" + pairing_id)
     rotate proof        hex HMAC-SHA256(new key, "styd-bridge-rotated-v1\\n" + pairing_id + "\\n" + rotation_id)
+    wake signature      hex HMAC-SHA256(key, styd-bridge-wake-v1|/styd_bridge/channel/wake|pairing_id|ts|nonce|sha256hex(body))
 
 The secret is 32 random bytes sent once as base64url without padding; the
 HMAC key is the 32 decoded bytes, never the text.
@@ -57,7 +58,9 @@ DISCUSS_OP_FOR_T = {
     "discuss_answer": "discuss.answer",
 }
 # Additive capabilities announced in hello.features (the hub ignores unknown ones).
-FEATURES = ("discuss.v1", "discuss.v2")
+# wake.v1: this module serves the wake-up route of section 19 (the hub wakes only
+# a pairing whose latest hello carried it).
+FEATURES = ("discuss.v1", "discuss.v2", "wake.v1")
 
 TS_WINDOW_MS = 120_000
 REPLAY_TTL_MS = 300_000
@@ -210,6 +213,39 @@ def upstream_headers(secret, path, pairing_id, ts, body, nonce=None):
         UP_HEADERS["sig"]: sign_upstream(secret, path, pairing_id, ts, nonce, body),
         "Content-Type": "application/json",
     }
+
+
+# ---------------------------------------------------------------------------
+# section 19: the wake-up call (hub -> module, Bridge 0.12 safety net)
+# ---------------------------------------------------------------------------
+# The upstream primitive of section 4.2 in the other direction, with two fields
+# fixed: the purpose, and the path (always this one, never the path the request
+# arrived on, which carries the public_url's prefix when there is one).
+WAKE_PATH = "/styd_bridge/channel/wake"
+WAKE_PURPOSE = "styd-bridge-wake-v1"
+WAKE_BODY = b'{"t":"wake"}'
+WAKE_BODY_MAX = 1024
+WAKE_TS_RE = re.compile(r"^[0-9]{1,15}$")
+
+
+def wake_sig_base(pairing_id, ts, nonce, body):
+    if isinstance(body, str):
+        body = body.encode("utf-8")
+    return "|".join((WAKE_PURPOSE, WAKE_PATH, pairing_id, _num(ts), nonce, sha256hex(body)))
+
+
+def sign_wake(secret, pairing_id, ts, nonce, body):
+    """Used by the tests (the hub signs: protocol.ts signWake)."""
+    key = secret_key(secret)
+    if key is None:
+        raise ValueError("bad secret")
+    return _hmac_hex(key, wake_sig_base(pairing_id, ts, nonce, body))
+
+
+def verify_wake_sig(secret, pairing_id, ts, nonce, body, sig):
+    """Constant time, over the exact body bytes received."""
+    key = secret_key(secret)
+    return key is not None and sig_equal(sig, _hmac_hex(key, wake_sig_base(pairing_id, ts, nonce, body)))
 
 
 # ---------------------------------------------------------------------------
