@@ -483,7 +483,7 @@ fail.
 | `muted` | `text`: string ≤ 500 | `<p class="text-muted small">…</p>` (the filter / period line) |
 | `list` | `items`: array of Spans (each ≤ 500), ≤ 30; `ordered`?: boolean | `<ul><li>…</li></ul>`, or `<ol>` when `ordered` |
 | `table` | §12.5 | `<table class="table table-sm table-bordered">` |
-| `records` | `items`: array of Record, ≤ 20 | `<ul><li><a href="/web#model=…&id=…&view_type=form">label</a></li></ul>` |
+| `records` | `items`: array of Record, ≤ 20 | `<ul><li><a class="text-decoration-underline" href="/web#model=…&id=…&view_type=form">label</a></li></ul>` |
 | `delta` | `value`: string ≤ 32; `direction`: `up` \| `down`; `text`?: string ≤ 200 | `<p><span class="text-success">▲ +8 %</span> vs February</p>` (`down`: `text-danger`, `▼`) |
 | `badges` | `items`: array of Badge (or plain strings), ≤ 8 | `<p><span class="badge text-bg-primary">…</span> <span class="badge text-bg-light border">…</span></p>` |
 | `details` | `summary`: string ≤ 200; `paragraphs`: array of Spans (each ≤ 2 000), ≤ 10, or one string | `<details><summary>…</summary><p>…</p></details>` (always closed: Odoo drops `open`) |
@@ -710,7 +710,7 @@ Tags: `p`, `br`, `strong`, `em`, `ul`, `ol`, `li`, `table`, `thead`, `tbody`, `t
 
 Classes: `text-muted small`, `text-end`, `text-success`, `text-danger`, `badge text-bg-primary`,
 `badge text-bg-light border`, `table table-sm table-bordered`, `progress mt-1`, `progress-bar`,
-`btn btn-sm btn-primary`.
+`btn btn-sm btn-primary`, `text-decoration-underline` (record links).
 
 Styles: `height:8px; width:100px` (the bar's track) and `width:N%` with N an integer 0 … 100.
 
@@ -761,10 +761,10 @@ The message the module posts, if the asker can read both partners, the hub URL i
 <p><strong>Top customers</strong></p>
 <table class="table table-sm table-bordered"><thead><tr><th>Customer</th><th class="text-end">Amount</th>
 <th class="text-end">Share</th><th></th></tr></thead><tbody>
-<tr><td><a href="/web#model=res.partner&amp;id=8&amp;view_type=form">Alpine Demo Ltd</a></td>
+<tr><td><a class="text-decoration-underline" href="/web#model=res.partner&amp;id=8&amp;view_type=form">Alpine Demo Ltd</a></td>
 <td class="text-end">7 200,00 €</td><td class="text-end">48 %</td>
 <td><div class="progress mt-1" style="height:8px; width:100px"><div class="progress-bar" style="width:48%"></div></div></td></tr>
-<tr><td><a href="/web#model=res.partner&amp;id=9&amp;view_type=form">Brightline Demo SA</a></td>
+<tr><td><a class="text-decoration-underline" href="/web#model=res.partner&amp;id=9&amp;view_type=form">Brightline Demo SA</a></td>
 <td class="text-end">4 650,00 €</td><td class="text-end">31 %</td>
 <td><div class="progress mt-1" style="height:8px; width:100px"><div class="progress-bar" style="width:31%"></div></div></td></tr>
 </tbody><tfoot><tr><th>Total</th><th class="text-end">14 950,00 €</th><th class="text-end">100 %</th><th></th></tr></tfoot></table>
