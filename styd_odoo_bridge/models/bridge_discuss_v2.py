@@ -96,6 +96,9 @@ TABLE_OPEN = Markup('<table class="table table-sm table-bordered">')
 BAR = Markup('<div class="progress mt-1" style="height:8px; width:100px">'
              '<div class="progress-bar" style="width:%d%%"></div></div>')
 MUTED = Markup('<p class="text-muted small">%s</p>')
+# Underlined: Odoo's link colour alone is too close to the message text to read as a link.
+RECORD_LINK = Markup('<a class="text-decoration-underline" '
+                     'href="/web#model=%s&amp;id=%d&amp;view_type=form">%s</a>')
 BUTTON = Markup('<p><a class="btn btn-sm btn-primary" href="%s" target="_blank" '
                 'rel="noopener noreferrer">%s \u2197\ufe0e</a></p>')
 
@@ -509,7 +512,7 @@ class _Render:
         label = self.text(record["label"])
         ref = (record.get("model"), record.get("id"))
         if ref in self.links:
-            return Markup('<a href="/web#model=%s&amp;id=%d&amp;view_type=form">%s</a>') % (
+            return RECORD_LINK % (
                 Markup(ref[0]), ref[1], label)
         return label
 
