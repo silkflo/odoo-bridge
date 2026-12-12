@@ -583,7 +583,7 @@ class TestDiscussRules(DiscussCase):
     def test_29_hello_features(self):
         stream = self.make_stream(self.row)
         hello = stream.hello()
-        self.assertEqual(hello["features"], ["discuss.v1", "discuss.v2"])
+        self.assertEqual(hello["features"], ["discuss.v1", "discuss.v2", "wake.v1"])
         self.assertEqual(hello["ops"], list(proto.OPS), "Discuss adds no read op")
 
 

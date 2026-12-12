@@ -27,3 +27,4 @@ from . import test_discuss_v2
 from . import test_s12_fixes
 from . import test_release_fixes_0_12
 from . import test_safety_net_0_12
+from . import test_wake_0_12
