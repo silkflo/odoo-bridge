@@ -540,7 +540,7 @@ class TestDiscussV2Contract(V2Case):
     def test_21_feature_gates_v2(self):
         """The module announces discuss.v2; STYD (the reference hub) sends the
         structured form only to a module that announced it."""
-        self.assertEqual(list(proto.FEATURES), ["discuss.v1", "discuss.v2"])
+        self.assertEqual(list(proto.FEATURES), ["discuss.v1", "discuss.v2", "wake.v1"])
         q, chat = self.sent_question()
         pid, asker_id = self.row.pairing_id, self.asker.id
         v2_args, v1_args = self.v2_args(q), self.answer_args(q)

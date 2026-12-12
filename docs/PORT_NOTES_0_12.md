@@ -203,3 +203,61 @@ cron cannot keep the channel up there. A killed leader waited for the next cron 
 - (d) normal server (2 cron workers, no web request at all): channel up 2.97 s after start; leader stopped by `SIGINT` back 0.29 s, by `SIGKILL` back 0.53 s; 10 keeper runs logged; health call ok.
 
 **Release gate (safety net part 1, 2026-12-12).** Image `odoo:20.0@sha256:d6055b1c…`, store (origin/20.0 e83e729) 20.0.0.11.2; upgrades from `0.11.2`, `origin/release/0.11.1-20.0`, `store (origin/20.0)`: **GATE PASSED: 14 check(s), 0 failed**. Every test run (a to d) 429 tests, 0 failed, 0 errors (15 more than the release-check fixes: the new file); (e) 87 default tests (4 more); (f) no ERROR / WARNING line from this module; Odoo core's own warning listed apart (`odoo.addons.mail.controllers.attachment`: markdown2 is not installed); every upgrade exit 0, then 87 default tests, 0 failed.
+
+## Safety net, part 2: STYD wakes the channel (2026-12-12)
+
+Why: with the keeper cron late (Odoo.sh) and no web traffic, a channel that is down stays down until someone opens
+Odoo. STYD's hub now calls the module's own https address when it needs the channel (B2_PROTOCOL.md §19, the hub side
+merged in STYD on 2026-12-12: `bridgeHub/wake.ts`). Same code on 16 to 20; no version bump, no data change, no
+migration.
+
+- **The route.** `controllers/bridge_wake.py`: `POST /styd_bridge/channel/wake`, `type="http"`, `auth="none"`,
+  `csrf=False`, `save_session=False`. No Odoo user, no session; the database is the one Odoo picks for any request
+  (`dbfilter`, `--database`, the host name), as for the module's other routes. Every answer's body is `{}`, with
+  `Cache-Control: no-store`. The log, codes only (never the address or a header's value): one INFO line per verified
+  wake; refused wakes as the module's other pre-auth refusals (L2): at most one WARNING per remote address and refusal
+  code a minute, the next line after the minute saying how many were counted (`wake refused (401 bad_signature; 54 more
+  since the last line, within a minute)`). In memory per process, no table write: anyone on the internet can send one.
+- **The checks** (`models/bridge_channel_wake.py`, §19.3, the first failure answers): 1 more than 30 wake requests in
+  the last minute in this process: `429`; 2 shape (the four `X-Styd-Bridge-*` headers, ts 1 to 15 digits, nonce
+  `[A-Za-z0-9_-]{16,64}`, sig 64 lowercase hex, body at most 1 KiB, never read past that): `400`; 3 an active pairing
+  of THIS database (`_approved_domain()`: state `active`, this database's uuid and creation date, the hub's ack or its
+  grace): `401`; 4 the signature, constant time, every secret an envelope may use (`_accepted_secrets()`: current,
+  pending, previous within its grace), no early exit: `401`; 5 ts within ±120 s of local now + the pairing's
+  `clock_offset_ms`: `401`; 6 the nonce not seen for this pairing in 300 s (in memory, recorded only once 3 to 5 pass):
+  `401`; 7 a JSON object with `"t": "wake"`: `400`. Checks 3 to 6 are the same `401`. A pairing id of the wrong shape
+  is a `401` with no table read.
+- **The signature** (`bridge_channel_protocol.py`): `wake_sig_base` / `sign_wake` / `verify_wake_sig`, §4.2's
+  primitive with the purpose `styd-bridge-wake-v1` and the path `/styd_bridge/channel/wake` fixed (never the path the
+  request came on). `tests/data/b2_protocol_vectors.json` gains STYD's `wake` (2) and `wake_invalid` (6) vectors,
+  unchanged.
+- **A verified wake** answers `202` at once. At most one start per 10 s per database (`START_EVERY_S`; a wake inside
+  the window is `202` and does nothing). A runner alive in this process: nothing to do. Else the part 1 entry point,
+  `bridge_channel.ensure_channel_in_background(dbname, "wake")`, the only channel call: the Bridge off or nothing to
+  stream is `idle` (the answer is still `202`: no oracle), another process holding the advisory lock makes this one
+  stand by, else it leads and says hello. Nothing else in the channel changed.
+- **Capability.** `proto.FEATURES` gains `wake.v1`: every hello carries it, and the hub wakes only a pairing whose
+  latest hello did, with an `https://` `public_url` (`web.base.url`).
+- **Neutralized copies.** Neutralization revokes the pairing and clears its secret (part 1), so a wake there is `401`
+  (`not_paired`) and starts nothing, even with the Bridge switched on again; the hub then answers `channel_offline`.
+- **Tests.** `tests/test_wake_0_12.py` (new). Default (customers' builds: no thread, no network, no record): every
+  `wake` / `wake_invalid` vector, the first one by value; the route's routing and its place in the routing map;
+  `wake.v1` announced; every refusal in its order (flood first and nothing looked up, shape before the pairing, the
+  same 401 for unknown / bad signature / body changed / upstream purpose / ±120 s / replayed nonce, the ±120 s edges
+  accepted, the hub clock offset, the body checked last so a bad body's nonce is spent); the secrets of a rotation; a
+  verified wake starts nothing under test; never raises; many refused wakes in a minute are one log line, then one
+  with the count (another code or address has its own line, the address is never written). Deep (fake hub, fictional pairings): a signed wake starts the
+  channel and the hello carries `wake.v1`, then the 10 s window, then the live runner; a replayed nonce, an old ts,
+  another pairing's secret or id, an unknown id, a wrong body, a pairing waiting for approval or revoked are refused
+  and start nothing; one start per 10 s per database; the Bridge off is `202` and idle; a copy (other uuid) is `401`;
+  Odoo's own neutralization queries make the wake `401`; `HttpCase`: a signed wake is `202 {}` and calls the entry
+  point with the database and `"wake"`, sets no session cookie; unknown, bad signature and stale are the same `401 {}`;
+  no headers `400 {}`; GET `405`; an internal error a bare `500 {}`. `test_discuss` test_29 and `test_discuss_v2`
+  test_21 expect `wake.v1` in the features.
+
+**Lab (2026-12-12, image `odoo:20.0@sha256:d6055b1c…`).** The real STYD hub (universal-db-ai `main` = `origin/main` bad8b4268, its code read-only, in-memory store) in a node container, Odoo and PostgreSQL in Docker on one network in 198.51.100.0/24 (a documentation range the hub's net guard classes as public), Odoo behind a TLS front at `https://odoo20.wake-lab.example:8443` (a lab CA the hub trusts through `NODE_EXTRA_CA_CERTS`). Hub guard untouched: `STYD_NET_GUARD_MODE=enforce`, no `STYD_NET_OWN_HOSTS`. Cron workers off everywhere. Fictional data.
+- Setup: paired with `--max-cron-threads=0`, first hello 0.15 s after the claim; the hub's status shows the features `discuss.v1, discuss.v2, wake.v1`; health call ok.
+- Wake, 3 rounds: Odoo restarted (2 HTTP workers, no cron worker), the hub saw the pairing offline, 45 s without any request (no hello), then one STYD call (`health`). Each round: the hub sent the wake, the module answered 202, started the channel (`wake`), the call was answered ok. From the call to its answer: 0.2 s / 0.13 s / 0.12 s; wake to hello (the hub's `woken`): 104 / 75 / 83 ms. No web request reached Odoo but the wakes. Next call with the channel up: ok in 0.02 s, no wake.
+- Neutralized copy: a dump of the paired database, `odoo-bin neutralize` exit 0 (pairing `revoked:false:neutralized`), the Bridge switched on again by hand, then the copy started at the original's address (same host name) with the original stopped. A STYD call: the hub's wake reached the copy, `401`; the hub answered `channel_offline` in 0.06 s; no hello, no channel started (copy log: STYD channel: wake refused (401 not_paired)). The same wake signed with production's secret, sent by the lab straight to the copy: `401 {}`. The original back at its address: the next call woke it, ok in 0.1 s.
+
+**Release gate (safety net part 2, 2026-12-12, after the refusal-log change).** Image `odoo:20.0@sha256:d6055b1c…`, store (origin/20.0 e83e729) 20.0.0.11.2; upgrades from `0.11.2`, `store (origin/20.0)`, `origin/release/0.11.1-20.0`: **GATE PASSED: 13 + 1 check(s), 0 failed** (the extra upgrades in a second run of the gate). Every test run (a to d) 448 tests, 0 failed, 0 errors (19 more than part 1: the new file); (e) 98 default tests (11 more); (f) no ERROR / WARNING line from this module; Odoo core's own warning listed apart (`odoo.addons.mail.controllers.attachment`: markdown2 is not installed); every upgrade exit 0, then 98 default tests, 0 failed.
