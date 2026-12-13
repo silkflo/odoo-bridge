@@ -391,13 +391,13 @@ its own, with its own code.
 ## 12. Richer answers (feature `discuss.v2`)
 
 Status: 0.12.0, 2026-12-11. Module side built and tested on Odoo 18.0 (`18.0.0.12.0`) and Odoo 17.0
-(`17.0.0.12.0`, this branch, the same HTML: [PORT_NOTES_0_12.md](PORT_NOTES_0_12.md)); the other versions
+(`17.0.0.12.0`, this branch, the same HTML); the other versions
 follow in their own ports. **STYD builds its side from this section alone.**
 
 The rule of §4.1 stays: **STYD describes, the module writes all HTML.** A v2 answer is a structured
 description in `args_json`. The module checks it, cuts it to its limits, and renders it with a fixed set of
-tags, classes and styles that Odoo's sanitizer keeps unchanged and that render well on Odoo 16 to 20 (see
-`docs/DISCUSS_STYLE_PROBE.md` §5 on the probe branch). STYD never sends HTML, Markdown or a URL. Anything
+tags, classes and styles that Odoo's sanitizer keeps unchanged and that render well on Odoo 16 to 20 (checked
+on each version). STYD never sends HTML, Markdown or a URL. Anything
 that looks like one is shown as text.
 
 ### 12.1 Hello, and who gets v2
@@ -624,8 +624,8 @@ answer on every path (search, Odoo's attachment check, reading the record, downl
 Odoo's attachment check follow who can open the conversation: in a direct message or a private group, its
 members; in a public channel, every internal user, member or not; never a portal user
 (`test_discuss_v2.py`, `test_15_csv_files_follow_the_conversation`). Odoo's own download by id
-(`/web/content/<id>`) is looser on some versions, for every file of every conversation alike: see each
-branch's PORT_NOTES_0_12.md. An answer is posted in a channel only when "Answer mentions in the channel" is on
+(`/web/content/<id>`) is looser on some versions, for every file of every conversation alike: Odoo's
+own rule, logged by the module's tests on each version. An answer is posted in a channel only when "Answer mentions in the channel" is on
 (off by default); otherwise it goes to the asker's direct message with the assistant. No PNG and no other file
 type in this release.
 

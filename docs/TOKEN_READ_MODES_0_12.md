@@ -1,8 +1,7 @@
 # Bridge 0.12: token path read modes (contract)
 
 Status: contract for 0.12.0, built first on 18.0 (`18.0.0.12.0`). This branch (`17.0.0.12.0`) serves it
-with the same behaviour: same routes, codes, `/health` keys and access-log rows. What the port changed in
-the code is in [PORT_NOTES_0_12.md](PORT_NOTES_0_12.md).
+with the same behaviour: same routes, codes, `/health` keys and access-log rows.
 STYD builds against the names below: none of them may be renamed.
 
 The **token path** is the HTTP API under `/styd_bridge/v1/`, let in by the bearer token. Until 0.12 it read
@@ -159,7 +158,7 @@ Member headers sent in `sudo` or `reporting_user` mode are ignored.
 
 Every refusal body is `{"ok": false, "error": "<code>", "detail": "<fixed sentence>"}`.
 
-Status changes after the S12 real-install test (`audits/S12_REAL_INSTALL_TEST.md`), for STYD's mapping: only
+Status changes after the S12 real-install test, for STYD's mapping: only
 `bridge_token_missing`, **500 → 409** (L5). Its `error` string and detail are unchanged. The `access_denied`
 detail as the reporting user now reads `The reporting user's Odoo access rights do not allow this read.` (was
 "The connector owner's ..."), and the channel's owner-only refusal (`member_not_allowed`) `Only the reporting user

@@ -1,4 +1,4 @@
-"""Fixes after the real-install test S12 (audits/S12_REAL_INSTALL_TEST.md).
+"""Fixes after the real-install test S12.
 
 * B4: Settings showed the "Bridge Token" indicator off while a token was
   configured (the form's first onchange never ran its compute before Odoo 20).
