@@ -1,368 +1,263 @@
 <div style="max-width: 1040px; margin: 0 auto; color: #1f2937; line-height: 1.6;">
 
-  <!-- HERO -->
-  <section class="text-center" style="padding: 24px 12px 8px;">
-    <div class="d-flex flex-wrap justify-content-center" style="gap: 8px; margin-bottom: 20px;">
-      <span style="display:inline-block; padding: 4px 12px; border-radius: 999px; background-color: #e8f7f5; color: #0f766e; font-size: 13px; font-weight: 600;">Read-only</span>
-      <span style="display:inline-block; padding: 4px 12px; border-radius: 999px; background-color: #eaf0ff; color: #1d4ed8; font-size: 13px; font-weight: 600;">This module: Odoo 19.0</span>
-      <span style="display:inline-block; padding: 4px 12px; border-radius: 999px; background-color: #f1f5f9; color: #334155; font-size: 13px; font-weight: 600;">Version 0.12 for Odoo 16 to 20</span>
-      <span style="display:inline-block; padding: 4px 12px; border-radius: 999px; background-color: #f1f5f9; color: #334155; font-size: 13px; font-weight: 600;">Community and Enterprise</span>
+  <!-- FIRST SCREEN -->
+  <section id="top" style="padding: 20px 12px 8px;">
+    <h1 style="text-align: center; font-size: 40px; font-weight: 800; letter-spacing: -0.5px; line-height: 1.15; margin: 0 0 12px; color: #0b1b4d;">Ask your Odoo in ChatGPT, Claude or Odoo Discuss</h1>
+    <p style="text-align: center; font-size: 19px; color: #475569; margin: 0 auto 24px; max-width: 780px;">This module connects your Odoo to Speak To Your Database (STYD), so you can ask about your Odoo data in plain words and get the figures, read-only.</p>
+    <div style="display: flex; flex-wrap: wrap; gap: 28px; align-items: center;">
+      <div style="flex: 1.7 1 460px; min-width: 0; text-align: center;">
+        <img src="images/discuss-v2-answer.png" alt="Odoo Discuss: asked for the top 5 customers by confirmed sales this year, the STYD assistant answers with the figure first, the filter and period used, a table of customers linked to their Odoo records with each one's share and a ranking bar, a total row, a note on Point of Sale sales, and an Open in STYD button, on fictional data"
+          style="display: block; width: 100%; max-width: 100%; height: auto; border-radius: 14px; border: 1px solid #e2e8f0; box-shadow: 0 14px 36px rgba(11, 27, 77, 0.18);" />
+        <div style="color: #64748b; font-size: 13px; margin-top: 8px;">A question asked in Odoo Discuss, answered in the same chat (fictional data).</div>
+      </div>
+      <div style="flex: 1 1 300px; min-width: 0;">
+        <ul style="list-style: none; padding: 0; margin: 0 0 22px;">
+          <li style="padding: 0 0 14px 34px; position: relative; font-size: 17px; color: #334155;"><span style="position: absolute; left: 0; top: 0; width: 24px; height: 24px; border-radius: 50%; background-color: #e8f7f5; color: #0f766e; font-weight: 800; text-align: center; line-height: 24px;">&#10003;</span><strong style="color: #0b1b4d;">No port to open.</strong> Odoo connects out to STYD, so it works on a private network, on localhost or on plain http.</li>
+          <li style="padding: 0 0 14px 34px; position: relative; font-size: 17px; color: #334155;"><span style="position: absolute; left: 0; top: 0; width: 24px; height: 24px; border-radius: 50%; background-color: #e8f7f5; color: #0f766e; font-weight: 800; text-align: center; line-height: 24px;">&#10003;</span><strong style="color: #0b1b4d;">Figures from your Odoo, never guessed.</strong> Computed by code from your records. It only reads.</li>
+          <li style="padding: 0 0 0 34px; position: relative; font-size: 17px; color: #334155;"><span style="position: absolute; left: 0; top: 0; width: 24px; height: 24px; border-radius: 50%; background-color: #e8f7f5; color: #0f766e; font-weight: 800; text-align: center; line-height: 24px;">&#10003;</span><strong style="color: #0b1b4d;">No AI key to buy.</strong> Ask in Odoo Discuss, or in the ChatGPT or Claude you already use.</li>
+        </ul>
+        <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+          <a href="#setup" style="display: inline-block; padding: 12px 20px; border-radius: 10px; background-color: #1d4ed8; color: #ffffff; font-weight: 700; text-decoration: none;">Install and connect in 3 steps</a>
+          <a href="https://speaktoyourdatabase.com/?utm_source=odoo-apps&amp;utm_content=hero" target="_blank" rel="noopener" style="display: inline-block; padding: 12px 20px; border-radius: 10px; background-color: #ffffff; border: 1px solid #1d4ed8; color: #1d4ed8; font-weight: 700; text-decoration: none;">Create a STYD account</a>
+        </div>
+        <div style="color: #64748b; font-size: 14px; margin-top: 12px;">A STYD account is needed to ask questions; you can try it on sample data first. On Odoo Online, no module is needed: <a href="#where" style="color: #1d4ed8;">connect with an Odoo API key</a>.</div>
+      </div>
     </div>
-    <h1 style="font-size: 44px; font-weight: 800; letter-spacing: -0.5px; line-height: 1.15; margin: 0 0 14px; color: #0b1b4d;">Ask your Odoo in ChatGPT, Claude or Odoo Discuss</h1>
-    <p style="font-size: 20px; color: #475569; margin: 0 auto 8px; max-width: 760px;">An AI assistant for Odoo. Ask a question in plain words, get the figure, the table and how it was found. Speak To Your Database (STYD) is an MCP server for Odoo (Model Context Protocol), at <a href="https://speaktoyourdatabase.com/?utm_source=odoo-apps&amp;utm_content=hero-text" target="_blank" rel="noopener" style="color: #1d4ed8; font-weight: 600;">speaktoyourdatabase.com</a>. This module connects your Odoo to it.</p>
-
-    <div class="row g-3 text-start" style="margin-top: 20px;">
-      <div class="col-md-6"><div style="height: 100%; padding: 22px; border: 2px solid #14b8a6; border-radius: 16px; background-color: #f3fbfa;"><i class="fa fa-plug" style="font-size: 20px; color: #0f766e;"></i><h3 style="font-size: 18px; font-weight: 800; color: #0b1b4d; margin: 8px 0 6px;">Works even if your Odoo is not on the internet</h3><div style="color: #475569; font-size: 15px;">No port to open. Odoo connects out to STYD, so Odoo on a private network, on localhost or on plain http works, with no firewall change.</div></div></div>
-      <div class="col-md-6"><div style="height: 100%; padding: 22px; border: 1px solid #e2e8f0; border-radius: 16px; background-color: #ffffff;"><i class="fa fa-key" style="font-size: 20px; color: #1d4ed8;"></i><h3 style="font-size: 18px; font-weight: 800; color: #0b1b4d; margin: 8px 0 6px;">No AI key to buy</h3><div style="color: #475569; font-size: 15px;">No OpenAI or other AI key to set up. In Discuss and on the STYD website, STYD runs the AI. In ChatGPT or Claude, you use the app you already have. You need a STYD account.</div></div></div>
-      <div class="col-md-6"><div style="height: 100%; padding: 22px; border: 1px solid #e2e8f0; border-radius: 16px; background-color: #ffffff;"><i class="fa fa-comments" style="font-size: 20px; color: #1d4ed8;"></i><h3 style="font-size: 18px; font-weight: 800; color: #0b1b4d; margin: 8px 0 6px;">Ask where you already work</h3><div style="color: #475569; font-size: 15px;">In ChatGPT, in Claude, or in Odoo Discuss without leaving Odoo. Also on the STYD website.</div></div></div>
-      <div class="col-md-6"><div style="height: 100%; padding: 22px; border: 1px solid #e2e8f0; border-radius: 16px; background-color: #ffffff;"><i class="fa fa-calculator" style="font-size: 20px; color: #1d4ed8;"></i><h3 style="font-size: 18px; font-weight: 800; color: #0b1b4d; margin: 8px 0 6px;">The numbers come from your Odoo, never guessed</h3><div style="color: #475569; font-size: 15px;">Every figure is computed by code from your Odoo records, not written by the AI. When a figure cannot be computed, the answer says so instead of estimating.</div></div></div>
-    </div>
-    <p style="font-size: 17px; color: #0b1b4d; font-weight: 600; margin: 20px auto 0; max-width: 760px;">It only reads. There is no write path to switch on: reading only is how the module is built, not a setting.</p>
-
-    <div class="d-flex flex-wrap justify-content-center" style="gap: 12px; margin: 24px 0 12px;">
-      <a href="https://www.youtube.com/watch?v=PZffAbynuc0" target="_blank" rel="noopener" style="display:inline-block; padding: 12px 22px; border-radius: 10px; background-color: #1d4ed8; color: #ffffff; font-weight: 700; text-decoration: none;"><i class="fa fa-play-circle" style="margin-right: 6px;"></i>Watch the demo</a>
-      <a href="https://speaktoyourdatabase.com/?utm_source=odoo-apps&amp;utm_content=hero" target="_blank" rel="noopener" style="display:inline-block; padding: 12px 22px; border-radius: 10px; background-color: #ffffff; border: 1px solid #1d4ed8; color: #1d4ed8; font-weight: 700; text-decoration: none;">Create a STYD account</a>
-    </div>
-    <div style="color: #64748b; font-size: 14px; margin-top: 8px;">A STYD account is needed to ask questions. You can try it on sample data first, or click <strong>Live Preview</strong> at the top of this page.</div>
-    <div style="height: 24px;"></div>
-    <a href="https://www.youtube.com/watch?v=PZffAbynuc0" target="_blank" rel="noopener">
-      <img src="images/video-thumbnail.png" alt="Video thumbnail: demo of asking questions about Odoo data in plain language with Speak To Your Database (STYD) on YouTube" class="img-fluid"
-        style="width: 100%; max-width: 860px; border-radius: 16px; box-shadow: 0 18px 40px rgba(11, 27, 77, 0.22);" />
-    </a>
+    <div style="text-align: center; color: #64748b; font-size: 13px; margin-top: 22px;">Read-only &middot; This module: Odoo 19.0 &middot; Version 0.12 for Odoo 16 to 20 &middot; Community and Enterprise</div>
   </section>
+
+  <!-- MENU -->
+  <div id="menu" style="margin: 24px 12px 0; padding: 12px 16px; border-radius: 12px; background-color: #f6f8fc; border: 1px solid #e2e8f0; text-align: center; font-size: 15px; line-height: 2;">
+    <strong style="color: #0b1b4d;">On this page:</strong>
+    <a href="#see-it" style="color: #1d4ed8; font-weight: 600; margin: 0 8px;">See it answer</a>
+    <a href="#ask" style="color: #1d4ed8; font-weight: 600; margin: 0 8px;">Where to ask</a>
+    <a href="#where" style="color: #1d4ed8; font-weight: 600; margin: 0 8px;">Where it works</a>
+    <a href="#setup" style="color: #1d4ed8; font-weight: 600; margin: 0 8px;">Set up</a>
+    <a href="#faq" style="color: #1d4ed8; font-weight: 600; margin: 0 8px;">FAQ</a>
+    <a href="#it-admin" style="color: #1d4ed8; font-weight: 600; margin: 0 8px;">For your IT administrator</a>
+    <a href="#changelog" style="color: #1d4ed8; font-weight: 600; margin: 0 8px;">Changelog</a>
+  </div>
 
   <!-- SEE IT ANSWER -->
-  <section style="padding: 56px 12px 8px;">
-    <h2 class="text-center" style="font-size: 30px; font-weight: 800; color: #0b1b4d; margin: 0 0 8px;">See it answer</h2>
-    <p class="text-center" style="color: #64748b; margin: 0 auto 28px; max-width: 760px;">Ask a question in your own words. Get the number, the table and how it was found.</p>
-    <div class="text-center">
-      <img src="images/answer-in-chatgpt.png" alt="Claude chat asking for the top 10 customers by sales this year, answered with a table through the Speak To Your Database connector, on sample data" class="img-fluid"
-        style="width: 100%; border-radius: 14px; border: 1px solid #e2e8f0; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);" />
-      <div style="color: #64748b; font-size: 14px; margin-top: 10px;">An Odoo question answered in Claude.</div>
+  <section id="see-it" style="padding: 44px 12px 8px;">
+    <h2 style="text-align: center; font-size: 28px; font-weight: 800; color: #0b1b4d; margin: 0 0 8px;">See it answer</h2>
+    <p style="text-align: center; color: #64748b; margin: 0 auto 24px; max-width: 760px;">Ask in your own words. Get the figure, the table and how it was found.</p>
+    <div style="text-align: center;">
+      <a href="https://www.youtube.com/watch?v=PZffAbynuc0" target="_blank" rel="noopener">
+        <img src="images/video-thumbnail-odoo.png" alt="Video thumbnail: Ask your data, get real numbers, with Speak To Your Database and Odoo; a table of top customers by revenue. Opens the demo on YouTube" style="width: 100%; max-width: 760px; height: auto; border-radius: 14px; box-shadow: 0 14px 36px rgba(11, 27, 77, 0.2);" />
+      </a>
+      <div style="color: #64748b; font-size: 14px; margin-top: 8px;"><a href="https://www.youtube.com/watch?v=PZffAbynuc0" target="_blank" rel="noopener" style="color: #1d4ed8; font-weight: 600;">Watch the demo on YouTube</a></div>
     </div>
-    <div class="text-center" style="margin-top: 28px;">
-      <img src="images/discuss-v2-answer.png" alt="Odoo Discuss: the STYD assistant answers in the asker's own chat with the figure first, the filter and period used, a table of customers with links to the Odoo records, a total row and an Open in STYD button, on fictional data" class="img-fluid"
-        style="width: 100%; border-radius: 14px; border: 1px solid #e2e8f0; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);" />
-      <div style="color: #64748b; font-size: 14px; margin-top: 10px;">The same kind of question answered inside Odoo Discuss.</div>
+    <div style="text-align: center; margin-top: 28px;">
+      <img src="images/answer-in-chatgpt.png" alt="Claude chat asking for the top 10 customers by sales this year, answered with a table through the Speak To Your Database connector, on sample data" style="width: 100%; height: auto; border-radius: 14px; border: 1px solid #e2e8f0; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);" />
+      <div style="color: #64748b; font-size: 14px; margin-top: 8px;">An Odoo question answered in Claude.</div>
     </div>
-    <!-- Planned screenshot: uncomment once images/store-discuss-answer.png exists.
-    <div class="text-center" style="margin-top: 28px;">
-      <img src="images/store-discuss-answer.png" alt="Odoo Discuss: a question asked in Odoo and the STYD assistant's answer with the figure, the filter and period used, and links to the Odoo records, on fictional data" class="img-fluid"
-        style="width: 100%; border-radius: 14px; border: 1px solid #e2e8f0; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);" />
-      <div style="color: #64748b; font-size: 14px; margin-top: 10px;">Ask in Odoo Discuss, get the answer in the same chat.</div>
-    </div>
-    -->
-    <div class="text-center" style="margin-top: 28px;">
-      <img src="images/discuss-v2-csv.png" alt="Odoo Discuss: a list of products cut at 20 rows with the line Showing 20 of 42 rows, the full table attached as a CSV file named table.csv, and an Open in STYD button, on fictional data" class="img-fluid"
-        style="width: 100%; border-radius: 14px; border: 1px solid #e2e8f0; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);" />
-      <div style="color: #64748b; font-size: 14px; margin-top: 10px;">A long table: the first 20 rows in the chat, the full table as a CSV file.</div>
-    </div>
-    <div class="row g-4 align-items-center" style="margin-top: 20px;">
-      <div class="col-lg-4">
-        <h3 style="font-size: 20px; font-weight: 800; color: #0b1b4d; margin: 0 0 10px;">Answers you can check</h3>
-        <p style="color: #475569; margin: 0 0 10px;">Each answer shows how it was found: which records were read, the filters, the period and the definition used, for example revenue = posted customer invoices, excluding tax.</p>
-        <p style="color: #475569; margin: 0;">Long lists are capped, and secrets are always hidden.</p>
+    <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: center; margin-top: 28px;">
+      <div style="flex: 1 1 260px; min-width: 0;">
+        <h3 style="font-size: 20px; font-weight: 800; color: #0b1b4d; margin: 0 0 8px;">Answers you can check</h3>
+        <p style="color: #475569; margin: 0;">Each answer shows which records were read, the filters, the period and the definition used, for example revenue = posted customer invoices, excluding tax. Long lists are capped, and secrets are always hidden.</p>
       </div>
-      <div class="col-lg-8 text-center">
-        <img src="images/answer-evidence.png" alt="The How this answer was calculated panel of a Speak To Your Database answer: source Odoo Bridge read-only Odoo ORM, the business logic used, the filters applied and the Odoo model read" class="img-fluid"
-          style="width: 100%; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);" />
+      <div style="flex: 2 1 460px; min-width: 0; text-align: center;">
+        <img src="images/answer-evidence.png" alt="The How this answer was calculated panel of a Speak To Your Database answer: source Odoo Bridge read-only Odoo ORM, the business logic used, the filters applied and the Odoo model read" style="width: 100%; height: auto; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);" />
       </div>
     </div>
-  </section>
-
-  <!-- EXAMPLE QUESTIONS -->
-  <section style="padding: 56px 12px 8px;">
-    <div style="padding: 24px; border-radius: 16px; background-color: #f6f8fc;">
-      <h2 style="font-size: 24px; font-weight: 800; color: #0b1b4d; margin: 0 0 14px;">Example questions to ask your Odoo data</h2>
-      <div class="row g-2">
-        <div class="col-md-6"><div style="padding: 12px 14px; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; color: #334155;">&ldquo;How much revenue did we make last month, compared with the month before?&rdquo;</div></div>
-        <div class="col-md-6"><div style="padding: 12px 14px; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; color: #334155;">&ldquo;Which customers have unpaid invoices past their due date?&rdquo;</div></div>
-        <div class="col-md-6"><div style="padding: 12px 14px; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; color: #334155;">&ldquo;Top 10 products by sales this year.&rdquo;</div></div>
-        <div class="col-md-6"><div style="padding: 12px 14px; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; color: #334155;">&ldquo;Which products are below their reorder level?&rdquo;</div></div>
-        <div class="col-md-6"><div style="padding: 12px 14px; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; color: #334155;">&ldquo;Which purchase orders are still waiting to be received, and from which vendor?&rdquo;</div></div>
-        <div class="col-md-6"><div style="padding: 12px 14px; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; color: #334155;">&ldquo;Open opportunities by stage, with their expected revenue.&rdquo;</div></div>
-        <div class="col-md-6"><div style="padding: 12px 14px; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; color: #334155;">&ldquo;Who is off this week?&rdquo;</div></div>
-        <div class="col-md-6"><div style="padding: 12px 14px; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; color: #334155;">&ldquo;Which tasks are overdue, and in which project?&rdquo;</div></div>
-        <div class="col-md-6"><div style="padding: 12px 14px; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; color: #334155;">&laquo;&nbsp;Quel est notre chiffre d&rsquo;affaires par mois cette ann&eacute;e&nbsp;?&nbsp;&raquo;</div></div>
-        <div class="col-md-6"><div style="padding: 12px 14px; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; color: #334155;">&ldquo;&iquest;Qui&eacute;nes son nuestros 5 mejores clientes este a&ntilde;o?&rdquo;</div></div>
-      </div>
-      <p style="color: #64748b; font-size: 14px; margin: 14px 0 0;">Ask in English, French, Spanish, Arabic and more: the answer comes in your language.</p>
+    <h3 style="font-size: 20px; font-weight: 800; color: #0b1b4d; margin: 32px 0 12px;">Questions you can ask</h3>
+    <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+      <span style="padding: 8px 12px; border-radius: 10px; background-color: #f6f8fc; border: 1px solid #e2e8f0; color: #334155; font-size: 15px;">&ldquo;Revenue last month, compared with the month before?&rdquo;</span>
+      <span style="padding: 8px 12px; border-radius: 10px; background-color: #f6f8fc; border: 1px solid #e2e8f0; color: #334155; font-size: 15px;">&ldquo;Which customers have overdue invoices?&rdquo;</span>
+      <span style="padding: 8px 12px; border-radius: 10px; background-color: #f6f8fc; border: 1px solid #e2e8f0; color: #334155; font-size: 15px;">&ldquo;Which products are below their reorder level?&rdquo;</span>
+      <span style="padding: 8px 12px; border-radius: 10px; background-color: #f6f8fc; border: 1px solid #e2e8f0; color: #334155; font-size: 15px;">&ldquo;Purchase orders still waiting to be received?&rdquo;</span>
+      <span style="padding: 8px 12px; border-radius: 10px; background-color: #f6f8fc; border: 1px solid #e2e8f0; color: #334155; font-size: 15px;">&ldquo;Open opportunities by stage?&rdquo;</span>
+      <span style="padding: 8px 12px; border-radius: 10px; background-color: #f6f8fc; border: 1px solid #e2e8f0; color: #334155; font-size: 15px;">&ldquo;Who is off this week?&rdquo;</span>
+      <span style="padding: 8px 12px; border-radius: 10px; background-color: #f6f8fc; border: 1px solid #e2e8f0; color: #334155; font-size: 15px;">&laquo;&nbsp;Notre chiffre d&rsquo;affaires par mois cette ann&eacute;e&nbsp;?&nbsp;&raquo;</span>
     </div>
+    <p style="color: #64748b; font-size: 14px; margin: 10px 0 0;">Ask in English, French, Spanish, Arabic and more: the answer comes in your language. What it can read depends on the Odoo apps you have: sales, invoices and payments, stock, purchases, CRM, projects, Point of Sale, manufacturing, analytic accounting, and HR (time off, attendance, directory) over the outbound connection.</p>
+    <p style="text-align: right; margin: 12px 0 0; font-size: 13px;"><a href="#menu" style="color: #64748b;">Back to the menu &uarr;</a></p>
   </section>
 
   <!-- WHERE TO ASK -->
-  <section style="padding: 56px 12px 8px;">
-    <h2 class="text-center" style="font-size: 30px; font-weight: 800; color: #0b1b4d; margin: 0 0 28px;">Where to ask</h2>
-    <div class="row g-3">
-      <div class="col-sm-6 col-lg-3"><div style="height: 100%; padding: 20px; border-radius: 14px; background-color: #ffffff; border: 1px solid #e2e8f0;"><h3 style="font-size: 16px; font-weight: 700; color: #0b1b4d; margin: 0 0 4px;">ChatGPT</h3><div style="color: #475569; font-size: 15px;">Search for &ldquo;Speak To Your Database&rdquo; in ChatGPT&rsquo;s apps.</div></div></div>
-      <div class="col-sm-6 col-lg-3"><div style="height: 100%; padding: 20px; border-radius: 14px; background-color: #ffffff; border: 1px solid #e2e8f0;"><h3 style="font-size: 16px; font-weight: 700; color: #0b1b4d; margin: 0 0 4px;">Claude</h3><div style="color: #475569; font-size: 15px;">Search for &ldquo;Speak To Your Database&rdquo; in Claude&rsquo;s connector directory.</div></div></div>
-      <div class="col-sm-6 col-lg-3"><div style="height: 100%; padding: 20px; border-radius: 14px; background-color: #ffffff; border: 1px solid #e2e8f0;"><h3 style="font-size: 16px; font-weight: 700; color: #0b1b4d; margin: 0 0 4px;">Odoo Discuss</h3><div style="color: #475569; font-size: 15px;">Chat with the STYD assistant inside Odoo, or mention it in a channel. Switched on by an administrator.</div></div></div>
-      <div class="col-sm-6 col-lg-3"><div style="height: 100%; padding: 20px; border-radius: 14px; background-color: #ffffff; border: 1px solid #e2e8f0;"><h3 style="font-size: 16px; font-weight: 700; color: #0b1b4d; margin: 0 0 4px;">And more</h3><div style="color: #475569; font-size: 15px;">The STYD website, or any AI app that supports MCP connectors.</div></div></div>
+  <section id="ask" style="padding: 44px 12px 8px;">
+    <h2 style="text-align: center; font-size: 28px; font-weight: 800; color: #0b1b4d; margin: 0 0 20px;">Where to ask</h2>
+    <div style="display: flex; flex-wrap: wrap; gap: 14px;">
+      <div style="flex: 1 1 220px; padding: 18px; border-radius: 14px; background-color: #f3fbfa; border: 2px solid #14b8a6;"><h3 style="font-size: 16px; font-weight: 800; color: #0b1b4d; margin: 0 0 4px;">Odoo Discuss</h3><div style="color: #475569; font-size: 15px;">Chat with the STYD assistant inside Odoo, or mention it in a channel.</div></div>
+      <div style="flex: 1 1 220px; padding: 18px; border-radius: 14px; background-color: #ffffff; border: 1px solid #e2e8f0;"><h3 style="font-size: 16px; font-weight: 800; color: #0b1b4d; margin: 0 0 4px;">ChatGPT</h3><div style="color: #475569; font-size: 15px;">Search for &ldquo;Speak To Your Database&rdquo; in ChatGPT&rsquo;s apps.</div></div>
+      <div style="flex: 1 1 220px; padding: 18px; border-radius: 14px; background-color: #ffffff; border: 1px solid #e2e8f0;"><h3 style="font-size: 16px; font-weight: 800; color: #0b1b4d; margin: 0 0 4px;">Claude</h3><div style="color: #475569; font-size: 15px;">Search for &ldquo;Speak To Your Database&rdquo; in Claude&rsquo;s connector directory.</div></div>
+      <div style="flex: 1 1 220px; padding: 18px; border-radius: 14px; background-color: #ffffff; border: 1px solid #e2e8f0;"><h3 style="font-size: 16px; font-weight: 800; color: #0b1b4d; margin: 0 0 4px;">And more</h3><div style="color: #475569; font-size: 15px;">The STYD website, or any AI app that supports MCP connectors.</div></div>
     </div>
-  </section>
-
-  <!-- DISCUSS -->
-  <section style="padding: 56px 12px 8px;">
-    <h2 class="text-center" style="font-size: 30px; font-weight: 800; color: #0b1b4d; margin: 0 0 8px;">Ask inside Odoo, in Discuss</h2>
-    <p class="text-center" style="color: #64748b; margin: 0 auto 28px; max-width: 760px;">Ask STYD in Odoo&rsquo;s own chat, without leaving Odoo. Each answer is read with the Odoo rights of the person who asked, once their STYD account is linked to their Odoo user.</p>
-    <div class="row g-3">
-      <div class="col-md-4"><div style="height: 100%; padding: 20px; border-radius: 14px; background-color: #f6f8fc;"><h3 style="font-size: 16px; font-weight: 700; color: #0b1b4d; margin: 0 0 4px;">A chat with the assistant</h3><div style="color: #475569; font-size: 15px;">Open a direct message with the STYD bot and ask. Follow-up questions keep their context.</div></div></div>
-      <div class="col-md-4"><div style="height: 100%; padding: 20px; border-radius: 14px; background-color: #f6f8fc;"><h3 style="font-size: 16px; font-weight: 700; color: #0b1b4d; margin: 0 0 4px;">Or mention it</h3><div style="color: #475569; font-size: 15px;">Mention the bot in a channel. By default the answer comes back in your own direct chat with the bot, with one line in the channel saying so.</div></div></div>
-      <div class="col-md-4"><div style="height: 100%; padding: 20px; border-radius: 14px; background-color: #f6f8fc;"><h3 style="font-size: 16px; font-weight: 700; color: #0b1b4d; margin: 0 0 4px;">Answers that read well</h3><div style="color: #475569; font-size: 15px;">The figure first, then the filter and the period. Tables with a total row and ranking bars, links to the Odoo records you may open, and a CSV file when a table is too long for the chat.</div></div></div>
-    </div>
-    <p style="color: #64748b; font-size: 14px; margin: 14px 0 0;">Off by default: an administrator switches it on, chooses who may ask and sets the question limits in Settings. It needs the outbound connection (no port to open), <a href="#setup" style="color: #1d4ed8;">set up in 3 steps</a>.</p>
-  </section>
-
-  <!-- AI REPORTING -->
-  <section style="padding: 56px 12px 8px;">
-    <h2 class="text-center" style="font-size: 30px; font-weight: 800; color: #0b1b4d; margin: 0 0 8px;">Odoo AI reporting in plain language</h2>
-    <p class="text-center" style="color: #64748b; margin: 0 auto 0; max-width: 760px;">Ask questions about your Odoo data the way you would ask a colleague: sales, invoices, unpaid customers, stock, purchases, CRM, projects and time off. The assistant reads your live Odoo data and answers with the figures, the table and how it was found, with no report to build and no SQL to write. What is not Odoo data, such as general knowledge or your documents, is answered as a separate part. Version 0.12 of this module runs on Odoo 16, 17, 18, 19 and 20, Community and Enterprise (this page is the Odoo 19.0 module).</p>
-  </section>
-
-  <!-- WHO CAN INSTALL IT -->
-  <section style="padding: 56px 12px 8px;">
-    <h2 class="text-center" style="font-size: 30px; font-weight: 800; color: #0b1b4d; margin: 0 0 8px;">Where it works</h2>
-    <p class="text-center" style="color: #64748b; margin: 0 0 28px;">A module can only be installed where you control the Odoo server.</p>
-    <div class="row g-3">
-      <div class="col-md-6">
-        <div style="height: 100%; padding: 24px; border: 2px solid #14b8a6; border-radius: 16px; background-color: #f3fbfa;">
-          <div style="font-size: 13px; font-weight: 700; color: #0f766e; text-transform: uppercase; letter-spacing: 0.5px;">Install this module</div>
-          <ul style="color: #475569; padding-left: 18px; margin: 10px 0 0;">
-            <li>Odoo Community or Enterprise on your own server.</li>
-            <li>Odoo in Docker.</li>
-            <li>Odoo on a private network, on localhost, or on plain http.</li>
-            <li>Odoo.sh. There, we recommend the standard connection (bridge token); see the FAQ below.</li>
-          </ul>
-        </div>
+    <h3 style="font-size: 20px; font-weight: 800; color: #0b1b4d; margin: 32px 0 8px;">In Odoo Discuss</h3>
+    <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start;">
+      <div style="flex: 1.4 1 340px; min-width: 0;">
+      <ul style="color: #475569; padding-left: 20px; margin: 0;">
+        <li>Each answer is read with the Odoo rights of the person who asked, once their STYD account is linked to their Odoo user.</li>
+        <li>Mention the assistant in a channel: by default the answer comes back in your own chat with it, with one line in the channel saying so.</li>
+        <li>The figure first, then the filter and the period. Tables with a total row and ranking bars, links to the Odoo records you may open, and a CSV file when a table is too long for the chat.</li>
+        <li>Off by default: an administrator switches it on and chooses who may ask. It needs the outbound connection (no port to open).</li>
+      </ul>
       </div>
-      <div class="col-md-6">
-        <div style="height: 100%; padding: 24px; border: 1px solid #fed7aa; border-radius: 16px; background-color: #fff7ed;">
-          <div style="font-size: 13px; font-weight: 700; color: #7c2d12; text-transform: uppercase; letter-spacing: 0.5px;">No module needed</div>
-          <ul style="color: #7c2d12; padding-left: 18px; margin: 10px 0 0;">
-            <li>Odoo Online (odoo.com). Custom modules cannot be installed on standard Odoo Online plans.</li>
-          </ul>
-          <p style="color: #7c2d12; margin: 12px 0 0; font-size: 15px;">On Odoo Online, connect STYD with an Odoo API key instead: <a href="https://speaktoyourdatabase.com/?utm_source=odoo-apps&amp;utm_content=api-key" target="_blank" rel="noopener" style="color: #7c2d12; font-weight: 700;">the API-key path on speaktoyourdatabase.com</a>. It needs an Odoo plan with API access.</p>
-        </div>
+      <div style="flex: 1 1 260px; min-width: 0; text-align: center;">
+        <img src="images/discuss-v2-csv.png" alt="Odoo Discuss: a list of products cut at 20 rows with the line Showing 20 of 42 rows, the full table attached as a CSV file named table.csv, and an Open in STYD button, on fictional data" style="width: 100%; max-width: 340px; height: auto; border-radius: 14px; border: 1px solid #e2e8f0; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);" />
+        <div style="color: #64748b; font-size: 14px; margin-top: 8px;">A long table: the first 20 rows in the chat, the full table as a CSV file.</div>
       </div>
     </div>
+    <p style="text-align: right; margin: 12px 0 0; font-size: 13px;"><a href="#menu" style="color: #64748b;">Back to the menu &uarr;</a></p>
+  </section>
+
+  <!-- WHERE IT WORKS -->
+  <section id="where" style="padding: 44px 12px 8px;">
+    <h2 style="text-align: center; font-size: 28px; font-weight: 800; color: #0b1b4d; margin: 0 0 8px;">Where it works</h2>
+    <p style="text-align: center; color: #64748b; margin: 0 auto 20px; max-width: 760px;">Version 0.12 runs on Odoo 16, 17, 18, 19 and 20, Community and Enterprise. This page is the Odoo 19.0 module.</p>
+    <div style="display: flex; flex-wrap: wrap; gap: 16px;">
+      <div style="flex: 1 1 320px; padding: 22px; border: 2px solid #14b8a6; border-radius: 16px; background-color: #f3fbfa;">
+        <div style="font-size: 13px; font-weight: 700; color: #0f766e; text-transform: uppercase; letter-spacing: 0.5px;">Install this module</div>
+        <ul style="color: #475569; padding-left: 18px; margin: 8px 0 0;">
+          <li>Odoo on your own server, in Docker, on a private network, on localhost or on plain http.</li>
+          <li>Odoo.sh. There, we recommend the standard connection (bridge token): <a href="https://speaktoyourdatabase.com/docs/odoo/bridge-security-modes?utm_source=odoo-apps&amp;utm_content=odoo-sh#odoo-sh" target="_blank" rel="noopener" style="color: #1d4ed8;">why</a>.</li>
+        </ul>
+      </div>
+      <div style="flex: 1 1 320px; padding: 22px; border: 1px solid #fed7aa; border-radius: 16px; background-color: #fff7ed;">
+        <div style="font-size: 13px; font-weight: 700; color: #7c2d12; text-transform: uppercase; letter-spacing: 0.5px;">No module needed</div>
+        <ul style="color: #7c2d12; padding-left: 18px; margin: 8px 0 0;">
+          <li>Odoo Online (odoo.com), where custom modules cannot be installed on standard plans. Connect with an Odoo API key instead, on a plan with API access: <a href="https://speaktoyourdatabase.com/docs/odoo/odoo-connection?utm_source=odoo-apps&amp;utm_content=api-key" target="_blank" rel="noopener" style="color: #7c2d12; font-weight: 700;">API key or module?</a></li>
+        </ul>
+      </div>
+    </div>
+    <p style="text-align: right; margin: 12px 0 0; font-size: 13px;"><a href="#menu" style="color: #64748b;">Back to the menu &uarr;</a></p>
   </section>
 
   <!-- SET UP -->
-  <section id="setup" style="padding: 56px 12px 8px;">
-    <h2 class="text-center" style="font-size: 30px; font-weight: 800; color: #0b1b4d; margin: 0 0 28px;">Set up in 3 steps</h2>
-    <div class="row g-3">
-      <div class="col-md-4"><div style="height: 100%; padding: 20px; border: 1px solid #e2e8f0; border-radius: 14px;"><div style="width: 34px; height: 34px; border-radius: 50%; background-color: #1d4ed8; color: #ffffff; font-weight: 800; text-align: center; line-height: 34px; margin-bottom: 10px;">1</div><h3 style="font-size: 16px; font-weight: 700; color: #0b1b4d; margin: 0;">Install the module</h3><div style="color: #475569; font-size: 15px;">On your own Odoo server, in Docker or on-premise: Apps, Update Apps List, Install. On Odoo.sh, add it to your project&rsquo;s repository first.</div></div></div>
-      <div class="col-md-4"><div style="height: 100%; padding: 20px; border: 1px solid #e2e8f0; border-radius: 14px;"><div style="width: 34px; height: 34px; border-radius: 50%; background-color: #1d4ed8; color: #ffffff; font-weight: 800; text-align: center; line-height: 34px; margin-bottom: 10px;">2</div><h3 style="font-size: 16px; font-weight: 700; color: #0b1b4d; margin: 0;">Show a pairing code</h3><div style="color: #475569; font-size: 15px;">In Odoo, open Connection Setup and enable the bridge. Then open <strong>Connect without opening a port</strong> and click Show pairing code.</div></div></div>
-      <div class="col-md-4"><div style="height: 100%; padding: 20px; border: 1px solid #e2e8f0; border-radius: 14px;"><div style="width: 34px; height: 34px; border-radius: 50%; background-color: #1d4ed8; color: #ffffff; font-weight: 800; text-align: center; line-height: 34px; margin-bottom: 10px;">3</div><h3 style="font-size: 16px; font-weight: 700; color: #0b1b4d; margin: 0;">Type the code in STYD, then approve the pairing in Odoo</h3><div style="color: #475569; font-size: 15px;">In Speak To Your Database, choose <strong>Connect without opening a port</strong> and type the code. Then, in Odoo, open <strong>Speak To Your Database &gt; Connect without opening a port</strong> and click <strong>Approve</strong>. No STYD account yet? <a href="https://speaktoyourdatabase.com/?utm_source=odoo-apps&amp;utm_medium=store-page&amp;utm_content=setup" target="_blank" rel="noopener" style="color: #1d4ed8; font-weight: 600;">Create one here</a> first.</div></div></div>
+  <section id="setup" style="padding: 44px 12px 8px;">
+    <h2 style="text-align: center; font-size: 28px; font-weight: 800; color: #0b1b4d; margin: 0 0 20px;">Set up in 3 steps</h2>
+    <div style="display: flex; flex-wrap: wrap; gap: 14px;">
+      <div style="flex: 1 1 260px; padding: 18px; border: 1px solid #e2e8f0; border-radius: 14px; background-color: #ffffff;"><div style="width: 32px; height: 32px; border-radius: 50%; background-color: #1d4ed8; color: #ffffff; font-weight: 800; text-align: center; line-height: 32px; margin-bottom: 8px;">1</div><h3 style="font-size: 16px; font-weight: 800; color: #0b1b4d; margin: 0 0 4px;">Install the module</h3><div style="color: #475569; font-size: 15px;">Apps, Update Apps List, Install. On Odoo.sh, add it to your project&rsquo;s repository first.</div></div>
+      <div style="flex: 1 1 260px; padding: 18px; border: 1px solid #e2e8f0; border-radius: 14px; background-color: #ffffff;"><div style="width: 32px; height: 32px; border-radius: 50%; background-color: #1d4ed8; color: #ffffff; font-weight: 800; text-align: center; line-height: 32px; margin-bottom: 8px;">2</div><h3 style="font-size: 16px; font-weight: 800; color: #0b1b4d; margin: 0 0 4px;">Show a pairing code</h3><div style="color: #475569; font-size: 15px;">In Odoo, open Connection Setup, enable the bridge, then open <strong>Connect without opening a port</strong> and click Show pairing code.</div></div>
+      <div style="flex: 1 1 260px; padding: 18px; border: 1px solid #e2e8f0; border-radius: 14px; background-color: #ffffff;"><div style="width: 32px; height: 32px; border-radius: 50%; background-color: #1d4ed8; color: #ffffff; font-weight: 800; text-align: center; line-height: 32px; margin-bottom: 8px;">3</div><h3 style="font-size: 16px; font-weight: 800; color: #0b1b4d; margin: 0 0 4px;">Type it in STYD, approve in Odoo</h3><div style="color: #475569; font-size: 15px;">In STYD, choose <strong>Connect without opening a port</strong> and type the code. Then approve the pairing in Odoo. No account yet? <a href="https://speaktoyourdatabase.com/?utm_source=odoo-apps&amp;utm_medium=store-page&amp;utm_content=setup" target="_blank" rel="noopener" style="color: #1d4ed8; font-weight: 600;">Create one</a>.</div></div>
     </div>
-    <p style="color: #64748b; font-size: 14px; margin: 14px 0 0;">Then, to ask inside Odoo, an administrator switches on the Discuss assistant in the module&rsquo;s settings. Prefer the standard connection (bridge token), or on Odoo.sh? See <a href="#it-admin" style="color: #1d4ed8; font-weight: 600;">For your IT administrator</a>. Upgrading from an earlier version? Follow the <a href="https://speaktoyourdatabase.com/docs/odoo/upgrade-bridge-0-12?utm_source=odoo-apps&amp;utm_content=upgrade" target="_blank" rel="noopener" style="color: #1d4ed8; font-weight: 600;">upgrade guide for 0.12</a>.</p>
-  </section>
-
-  <!-- SUPPORTED AREAS -->
-  <section style="padding: 56px 12px 8px;">
-    <h2 style="font-size: 24px; font-weight: 800; color: #0b1b4d; margin: 0 0 16px;">Supported business areas</h2>
-    <div class="d-flex flex-wrap" style="gap: 8px;">
-      <span style="padding: 8px 12px; border-radius: 10px; background-color: #f6f8fc; border: 1px solid #e2e8f0; color: #334155; font-size: 14px;">Customers and contacts</span>
-      <span style="padding: 8px 12px; border-radius: 10px; background-color: #f6f8fc; border: 1px solid #e2e8f0; color: #334155; font-size: 14px;">Sales orders and quotations</span>
-      <span style="padding: 8px 12px; border-radius: 10px; background-color: #f6f8fc; border: 1px solid #e2e8f0; color: #334155; font-size: 14px;">Products and variants</span>
-      <span style="padding: 8px 12px; border-radius: 10px; background-color: #f6f8fc; border: 1px solid #e2e8f0; color: #334155; font-size: 14px;">Inventory and stock levels</span>
-      <span style="padding: 8px 12px; border-radius: 10px; background-color: #f6f8fc; border: 1px solid #e2e8f0; color: #334155; font-size: 14px;">Purchase orders</span>
-      <span style="padding: 8px 12px; border-radius: 10px; background-color: #f6f8fc; border: 1px solid #e2e8f0; color: #334155; font-size: 14px;">Customer invoices and vendor bills</span>
-      <span style="padding: 8px 12px; border-radius: 10px; background-color: #f6f8fc; border: 1px solid #e2e8f0; color: #334155; font-size: 14px;">Payments and bank statements</span>
-      <span style="padding: 8px 12px; border-radius: 10px; background-color: #f6f8fc; border: 1px solid #e2e8f0; color: #334155; font-size: 14px;">Analytic accounting</span>
-      <span style="padding: 8px 12px; border-radius: 10px; background-color: #f6f8fc; border: 1px solid #e2e8f0; color: #334155; font-size: 14px;">Point of Sale</span>
-      <span style="padding: 8px 12px; border-radius: 10px; background-color: #f6f8fc; border: 1px solid #e2e8f0; color: #334155; font-size: 14px;">Manufacturing and maintenance</span>
-      <span style="padding: 8px 12px; border-radius: 10px; background-color: #f6f8fc; border: 1px solid #e2e8f0; color: #334155; font-size: 14px;">CRM leads and opportunities</span>
-      <span style="padding: 8px 12px; border-radius: 10px; background-color: #f6f8fc; border: 1px solid #e2e8f0; color: #334155; font-size: 14px;">Projects and tasks</span>
-      <span style="padding: 8px 12px; border-radius: 10px; background-color: #f6f8fc; border: 1px solid #e2e8f0; color: #334155; font-size: 14px;">Time off, attendance and employee directory (outbound connection)</span>
-      <span style="padding: 8px 12px; border-radius: 10px; background-color: #f6f8fc; border: 1px solid #e2e8f0; color: #334155; font-size: 14px;">Company information</span>
+    <div style="text-align: center; margin-top: 24px;">
+      <img src="images/connection-setup.png" alt="Odoo screen Speak To Your Database Connection Setup with the Bridge Enabled switch, the Reporting user field, the steps to connect without opening a port and the Rotate Token and Revoke Token buttons" style="width: 100%; max-width: 900px; height: auto; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);" />
+      <div style="color: #64748b; font-size: 14px; margin-top: 8px;">Connection Setup in Odoo.</div>
     </div>
-    <p style="color: #64748b; font-size: 14px; margin: 12px 0 0;">Supported areas depend on the Odoo apps installed on your database.</p>
+    <p style="color: #64748b; font-size: 14px; margin: 16px 0 0;">To ask inside Odoo, an administrator then switches on the Discuss assistant in Settings. Step-by-step guides: <a href="https://speaktoyourdatabase.com/docs/odoo/bridge-module?utm_source=odoo-apps&amp;utm_content=setup-guide" target="_blank" rel="noopener" style="color: #1d4ed8; font-weight: 600;">install and connect</a>, <a href="https://speaktoyourdatabase.com/docs/odoo/upgrade-bridge-0-12?utm_source=odoo-apps&amp;utm_content=upgrade" target="_blank" rel="noopener" style="color: #1d4ed8; font-weight: 600;">upgrade to 0.12</a>.</p>
+    <p style="text-align: right; margin: 12px 0 0; font-size: 13px;"><a href="#menu" style="color: #64748b;">Back to the menu &uarr;</a></p>
   </section>
 
   <!-- FAQ -->
-  <section style="padding: 56px 12px 8px;">
-    <h2 style="font-size: 24px; font-weight: 800; color: #0b1b4d; margin: 0 0 16px;">Frequently asked questions</h2>
+  <section id="faq" style="padding: 44px 12px 8px;">
+    <h2 style="font-size: 28px; font-weight: 800; color: #0b1b4d; margin: 0 0 8px;">Frequently asked questions</h2>
     <h3 style="font-size: 17px; font-weight: 700; color: #0b1b4d; margin: 16px 0 4px;">Does it work if my Odoo is behind a firewall?</h3>
-    <p style="color: #475569; margin: 0;">Yes. With the outbound connection, Odoo connects out to STYD, so there is no port to open, no certificate to install and no firewall change. Odoo can be on a private network, on localhost or on plain http. It only needs to reach speaktoyourdatabase.com over the usual outbound HTTPS, as a browser would. After a quiet period, the first question wakes the connection and can take a few seconds.</p>
+    <p style="color: #475569; margin: 0;">Yes. With the outbound connection, Odoo connects out to STYD over the usual outbound HTTPS, as a browser would: no port to open, no certificate to install, no firewall change. After a quiet period, the first question wakes the connection and can take a few seconds.</p>
     <h3 style="font-size: 17px; font-weight: 700; color: #0b1b4d; margin: 16px 0 4px;">Do I need an OpenAI key?</h3>
-    <p style="color: #475569; margin: 0;">No. There is no AI key to buy or set up. In Discuss and on the STYD website, STYD runs the AI. In ChatGPT or Claude, you use the app you already have, and STYD reads your Odoo and computes the figures. You need a STYD account; you can try it on sample data first.</p>
+    <p style="color: #475569; margin: 0;">No. In Discuss and on the STYD website, STYD runs the AI. In ChatGPT or Claude, you use the app you already have. You need a STYD account; you can try it on sample data first.</p>
     <h3 style="font-size: 17px; font-weight: 700; color: #0b1b4d; margin: 16px 0 4px;">Can it change my data?</h3>
-    <p style="color: #475569; margin: 0;">No. It reads your data through the Odoo ORM, never with its own SQL, and it has no write path: no setting or option turns writing on. It cannot create, change or delete your business records. It writes only its own records, such as its settings, its pairings and its access log, and, in Discuss, its answers and their CSV files.</p>
+    <p style="color: #475569; margin: 0;">No. It reads through the Odoo ORM, never with its own SQL, and has no write path: no setting turns writing on. It writes only its own records: its settings, pairings and access log, and in Discuss its answers and their CSV files.</p>
     <h3 style="font-size: 17px; font-weight: 700; color: #0b1b4d; margin: 16px 0 4px;">Who sees what?</h3>
-    <p style="color: #475569; margin: 0;">On the outbound connection and in Discuss, Odoo&rsquo;s own rights decide: each answer is read as the person who asks, once their STYD account is linked to their Odoo user. On the standard connection (bridge token), the security mode an administrator chooses in Settings decides. In <strong>Reporting user</strong>, the default for every new install from 0.12, Odoo&rsquo;s rights of that one user decide. In <strong>Per member</strong>, each person&rsquo;s own Odoo rights decide. An upgrade from an earlier version keeps the mode it had, <strong>As before</strong>, until the administrator chooses another one. In that mode Odoo&rsquo;s record rules do not apply: STYD narrows each answer to the member&rsquo;s Odoo access rights and the standard sales rules. HR is never read over the bridge token. The details are in <a href="#it-admin" style="color: #1d4ed8; font-weight: 600;">For your IT administrator</a>.</p>
-    <h3 style="font-size: 17px; font-weight: 700; color: #0b1b4d; margin: 16px 0 4px;">Does it work on Odoo Online, Odoo.sh or Odoo Community?</h3>
-    <p style="color: #475569; margin: 0;"><strong>Community and Enterprise</strong> on your own server or in Docker: yes, Odoo 16 to 20. <strong>Odoo.sh</strong>: yes. There we recommend the standard connection (bridge token): your Odoo.sh database already has a public https address, and the outbound connection runs in an Odoo cron worker, which Odoo.sh may recycle. <strong>Odoo Online</strong>: this module cannot be installed, because custom modules cannot be installed on standard Odoo Online plans. You do not need it there: connect with an Odoo API key on <a href="https://speaktoyourdatabase.com/?utm_source=odoo-apps&amp;utm_content=api-key" target="_blank" rel="noopener" style="color: #1d4ed8; font-weight: 600;">speaktoyourdatabase.com</a>, on an Odoo plan with API access (today, the Custom plan).</p>
+    <p style="color: #475569; margin: 0;">On the outbound connection and in Discuss, Odoo&rsquo;s own rights decide: each answer is read as the person who asks. On the standard connection (bridge token), the security mode chosen in Settings decides; new installs read with the rights of one <strong>Reporting user</strong>. HR is never read over the bridge token. <a href="https://speaktoyourdatabase.com/docs/odoo/bridge-security-modes?utm_source=odoo-apps&amp;utm_content=faq-modes" target="_blank" rel="noopener" style="color: #1d4ed8; font-weight: 600;">The security modes, explained</a>.</p>
     <h3 style="font-size: 17px; font-weight: 700; color: #0b1b4d; margin: 16px 0 4px;">Can a staging copy answer?</h3>
-    <p style="color: #475569; margin: 0;">Not with your production connection. When Odoo neutralizes a copy of the database, the module unpairs the outbound connection on the copy, turns the bridge token off and deletes it, and deletes the member signing key. A neutralized copy never answers the production token. Pair the copy again, or generate a new token on it, if it needs its own connection.</p>
+    <p style="color: #475569; margin: 0;">Not with your production connection. A neutralized copy of the database is unpaired and its bridge token is turned off and deleted. Pair the copy again if it needs its own connection.</p>
     <h3 style="font-size: 17px; font-weight: 700; color: #0b1b4d; margin: 16px 0 4px;">Is there an MCP server for Odoo?</h3>
-    <p style="color: #475569; margin: 0;">Yes. MCP is the Model Context Protocol, the standard AI apps use to connect to outside data. STYD is an MCP server for Odoo, and this module connects your Odoo to it.</p>
-    <h3 style="font-size: 17px; font-weight: 700; color: #0b1b4d; margin: 16px 0 4px;">Which Odoo versions are supported?</h3>
-    <p style="color: #475569; margin: 0;">Version 0.12: Odoo 16, 17, 18, 19 and 20, Community and Enterprise. Each Odoo version has its own module.</p>
+    <p style="color: #475569; margin: 0;">Yes. MCP (Model Context Protocol) is the standard AI apps use to connect to outside data. STYD is an MCP server for Odoo, and this module connects your Odoo to it.</p>
+    <p style="text-align: right; margin: 12px 0 0; font-size: 13px;"><a href="#menu" style="color: #64748b;">Back to the menu &uarr;</a></p>
   </section>
 
   <!-- FOR YOUR IT ADMINISTRATOR -->
-  <section id="it-admin" style="padding: 56px 12px 8px;">
-    <h2 class="text-center" style="font-size: 30px; font-weight: 800; color: #0b1b4d; margin: 0 0 8px;">For your IT administrator</h2>
-    <p class="text-center" style="color: #64748b; margin: 0 auto 28px; max-width: 760px;">Ways to connect, security modes, signatures, logs and upgrade notes.</p>
+  <section id="it-admin" style="padding: 44px 12px 8px;">
+    <h2 style="font-size: 28px; font-weight: 800; color: #0b1b4d; margin: 0 0 8px;">For your IT administrator</h2>
+    <p style="color: #64748b; margin: 0 0 20px;">The short version. The details are in the guides: <a href="https://speaktoyourdatabase.com/docs/odoo/bridge-module?utm_source=odoo-apps&amp;utm_content=it-module" target="_blank" rel="noopener" style="color: #1d4ed8; font-weight: 600;">Bridge module</a>, <a href="https://speaktoyourdatabase.com/docs/odoo/bridge-security-modes?utm_source=odoo-apps&amp;utm_content=it-modes" target="_blank" rel="noopener" style="color: #1d4ed8; font-weight: 600;">security modes</a>, <a href="https://speaktoyourdatabase.com/docs/odoo/upgrade-bridge-0-12?utm_source=odoo-apps&amp;utm_content=it-upgrade" target="_blank" rel="noopener" style="color: #1d4ed8; font-weight: 600;">upgrade to 0.12</a>.</p>
 
-    <h3 style="font-size: 20px; font-weight: 800; color: #0b1b4d; margin: 0 0 14px;">Three ways to connect</h3>
-    <div class="row g-3">
-      <div class="col-md-4"><div style="height: 100%; padding: 24px; border: 2px solid #14b8a6; border-radius: 16px; background-color: #ffffff;"><div style="font-size: 13px; font-weight: 700; color: #0f766e; text-transform: uppercase; letter-spacing: 0.5px;">This module, recommended on your own server</div><h4 style="font-size: 18px; font-weight: 800; color: #0b1b4d; margin: 4px 0 10px;">Outbound connection</h4><ul style="color: #475569; padding-left: 18px; margin: 0; font-size: 15px;"><li>Odoo connects out to STYD. Nothing to open or expose.</li><li>Questions are read as each person&rsquo;s own Odoo user, once their STYD account is linked to it.</li><li>Includes the Discuss assistant and HR questions.</li><li>Runs in an Odoo cron worker. After a quiet period, the first request wakes it and can take a few seconds.</li></ul></div></div>
-      <div class="col-md-4"><div style="height: 100%; padding: 24px; border: 1px solid #e2e8f0; border-radius: 16px; background-color: #ffffff;"><div style="font-size: 13px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px;">This module, recommended on Odoo.sh</div><h4 style="font-size: 18px; font-weight: 800; color: #0b1b4d; margin: 4px 0 10px;">Standard connection (bridge token)</h4><ul style="color: #475569; padding-left: 18px; margin: 0; font-size: 15px;"><li>STYD calls your Odoo, so it must be reachable over https from the internet.</li><li>Only allow-listed models and fields.</li><li>Three security modes, in the table below.</li><li>A token you can rotate, stored only as a hash. No Odoo password or API key is stored.</li></ul></div></div>
-      <div class="col-md-4"><div style="height: 100%; padding: 24px; border: 1px solid #e2e8f0; border-radius: 16px; background-color: #ffffff;"><div style="font-size: 13px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px;">No module</div><h4 style="font-size: 18px; font-weight: 800; color: #0b1b4d; margin: 4px 0 10px;">Odoo API key</h4><ul style="color: #475569; padding-left: 18px; margin: 0; font-size: 15px;"><li>Nothing to install, so it is the path for Odoo Online, on a plan with API access.</li><li>Everyone in your workspace sees what that one Odoo user can see.</li><li><a href="https://speaktoyourdatabase.com/?utm_source=odoo-apps&amp;utm_content=api-key" target="_blank" rel="noopener" style="color: #1d4ed8; font-weight: 600;">Start on speaktoyourdatabase.com</a>.</li></ul></div></div>
-    </div>
-
-    <h3 style="font-size: 20px; font-weight: 800; color: #0b1b4d; margin: 36px 0 8px;">Security modes of the bridge token</h3>
-    <p style="color: #64748b; margin: 0 0 16px;">Chosen in <strong>Settings &gt; Speak To Your Database &gt; Token path reads</strong>. The outbound connection and Discuss always read as the person who asks.</p>
-    <div style="overflow-x: auto;">
-      <table class="table table-bordered" style="background-color: #ffffff; font-size: 15px; color: #334155;">
-        <thead>
-          <tr style="background-color: #f6f8fc;">
-            <th style="color: #0b1b4d;">Mode</th>
-            <th style="color: #0b1b4d;">Who sees what</th>
-            <th style="color: #0b1b4d;">What to set up</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td><strong>Reporting user</strong><br /><span style="color: #64748b; font-size: 14px;">With the reporting user&rsquo;s own Odoo rights. New installs start here</span></td>
-            <td>Every read runs as the reporting user: Odoo&rsquo;s access rights and record rules decide. No record is read that this user cannot read (the names of linked records show as in Odoo&rsquo;s own lists).</td>
-            <td>Choose the reporting user. A dedicated read-only user is best. Until one is chosen, every bridge token read is refused with a message saying so.</td>
-          </tr>
-          <tr>
-            <td><strong>Per member</strong><br /><span style="color: #64748b; font-size: 14px;">With each person&rsquo;s own Odoo rights</span></td>
-            <td>Each read is signed for the person who asks and runs as their own Odoo user. An Odoo administrator reads as the reporting user, never above it.</td>
-            <td>Turn on <strong>Only members of the STYD group</strong>, add the people who ask to the group, copy the member signing key (shown once) into STYD, and link each member to their Odoo user in STYD.</td>
-          </tr>
-          <tr>
-            <td><strong>As before</strong><br /><span style="color: #64748b; font-size: 14px;">Kept on upgrade</span></td>
-            <td>Every allowed model is read in the reporting user&rsquo;s companies, without Odoo&rsquo;s access rights or record rules, except Sales Analysis, Purchase Analysis and vendor price lists, which are read as the reporting user. STYD then narrows each answer to the member&rsquo;s Odoo access rights and the standard sales rules on its side; your other record rules do not apply in this mode.</td>
-            <td>Nothing: an upgrade from 0.11 keeps this mode until an administrator chooses another one. A new install starts with <strong>Reporting user</strong> instead.</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-    <div class="text-center" style="margin-top: 20px;">
-      <img src="images/token-read-modes.png" alt="Odoo Settings, Speak To Your Database: the Token path reads choice with its three modes and their help text, Only members of the STYD group switched on, and the Reporting user field" class="img-fluid"
-        style="width: 100%; max-width: 900px; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);" />
-      <div style="color: #64748b; font-size: 14px; margin-top: 10px;">Choosing the security mode of the bridge token in Odoo Settings.</div>
-    </div>
-    <div class="text-center" style="margin-top: 20px;">
-      <img src="images/member-key-once.png" alt="Odoo Settings: the Member signing key box shown once after saving the per member mode, with a copy button and the warning that the key will not be shown again; the key itself is hidden" class="img-fluid"
-        style="width: 100%; max-width: 900px; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);" />
-      <div style="color: #64748b; font-size: 14px; margin-top: 10px;">The member signing key, shown once.</div>
-    </div>
-    <!-- Planned screenshot: uncomment once images/styd-member-key.png exists.
-    <div class="text-center" style="margin-top: 20px;">
-      <img src="images/styd-member-key.png" alt="Speak To Your Database Settings, Connections: the Odoo Bridge card in per member mode, with the read mode line and the member key field" class="img-fluid"
-        style="width: 100%; max-width: 900px; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);" />
-      <div style="color: #64748b; font-size: 14px; margin-top: 10px;">Adding the member signing key in Speak To Your Database.</div>
-    </div>
-    -->
-
-    <h3 style="font-size: 20px; font-weight: 800; color: #0b1b4d; margin: 36px 0 8px;">Upgrade notes</h3>
-    <p style="color: #475569; margin: 0;">Upgrades keep the As before mode, which reads as before 0.12, with three notes on upgrade: Sales Analysis, Purchase Analysis and vendor price lists are read with the reporting user&rsquo;s own Odoo rights (and refused while no reporting user is set); every bridge token read is stopped after 19 seconds; the user directory lists internal users only, no portal users. &ldquo;Connector owner&rdquo; is now called <strong>Reporting user</strong>: same setting. Step-by-step guides: <a href="https://speaktoyourdatabase.com/docs/odoo/bridge-security-modes?utm_source=odoo-apps&amp;utm_content=security-modes" target="_blank" rel="noopener" style="color: #1d4ed8; font-weight: 600;">security modes</a> and <a href="https://speaktoyourdatabase.com/docs/odoo/upgrade-bridge-0-12?utm_source=odoo-apps&amp;utm_content=upgrade-it" target="_blank" rel="noopener" style="color: #1d4ed8; font-weight: 600;">upgrade to 0.12</a>.</p>
-
-    <h3 style="font-size: 20px; font-weight: 800; color: #0b1b4d; margin: 36px 0 14px;">What the module enforces</h3>
-    <div class="row g-3">
-      <div class="col-sm-6 col-lg-4"><div style="height: 100%; padding: 20px; border-radius: 14px; background-color: #f6f8fc;"><i class="fa fa-lock" style="font-size: 20px; color: #1d4ed8;"></i><h4 style="font-size: 16px; font-weight: 700; color: #0b1b4d; margin: 8px 0 4px;">Read-only, stopped after 19 s</h4><div style="color: #475569; font-size: 15px;">No write path. Every read over the bridge token, of your data and of its settings alike, runs in a read-only database transaction, stopped after 19 seconds.</div></div></div>
-      <div class="col-sm-6 col-lg-4"><div style="height: 100%; padding: 20px; border-radius: 14px; background-color: #f6f8fc;"><i class="fa fa-filter" style="font-size: 20px; color: #1d4ed8;"></i><h4 style="font-size: 16px; font-weight: 700; color: #0b1b4d; margin: 8px 0 4px;">Allow-listed data</h4><div style="color: #475569; font-size: 15px;">Only allow-listed models and filtered fields are readable. HR is never read over the bridge token, in any mode.</div></div></div>
-      <div class="col-sm-6 col-lg-4"><div style="height: 100%; padding: 20px; border-radius: 14px; background-color: #f6f8fc;"><i class="fa fa-building" style="font-size: 20px; color: #1d4ed8;"></i><h4 style="font-size: 16px; font-weight: 700; color: #0b1b4d; margin: 8px 0 4px;">Company scoped</h4><div style="color: #475569; font-size: 15px;">Bridge token reads of your business data are limited to the companies of the reporting user, or, per member, to the companies of the person who asks (an administrator: the reporting user&rsquo;s). The user directory lists the internal users of every company.</div></div></div>
-      <div class="col-sm-6 col-lg-4"><div style="height: 100%; padding: 20px; border-radius: 14px; background-color: #f6f8fc;"><i class="fa fa-pencil-square-o" style="font-size: 20px; color: #1d4ed8;"></i><h4 style="font-size: 16px; font-weight: 700; color: #0b1b4d; margin: 8px 0 4px;">Signed member reads</h4><div style="color: #475569; font-size: 15px;">Per member, each read carries an HMAC-SHA256 signature with a timestamp and a one-time nonce, made with a member signing key shown once in Odoo. A read with a missing or wrong signature is refused, and so is a member outside the STYD group.</div></div></div>
-      <div class="col-sm-6 col-lg-4"><div style="height: 100%; padding: 20px; border-radius: 14px; background-color: #f6f8fc;"><i class="fa fa-key" style="font-size: 20px; color: #1d4ed8;"></i><h4 style="font-size: 16px; font-weight: 700; color: #0b1b4d; margin: 8px 0 4px;">Token stored hashed</h4><div style="color: #475569; font-size: 15px;">Generate, rotate or revoke it on the Connection Setup page.</div></div></div>
-      <div class="col-sm-6 col-lg-4"><div style="height: 100%; padding: 20px; border-radius: 14px; background-color: #f6f8fc;"><i class="fa fa-list-alt" style="font-size: 20px; color: #1d4ed8;"></i><h4 style="font-size: 16px; font-weight: 700; color: #0b1b4d; margin: 8px 0 4px;">Access log</h4><div style="color: #475569; font-size: 15px;">Every request to the bridge is recorded in a log you can review in Odoo. The same refusal from one address within a minute is counted on one line. Lines are kept 90 days.</div></div></div>
-      <div class="col-sm-6 col-lg-4"><div style="height: 100%; padding: 20px; border-radius: 14px; background-color: #f6f8fc;"><i class="fa fa-comments" style="font-size: 20px; color: #1d4ed8;"></i><h4 style="font-size: 16px; font-weight: 700; color: #0b1b4d; margin: 8px 0 4px;">Discuss</h4><div style="color: #475569; font-size: 15px;">The chat shows up to 4 columns and 20 rows; a longer or wider table is attached as a CSV file, never public: Odoo protects it like any other file shared in that conversation. Record links appear only for records the asker may read, never for HR. The <strong>Open in STYD</strong> button appears only in the asker&rsquo;s own chat with the assistant.</div></div></div>
-      <div class="col-sm-6 col-lg-4"><div style="height: 100%; padding: 20px; border-radius: 14px; background-color: #f6f8fc;"><i class="fa fa-user" style="font-size: 20px; color: #1d4ed8;"></i><h4 style="font-size: 16px; font-weight: 700; color: #0b1b4d; margin: 8px 0 4px;">HR, under the asker&rsquo;s rights</h4><div style="color: #475569; font-size: 15px;">HR is read only over the outbound connection, as the person who asks. Private details and pay are never read. HR answers go to the asker&rsquo;s direct chat; if an administrator chooses to answer mentions in the channel, HR questions are refused there.</div></div></div>
-      <div class="col-sm-6 col-lg-4"><div style="height: 100%; padding: 20px; border-radius: 14px; background-color: #f6f8fc;"><i class="fa fa-database" style="font-size: 20px; color: #1d4ed8;"></i><h4 style="font-size: 16px; font-weight: 700; color: #0b1b4d; margin: 8px 0 4px;">Copies and uninstall</h4><div style="color: #475569; font-size: 15px;">A neutralized copy of the database is unpaired, loses the member signing key, and has the bridge token turned off and deleted: it never answers the production token. Uninstalling removes the module&rsquo;s settings, so a reinstall starts clean. The assistant&rsquo;s past chats stay in Discuss as history.</div></div></div>
+    <div style="display: flex; flex-wrap: wrap; gap: 14px;">
+      <div style="flex: 1 1 280px; padding: 20px; border: 2px solid #14b8a6; border-radius: 14px; background-color: #ffffff;"><div style="font-size: 12px; font-weight: 700; color: #0f766e; text-transform: uppercase; letter-spacing: 0.5px;">This module, on your own server</div><h3 style="font-size: 17px; font-weight: 800; color: #0b1b4d; margin: 2px 0 8px;">Outbound connection</h3><ul style="color: #475569; padding-left: 18px; margin: 0; font-size: 15px;"><li>Odoo connects out. Nothing to open or expose.</li><li>Reads as each person&rsquo;s own Odoo user.</li><li>Needed for Discuss and HR questions.</li></ul></div>
+      <div style="flex: 1 1 280px; padding: 20px; border: 1px solid #e2e8f0; border-radius: 14px; background-color: #ffffff;"><div style="font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px;">This module, on Odoo.sh</div><h3 style="font-size: 17px; font-weight: 800; color: #0b1b4d; margin: 2px 0 8px;">Bridge token</h3><ul style="color: #475569; padding-left: 18px; margin: 0; font-size: 15px;"><li>STYD calls your Odoo over https.</li><li>Allow-listed models and fields only.</li><li>Stored hashed; rotate or revoke it any time.</li></ul></div>
+      <div style="flex: 1 1 280px; padding: 20px; border: 1px solid #e2e8f0; border-radius: 14px; background-color: #ffffff;"><div style="font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px;">No module</div><h3 style="font-size: 17px; font-weight: 800; color: #0b1b4d; margin: 2px 0 8px;">Odoo API key</h3><ul style="color: #475569; padding-left: 18px; margin: 0; font-size: 15px;"><li>The path for Odoo Online, on a plan with API access.</li><li>Everyone sees what that one Odoo user can see.</li></ul></div>
     </div>
 
-    <h3 style="font-size: 20px; font-weight: 800; color: #0b1b4d; margin: 36px 0 8px;">Network and workers</h3>
-    <ul style="color: #475569; padding-left: 18px; margin: 0; font-size: 15px;">
-      <li>The outbound connection only needs to reach speaktoyourdatabase.com over the usual outbound HTTPS. If your network inspects TLS, an administrator can set the path of a trusted certificate file in the module&rsquo;s settings; certificates are always checked.</li>
-      <li>The outbound connection runs in an Odoo cron worker. When Odoo replaces that worker, a standby takes over within seconds, and a question caught in the switch gets an answer that STYD retries, never silence. With a single cron worker, the takeover waits for Odoo&rsquo;s next cron pass, up to about 70 seconds. We recommend two or more cron workers (Odoo&rsquo;s <code>max_cron_threads</code> setting).</li>
-      <li>After a quiet period, the first request wakes the outbound connection, and that first answer can take a few seconds.</li>
-      <li>On Odoo.sh, which may recycle cron workers, we recommend the standard connection (bridge token).</li>
+    <h3 style="font-size: 20px; font-weight: 800; color: #0b1b4d; margin: 32px 0 8px;">Security modes of the bridge token</h3>
+    <ul style="color: #475569; padding-left: 20px; margin: 0;">
+      <li><strong>Reporting user</strong> (new installs): every read runs as one Odoo user you choose; Odoo&rsquo;s access rights and record rules decide. Until one is chosen, bridge token reads are refused.</li>
+      <li><strong>Per member</strong>: each read is signed for the person who asks and runs as their own Odoo user.</li>
+      <li><strong>As before</strong> (kept on upgrade from 0.11): STYD narrows each answer to the member&rsquo;s Odoo access rights and the standard sales rules; your other record rules do not apply in this mode.</li>
+    </ul>
+    <div style="text-align: center; margin-top: 20px;">
+      <img src="images/token-read-modes.png" alt="Odoo Settings, Speak To Your Database: the Token path reads choice with its three modes and their help text, Only members of the STYD group switched on, and the Reporting user field" style="width: 100%; max-width: 900px; height: auto; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);" />
+      <div style="color: #64748b; font-size: 14px; margin-top: 8px;">Choosing the security mode in Odoo Settings, <strong>Token path reads</strong>.</div>
+    </div>
+
+    <h3 style="font-size: 20px; font-weight: 800; color: #0b1b4d; margin: 32px 0 8px;">What the module enforces</h3>
+    <ul style="color: #475569; padding-left: 20px; margin: 0;">
+      <li>Read-only: no write path. Every bridge token read runs in a read-only database transaction, stopped after 19 seconds.</li>
+      <li>HR is read only over the outbound connection, as the person who asks; private details and pay are never read.</li>
+      <li>Bridge token reads are limited to the companies of the reporting user, or per member to those of the person who asks.</li>
+      <li>Every request is recorded in an access log you can review in Odoo, kept 90 days.</li>
+      <li>Discuss links only to records the asker may read, never to HR records. A CSV file is never public: Odoo protects it like any file shared in that conversation.</li>
+      <li>A neutralized copy of the database is unpaired and never answers the production token. Uninstalling removes the module&rsquo;s settings.</li>
     </ul>
 
-    <h3 style="font-size: 20px; font-weight: 800; color: #0b1b4d; margin: 36px 0 8px;">Setting up the bridge token</h3>
-    <p style="color: #475569; margin: 0;">Generate a token on the Connection Setup page and paste it in STYD with your Odoo&rsquo;s https address. A new install reads it with the reporting user&rsquo;s own Odoo rights: choose the <strong>Reporting user</strong> in Settings first (a dedicated read-only user is best); until then every bridge token read is refused. Another security mode can be chosen in Settings, <strong>Token path reads</strong>.</p>
-    <div class="text-center" style="margin-top: 28px;"><img src="images/connection-setup.png" alt="Odoo screen Speak To Your Database Connection Setup with the Bridge Enabled switch, the Reporting user field, the steps to connect without opening a port and the Rotate Token and Revoke Token buttons" class="img-fluid" style="width: 100%; max-width: 900px; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);" /><div style="color: #64748b; font-size: 14px; margin-top: 10px;">Connection Setup in Odoo (bridge token).</div></div>
-    <div class="text-center" style="margin-top: 28px;"><img src="images/styd-connect.png" alt="Speak To Your Database Settings, Connections tab: Add a connection form for an Odoo Bridge with the Odoo address and bridge token fields" class="img-fluid" style="width: 100%; max-width: 900px; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);" /><div style="color: #64748b; font-size: 14px; margin-top: 10px;">Adding an Odoo Bridge connection in Speak To Your Database (bridge token).</div></div>
+    <h3 style="font-size: 20px; font-weight: 800; color: #0b1b4d; margin: 32px 0 8px;">Network and workers</h3>
+    <ul style="color: #475569; padding-left: 20px; margin: 0;">
+      <li>The outbound connection only needs to reach speaktoyourdatabase.com over outbound HTTPS. Behind a TLS-inspecting proxy, set a trusted certificate file in the module&rsquo;s settings.</li>
+      <li>It runs in an Odoo cron worker; use two or more cron workers (<code>max_cron_threads</code>) so a standby takes over within seconds. <a href="https://speaktoyourdatabase.com/docs/odoo/upgrade-bridge-0-12?utm_source=odoo-apps&amp;utm_content=workers#workers" target="_blank" rel="noopener" style="color: #1d4ed8;">Why two</a>.</li>
+    </ul>
 
-    <div style="margin-top: 28px; padding: 20px 22px; border-radius: 14px; background-color: #fff7ed; border: 1px solid #fed7aa;">
-      <h3 style="font-size: 18px; font-weight: 800; color: #7c2d12; margin: 0 0 10px;">What is not supported</h3>
+    <div style="margin-top: 24px; padding: 16px 20px; border-radius: 14px; background-color: #fff7ed; border: 1px solid #fed7aa;">
+      <h3 style="font-size: 17px; font-weight: 800; color: #7c2d12; margin: 0 0 6px;">What is not supported</h3>
       <ul style="color: #7c2d12; padding-left: 18px; margin: 0; font-size: 15px;">
-        <li>Installing this module on Odoo Online (odoo.com). Use an Odoo API key instead, on a plan with API access.</li>
-        <li>Creating, changing or deleting your business records.</li>
-        <li>Raw SQL.</li>
-        <li>HR questions over the bridge token, in any security mode. Use the outbound connection for HR.</li>
+        <li>Installing this module on Odoo Online: use an Odoo API key there.</li>
+        <li>Creating, changing or deleting your business records. Raw SQL.</li>
+        <li>HR questions over the bridge token, in any security mode.</li>
       </ul>
     </div>
+    <p style="text-align: right; margin: 12px 0 0; font-size: 13px;"><a href="#menu" style="color: #64748b;">Back to the menu &uarr;</a></p>
   </section>
 
   <!-- CHANGELOG -->
-  <section style="padding: 56px 12px 8px;">
-    <h2 style="font-size: 24px; font-weight: 800; color: #0b1b4d; margin: 0 0 16px;">Changelog</h2>
-    <div style="padding: 20px 22px; border-radius: 14px; background-color: #f6f8fc;">
+  <section id="changelog" style="padding: 44px 12px 8px;">
+    <h2 style="font-size: 28px; font-weight: 800; color: #0b1b4d; margin: 0 0 14px;">Changelog</h2>
+    <div style="padding: 18px 22px; border-radius: 14px; background-color: #f6f8fc;">
       <h3 style="font-size: 16px; font-weight: 800; color: #0b1b4d; margin: 0;">0.12.0</h3>
-      <ul style="color: #475569; padding-left: 18px; margin: 6px 0 16px; font-size: 15px;">
-        <li>New: security modes for the bridge token, in Settings, <strong>Token path reads</strong>: as before (kept on upgrade; new installs start with the reporting user&rsquo;s own Odoo rights and refuse bridge token reads until a reporting user is chosen), with the reporting user&rsquo;s own Odoo rights, or with each person&rsquo;s own Odoo rights (signed requests, with a member signing key shown once). HR is never read over the bridge token, in any mode.</li>
-        <li>&ldquo;Connector owner&rdquo; is now called <strong>Reporting user</strong>, in Settings, in Connection Setup and when approving a pairing. Same setting.</li>
-        <li>Every bridge token read, of your data and of its settings, runs in a read-only database transaction and is stopped after 19 seconds.</li>
-        <li>Access log: lines are kept 90 days; the same refusal from one address within a minute is counted on one line.</li>
-        <li>A neutralized copy of the database also turns the bridge token off and removes the token, so it never answers the production token. Uninstalling removes the module&rsquo;s settings, so a reinstall starts clean.</li>
-        <li>CSV files: formula escaping also after a leading no-break space and for <code>|</code>.</li>
-        <li>The user directory lists internal users only, and only members of the STYD group when <strong>Only members of the STYD group</strong> is on.</li>
-        <li>Discuss: answers with tables, totals, ranking bars, links to the Odoo records the asker may read, CSV files for long tables, and an <strong>Open in STYD</strong> button in your own chat with the assistant.</li>
-        <li>Outbound connection: when Odoo replaces the worker that holds it, a standby takes over within seconds; a question caught in the switch gets an answer that STYD retries.</li>
-        <li>Read-only: grouped reads ordered by count, paged and counted by Odoo; dates grouped by day, week, month, quarter or year; earliest and latest dates; Sales Analysis, Purchase Analysis and vendor price lists, read with the Odoo user&rsquo;s own access rights.</li>
+      <ul style="color: #475569; padding-left: 18px; margin: 4px 0 14px; font-size: 15px;">
+        <li>New: three security modes for the bridge token, in Settings, <strong>Token path reads</strong>. New installs read with the reporting user&rsquo;s own Odoo rights; upgrades keep the mode they had.</li>
+        <li>&ldquo;Connector owner&rdquo; is now called <strong>Reporting user</strong>. Same setting.</li>
+        <li>Discuss: tables with totals and ranking bars, links to the records the asker may read, CSV files for long tables, and an <strong>Open in STYD</strong> button.</li>
+        <li>More reads: grouped and dated figures, Sales Analysis, Purchase Analysis and vendor price lists.</li>
+        <li>The outbound connection now wakes on demand: when Odoo was idle, STYD wakes it and the question still gets answered (Odoo needs an https address that STYD can reach).</li>
+        <li>When Odoo replaces the worker that holds the outbound connection, a standby takes over within seconds.</li>
+        <li>Bridge token reads run read-only and stop after 19 seconds. Access log lines are kept 90 days.</li>
       </ul>
       <h3 style="font-size: 16px; font-weight: 800; color: #0b1b4d; margin: 0;">0.11.2</h3>
-      <ul style="color: #475569; padding-left: 18px; margin: 6px 0 16px; font-size: 15px;">
+      <ul style="color: #475569; padding-left: 18px; margin: 4px 0 14px; font-size: 15px;">
         <li>Fix: reconnecting after archiving a connection no longer leaves an old pairing behind.</li>
-        <li>Connect without opening a port: the approval request appears on the pairing screen by itself, and the screen says why a pairing was not approved automatically.</li>
-        <li>Discuss: when a reply needs a setting changed, it links straight to the right settings.</li>
-        <li>Works with the newer settings system of Odoo 20.</li>
+        <li>Pairing: the approval request appears on the screen by itself, with the reason when it was not approved automatically. Discuss links straight to the setting a reply needs.</li>
       </ul>
       <h3 style="font-size: 16px; font-weight: 800; color: #0b1b4d; margin: 0;">0.11.1</h3>
-      <ul style="color: #475569; padding-left: 18px; margin: 6px 0 16px; font-size: 15px;">
-        <li>Fix: upgrading from 0.10 failed when Accounting is installed. Upgrades now complete, whatever apps are installed.</li>
-        <li>Discuss: without the outbound connection, the assistant now tells an administrator how to set it up (others whom to ask), Settings warns next to the Discuss switch, and Connection Setup shows the outbound connection first.</li>
-        <li>Discuss: every message to the assistant gets a short reply, never silence, with the pairing button first; when the Bridge is off, it says to turn it on first.</li>
-        <li>Connect without opening a port: turn the Bridge on from the same screen, then three numbered steps, and the screen updates by itself. Approved automatically when the code is typed in Speak To Your Database with the same verified email as the Odoo administrator who showed it; otherwise approve or refuse in one click, on the screen or in Discuss. Once connected: no code any more, the workspace, since when, and Disconnect.</li>
+      <ul style="color: #475569; padding-left: 18px; margin: 4px 0 14px; font-size: 15px;">
+        <li>Fix: upgrading from 0.10 failed when Accounting is installed.</li>
+        <li>Discuss: every message gets a short reply, never silence, and says how to set up the outbound connection when it is missing.</li>
+        <li>Connect without opening a port: a simpler screen, approved automatically when the same verified email shows and types the code.</li>
       </ul>
       <h3 style="font-size: 16px; font-weight: 800; color: #0b1b4d; margin: 0;">0.11.0</h3>
-      <ul style="color: #475569; padding-left: 18px; margin: 6px 0 16px; font-size: 15px;">
-        <li>New: connect without opening a port. Odoo opens the connection out to STYD, so Odoo on a private network, localhost or plain http works.</li>
-        <li>New: the Discuss assistant. Ask STYD in Odoo&rsquo;s chat, answered with the asker&rsquo;s own Odoo rights. Off by default.</li>
-        <li>New: HR questions (time off, allocations, attendance, departments, directory) under the asker&rsquo;s own Odoo rights, over the outbound connection only.</li>
-        <li>More Odoo data can be read when the app is installed: Point of Sale (restaurant tables included), bank statements, analytic accounting, stock valuation, work centers, project stages and milestones, currency rates.</li>
-        <li>Connection Setup: links to STYD and a way to sign up.</li>
-        <li>Pairing approval in Odoo: a new connection starts only after an administrator approves it.</li>
-        <li>A copy of the database (duplicated, or restored as a copy) never takes over the connection: it stays unpaired until you pair it again.</li>
-        <li>Clearer wording about who sees what: the token path is scoped to the connector owner&rsquo;s companies.</li>
+      <ul style="color: #475569; padding-left: 18px; margin: 4px 0 14px; font-size: 15px;">
+        <li>New: connect without opening a port, the Discuss assistant, and HR questions under the asker&rsquo;s own Odoo rights (outbound connection only).</li>
+        <li>More Odoo data: Point of Sale, bank statements, analytic accounting, stock valuation, work centers, project stages and milestones, currency rates.</li>
+        <li>A new connection starts only after an administrator approves it; a copy of the database never takes it over.</li>
       </ul>
       <h3 style="font-size: 16px; font-weight: 800; color: #0b1b4d; margin: 0;">0.10.2</h3>
-      <ul style="color: #475569; padding-left: 18px; margin: 6px 0 0; font-size: 15px;">
+      <ul style="color: #475569; padding-left: 18px; margin: 4px 0 14px; font-size: 15px;">
         <li>Security update, please upgrade.</li>
       </ul>
     </div>
+    <p style="text-align: right; margin: 12px 0 0; font-size: 13px;"><a href="#menu" style="color: #64748b;">Back to the menu &uarr;</a></p>
   </section>
 
   <!-- GET STARTED -->
-  <section style="padding: 56px 12px 24px;">
-    <div class="text-center" style="padding: 40px 24px; border-radius: 20px; background-color: #0b1b4d; background-image: linear-gradient(135deg, #0b1b4d 0%, #123a8c 55%, #0f766e 100%); color: #ffffff;">
-      <h2 style="font-size: 30px; font-weight: 800; color: #ffffff; margin: 0 0 10px;">Get started</h2>
-      <p style="color: #dbeafe; margin: 0 auto 22px; max-width: 620px;">Requires a Speak To Your Database account. You can try it on sample data first.</p>
-      <a href="https://speaktoyourdatabase.com/?utm_source=odoo-apps&amp;utm_content=description" target="_blank" rel="noopener" style="display:inline-block; padding: 10px 22px; border-radius: 999px; background-color: #ffffff; color: #0b1b4d; font-size: 22px; font-weight: 800; letter-spacing: 0.2px; text-decoration: none;"><i class="fa fa-lock" style="color: #16a34a; font-size: 18px; margin-right: 10px;"></i>speaktoyourdatabase.com</a>
-      <div style="margin-top: 18px; font-size: 14px; color: #bfdbfe;">You can also click <strong style="color: #ffffff;">Live Preview</strong> at the top of this page. Docs and security details are on the website.</div>
-      <div style="margin: 26px auto 0; max-width: 640px; padding-top: 20px; border-top: 1px solid rgba(255, 255, 255, 0.25);">
+  <section style="padding: 44px 12px 24px;">
+    <div style="text-align: center; padding: 36px 24px; border-radius: 20px; background-color: #0b1b4d; background-image: linear-gradient(135deg, #0b1b4d 0%, #123a8c 55%, #0f766e 100%); color: #ffffff;">
+      <h2 style="font-size: 28px; font-weight: 800; color: #ffffff; margin: 0 0 8px;">Get started</h2>
+      <p style="color: #dbeafe; margin: 0 auto 20px; max-width: 620px;">Requires a Speak To Your Database account. You can try it on sample data first, or click <strong style="color: #ffffff;">Live Preview</strong> at the top of this page.</p>
+      <a href="https://speaktoyourdatabase.com/?utm_source=odoo-apps&amp;utm_content=description" target="_blank" rel="noopener" style="display: inline-block; padding: 10px 22px; border-radius: 999px; background-color: #ffffff; color: #0b1b4d; font-size: 20px; font-weight: 800; text-decoration: none;">speaktoyourdatabase.com</a>
+      <div style="margin: 24px auto 0; max-width: 640px; padding-top: 18px; border-top: 1px solid rgba(255, 255, 255, 0.25);">
         <h3 style="font-weight: 800; color: #ffffff; font-size: 17px; margin: 0 0 6px;">Questions, help or something custom?</h3>
         <div style="color: #dbeafe; font-size: 15px;">Your own reports, other databases, or a private install on your own server. Email <strong style="color: #ffffff;">contact@speaktoyourdatabase.com</strong>, the founder answers personally.</div>
       </div>
     </div>
-    <p class="text-center" style="color: #94a3b8; font-size: 13px; margin: 16px 0 0;">
+    <p style="text-align: center; color: #94a3b8; font-size: 13px; margin: 16px 0 0;">
       Module: styd_odoo_bridge &middot; Version: 19.0.0.12.0 &middot; Odoo: 19.0 &middot; License: LGPL-3
     </p>
   </section>
