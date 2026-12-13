@@ -1,0 +1,94 @@
+<!--
+The 15.0 store page: what replaces each block marked "<!- - 15.0: NAME - ->" in the reference page.
+The 15.0 module is version 0.11.2: nothing here may describe a 0.12 feature. Used by tools/store_page_for_version.py.
+-->
+
+<!-- block: hero-image -->
+<a href="https://www.youtube.com/watch?v=PZffAbynuc0" target="_blank" rel="noopener"><img src="images/video-thumbnail-odoo.png" alt="Video thumbnail: Ask your data, get real numbers, with Speak To Your Database and Odoo; a table of top customers by revenue. Opens the demo on YouTube" class="img-fluid shadow" style="width: 100%; border-radius: 14px;" /></a>
+<div style="font-size: 13px; margin-top: 8px;"><a href="https://www.youtube.com/watch?v=PZffAbynuc0" target="_blank" rel="noopener" style="color: #1d4ed8; font-weight: 600;">Watch the demo on YouTube</a></div>
+<!-- end block -->
+
+<!-- block: hero-line -->
+<div class="text-center" style="color: #64748b; font-size: 13px; margin-top: 22px;">Read-only &middot; This module: Odoo 15.0, version 0.11.2 &middot; Community and Enterprise</div>
+<!-- end block -->
+
+<!-- block: see-it-video -->
+<!-- end block -->
+
+<!-- block: discuss-pane -->
+<p style="color: #475569; margin: 0 0 10px;">Chat with the STYD assistant inside Odoo, or mention it in a channel.</p>
+<ul style="color: #475569; padding-left: 20px; margin: 0;">
+  <li>Each answer is read with the Odoo rights of the person who asked, once their STYD account is linked to their Odoo user.</li>
+  <li>Mention the assistant in a channel: by default the answer comes back in your own chat with it, with one line in the channel saying so.</li>
+  <li>Answers in plain words, with a table when you ask for a list.</li>
+  <li>HR answers go only to the asker&rsquo;s own chat with the assistant.</li>
+  <li>Off by default: an administrator switches it on, chooses who may ask and sets the question limits in Settings. It needs the outbound connection (no port to open).</li>
+</ul>
+<!-- end block -->
+
+<!-- block: where-intro -->
+<p class="text-center" style="color: #64748b; margin: 0 auto 20px; max-width: 760px;">This page is the Odoo 15.0 module, version 0.11.2, Community and Enterprise. Odoo 16 to 20 have their own module.</p>
+<!-- end block -->
+
+<!-- block: where-odoo-sh -->
+<li>Odoo.sh: use the standard connection (bridge token), since your database already has a public https address.</li>
+<!-- end block -->
+
+<!-- block: setup-image -->
+<div class="text-center" style="margin-top: 24px;">
+  <img src="images/connection-setup.png" alt="Odoo screen Speak To Your Database Connection Setup with the Bridge Enabled switch, the Token Configured switch, the Connector Owner field and the steps to connect with a bridge token" class="img-fluid shadow-sm" style="width: 100%; border-radius: 12px; border: 1px solid #e2e8f0;" />
+  <div style="color: #64748b; font-size: 14px; margin-top: 8px;">Connection Setup in Odoo (bridge token).</div>
+</div>
+<!-- end block -->
+
+<!-- block: setup-links -->
+<p style="color: #64748b; font-size: 14px; margin: 16px 0 0;">To ask inside Odoo, an administrator then switches on the Discuss assistant in Settings. Step-by-step guide: <a href="https://speaktoyourdatabase.com/docs/odoo/bridge-module?utm_source=odoo-apps&amp;utm_content=setup-guide" target="_blank" rel="noopener" style="color: #1d4ed8; font-weight: 600;">install and connect</a>.</p>
+<!-- end block -->
+
+<!-- block: faq-firewall -->
+<p style="color: #475569; margin: 0;">Yes. With the outbound connection, Odoo connects out to STYD over the usual outbound HTTPS, as a browser would: no port to open, no certificate to install, no firewall change.</p>
+<!-- end block -->
+
+<!-- block: faq-change -->
+<p style="color: #475569; margin: 0;">No. It reads through the Odoo ORM, never with its own SQL, and has no write path: no setting turns writing on. It writes only its own records: its settings, pairings and access log, and in Discuss its answers.</p>
+<!-- end block -->
+
+<!-- block: faq-who -->
+<p style="color: #475569; margin: 0;">On the outbound connection and in Discuss, Odoo&rsquo;s own rights decide: each answer is read as the person who asks, once their STYD account is linked to their Odoo user. On the standard connection (bridge token), reads run in the companies of the connector owner you choose, not under each person&rsquo;s record rules. HR is never read over the bridge token.</p>
+<!-- end block -->
+
+<!-- block: faq-copy -->
+<p style="color: #475569; margin: 0;">Not with your production connection. A copy of the database, duplicated or restored as a copy, stays unpaired until you pair it again.</p>
+<!-- end block -->
+
+<!-- block: it-intro -->
+<p style="color: #64748b; margin: 0 0 18px;">Three ways to connect. The details are in the guide: <a href="https://speaktoyourdatabase.com/docs/odoo/bridge-module?utm_source=odoo-apps&amp;utm_content=it-module" target="_blank" rel="noopener" style="color: #1d4ed8; font-weight: 600;">Bridge module</a>.</p>
+<!-- end block -->
+
+<!-- block: it-token-pane -->
+<div style="font-size: 13px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px;">This module</div>
+<ul style="color: #475569; padding-left: 20px; margin: 0 0 12px;">
+  <li>STYD calls your Odoo, so it must be reachable over https from the internet.</li>
+  <li>Only allow-listed models and fields, in the companies of the connector owner you choose. Answers are not narrowed by each person&rsquo;s record rules: use the outbound connection for that.</li>
+  <li>A token you can rotate or revoke, stored only as a hash. No Odoo password or API key is stored.</li>
+</ul>
+<p style="color: #64748b; font-size: 14px; margin: 0;">Guide: <a href="https://speaktoyourdatabase.com/docs/odoo/bridge-module?utm_source=odoo-apps&amp;utm_content=tab-token" target="_blank" rel="noopener" style="color: #1d4ed8; font-weight: 600;">Bridge module, install and connect</a>.</p>
+<!-- end block -->
+
+<!-- block: it-enforces -->
+<ul style="color: #475569; padding-left: 20px; margin: 0;">
+  <li>Read-only: it reads through the Odoo ORM, sends no SQL and has no write path.</li>
+  <li>Only allow-listed models and filtered fields are readable.</li>
+  <li>HR is read only over the outbound connection, as the person who asks; private details and pay are never read.</li>
+  <li>Bridge token reads are limited to the companies of the connector owner.</li>
+  <li>Every request is recorded in an access log you can review in Odoo.</li>
+  <li>A copy of the database never takes over the connection: it stays unpaired until you pair it again.</li>
+</ul>
+<!-- end block -->
+
+<!-- block: it-network -->
+<h3 style="font-size: 20px; font-weight: 800; color: #0b1b4d; margin: 32px 0 8px;">Network</h3>
+<ul style="color: #475569; padding-left: 20px; margin: 0;">
+  <li>The outbound connection only needs to reach speaktoyourdatabase.com over outbound HTTPS. Behind a TLS-inspecting proxy, set a trusted certificate file in the module&rsquo;s settings.</li>
+</ul>
+<!-- end block -->
