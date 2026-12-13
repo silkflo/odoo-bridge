@@ -30,7 +30,13 @@ class TestStydOrmBridge(TransactionCase):
 
     # 1. /models returns only allowlisted models that are actually installed
     def test_01_list_models_allowlist_only(self):
-        models = self.orm._orm_list_models()
+        # A configured database has a reporting user (Settings), whose own rights
+        # decide the own-rights models: this test reads with none, whatever the
+        # database it runs on (an Odoo.sh build tests a copy of production).
+        from unittest.mock import patch
+        Service = type(self.env["styd.odoo.bridge.service"])
+        with patch.object(Service, "_get_connector_owner_user_id", return_value=None):
+            models = self.orm._orm_list_models()
         names = {m["model"] for m in models}
         # Never lists anything outside the allowlist...
         self.assertTrue(names.issubset(self.orm.MODEL_ALLOWLIST))
@@ -50,7 +56,7 @@ class TestStydOrmBridge(TransactionCase):
             self.assertEqual(model_name in names, model_name in self.env, model_name)
         for m in models:
             # (0.12: a model read as the connector owner's own user is "allowed"
-            #  only when that owner's rights allow it; none is set here.)
+            #  only when that owner's rights allow it; none is set above.)
             self.assertEqual(m["allowed"], m["model"] not in ORM_OWN_RIGHTS_MODELS, m["model"])
             self.assertIn("label", m)
             self.assertIn("transient", m)

@@ -239,6 +239,20 @@ class TestPairingBoundToDatabase(HardeningCase):
                 with open(os.path.join(root, folder, name), encoding="utf-8") as fh:
                     self.assertNotIn("token_read_mode", fh.read(), "no migration changes the mode")
 
+    def test_h07_install_survives_a_contact_the_database_refuses(self):
+        """A database whose own code refuses the assistant's contact in a way
+        ensure_bot does not expect (here an AccessError) still installs the module:
+        the install hook logs a warning and stores the new-install mode."""
+        from unittest.mock import patch
+        from odoo.addons.styd_odoo_bridge import hooks
+        from odoo.addons.styd_odoo_bridge.models.bridge_service import ICP_TOKEN_READ_MODE
+        self.addCleanup(_clear_param_cache, self.env)
+        self.icp.set_param(ICP_TOKEN_READ_MODE, False)
+        with patch.object(hooks, "ensure_bot", side_effect=AccessError("refused by a customer rule")), \
+                self.assertLogs("odoo.addons.styd_odoo_bridge.hooks", "WARNING"):
+            hooks.post_init_hook(self.env)
+        self.assertEqual(self.icp.get_param(ICP_TOKEN_READ_MODE), "reporting_user")
+
 
 # ---------------------------------------------------------------------------
 # pairing approval
