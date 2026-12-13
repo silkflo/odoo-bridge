@@ -1,5 +1,7 @@
 """Install hook: the Discuss assistant's bot partner is created from code, once
-the module's data is loaded, never from a data file (see ensure_bot). A new
+the module's data is loaded, never from a data file (see ensure_bot); a
+database whose own code refuses that contact still installs the module, and
+the contact is created at its first use, as on upgrade. A new
 install reads the bridge token with the reporting user's own Odoo rights
 (``reporting_user``); an upgrade never runs this hook, so it keeps the mode it
 had (absent: ``sudo``, as before).
@@ -9,6 +11,8 @@ Bridge switch, the token hash, the read mode, the reporting user, the channel
 and Discuss settings) are not data records of the module, so Odoo would keep
 them; they are deleted, and a reinstall starts clean (Bridge off, no token)."""
 
+import logging
+
 from odoo import SUPERUSER_ID, api
 
 from .models.bridge_discuss import ensure_bot
@@ -16,10 +20,17 @@ from .models.bridge_service import ICP_TOKEN_READ_MODE, TOKEN_READ_MODE_NEW_INST
 
 PARAM_PREFIX = "styd_odoo_bridge."
 
+_logger = logging.getLogger(__name__)
+
 
 def post_init_hook(cr, registry):
     env = api.Environment(cr, SUPERUSER_ID, {})
-    ensure_bot(env)
+    try:
+        with env.cr.savepoint():
+            ensure_bot(env)
+    except Exception:
+        _logger.warning("STYD discuss: the assistant's contact was not created at install; it is "
+                        "created at its first use", exc_info=True)
     set_new_install_mode(env)
 
 
