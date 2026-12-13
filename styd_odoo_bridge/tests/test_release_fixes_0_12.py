@@ -1,4 +1,4 @@
-"""Fixes after the 0.12 release check (docs/RELEASE_CHECK_0_12.md, F5 and F11).
+"""Fixes after the 0.12 release check (F5 and F11).
 
 * F11: a hub that has just started can answer 401 not_paired before its store
   is ready. The module waited 10 minutes at once; it now waits 15, 30, 60, 120,

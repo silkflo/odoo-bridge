@@ -45,6 +45,13 @@
         style="width: 100%; border-radius: 14px; border: 1px solid #e2e8f0; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);" />
       <div style="color: #64748b; font-size: 14px; margin-top: 10px;">The same kind of question answered inside Odoo Discuss.</div>
     </div>
+    <!-- Planned screenshot: uncomment once images/store-discuss-answer.png exists.
+    <div class="text-center" style="margin-top: 28px;">
+      <img src="images/store-discuss-answer.png" alt="Odoo Discuss: a question asked in Odoo and the STYD assistant's answer with the figure, the filter and period used, and links to the Odoo records, on fictional data" class="img-fluid"
+        style="width: 100%; border-radius: 14px; border: 1px solid #e2e8f0; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);" />
+      <div style="color: #64748b; font-size: 14px; margin-top: 10px;">Ask in Odoo Discuss, get the answer in the same chat.</div>
+    </div>
+    -->
     <div class="text-center" style="margin-top: 28px;">
       <img src="images/discuss-v2-csv.png" alt="Odoo Discuss: a list of products cut at 20 rows with the line Showing 20 of 42 rows, the full table attached as a CSV file named table.csv, and an Open in STYD button, on fictional data" class="img-fluid"
         style="width: 100%; border-radius: 14px; border: 1px solid #e2e8f0; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);" />
@@ -177,7 +184,7 @@
   <section style="padding: 56px 12px 8px;">
     <h2 style="font-size: 24px; font-weight: 800; color: #0b1b4d; margin: 0 0 16px;">Frequently asked questions</h2>
     <h3 style="font-size: 17px; font-weight: 700; color: #0b1b4d; margin: 16px 0 4px;">Does it work if my Odoo is behind a firewall?</h3>
-    <p style="color: #475569; margin: 0;">Yes. With the outbound connection, Odoo connects out to STYD, so there is no port to open, no certificate to install and no firewall change. Odoo can be on a private network, on localhost or on plain http. It only needs to reach speaktoyourdatabase.com over the usual outbound HTTPS, as a browser would.</p>
+    <p style="color: #475569; margin: 0;">Yes. With the outbound connection, Odoo connects out to STYD, so there is no port to open, no certificate to install and no firewall change. Odoo can be on a private network, on localhost or on plain http. It only needs to reach speaktoyourdatabase.com over the usual outbound HTTPS, as a browser would. After a quiet period, the first question wakes the connection and can take a few seconds.</p>
     <h3 style="font-size: 17px; font-weight: 700; color: #0b1b4d; margin: 16px 0 4px;">Do I need an OpenAI key?</h3>
     <p style="color: #475569; margin: 0;">No. There is no AI key to buy or set up. In Discuss and on the STYD website, STYD runs the AI. In ChatGPT or Claude, you use the app you already have, and STYD reads your Odoo and computes the figures. You need a STYD account; you can try it on sample data first.</p>
     <h3 style="font-size: 17px; font-weight: 700; color: #0b1b4d; margin: 16px 0 4px;">Can it change my data?</h3>
@@ -201,7 +208,7 @@
 
     <h3 style="font-size: 20px; font-weight: 800; color: #0b1b4d; margin: 0 0 14px;">Three ways to connect</h3>
     <div class="row g-3">
-      <div class="col-md-4"><div style="height: 100%; padding: 24px; border: 2px solid #14b8a6; border-radius: 16px; background-color: #ffffff;"><div style="font-size: 13px; font-weight: 700; color: #0f766e; text-transform: uppercase; letter-spacing: 0.5px;">This module, recommended on your own server</div><h4 style="font-size: 18px; font-weight: 800; color: #0b1b4d; margin: 4px 0 10px;">Outbound connection</h4><ul style="color: #475569; padding-left: 18px; margin: 0; font-size: 15px;"><li>Odoo connects out to STYD. Nothing to open or expose.</li><li>Questions are read as each person&rsquo;s own Odoo user, once their STYD account is linked to it.</li><li>Includes the Discuss assistant and HR questions.</li><li>Runs in an Odoo cron worker.</li></ul></div></div>
+      <div class="col-md-4"><div style="height: 100%; padding: 24px; border: 2px solid #14b8a6; border-radius: 16px; background-color: #ffffff;"><div style="font-size: 13px; font-weight: 700; color: #0f766e; text-transform: uppercase; letter-spacing: 0.5px;">This module, recommended on your own server</div><h4 style="font-size: 18px; font-weight: 800; color: #0b1b4d; margin: 4px 0 10px;">Outbound connection</h4><ul style="color: #475569; padding-left: 18px; margin: 0; font-size: 15px;"><li>Odoo connects out to STYD. Nothing to open or expose.</li><li>Questions are read as each person&rsquo;s own Odoo user, once their STYD account is linked to it.</li><li>Includes the Discuss assistant and HR questions.</li><li>Runs in an Odoo cron worker. After a quiet period, the first request wakes it and can take a few seconds.</li></ul></div></div>
       <div class="col-md-4"><div style="height: 100%; padding: 24px; border: 1px solid #e2e8f0; border-radius: 16px; background-color: #ffffff;"><div style="font-size: 13px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px;">This module, recommended on Odoo.sh</div><h4 style="font-size: 18px; font-weight: 800; color: #0b1b4d; margin: 4px 0 10px;">Standard connection (bridge token)</h4><ul style="color: #475569; padding-left: 18px; margin: 0; font-size: 15px;"><li>STYD calls your Odoo, so it must be reachable over https from the internet.</li><li>Only allow-listed models and fields.</li><li>Three security modes, in the table below.</li><li>A token you can rotate, stored only as a hash. No Odoo password or API key is stored.</li></ul></div></div>
       <div class="col-md-4"><div style="height: 100%; padding: 24px; border: 1px solid #e2e8f0; border-radius: 16px; background-color: #ffffff;"><div style="font-size: 13px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px;">No module</div><h4 style="font-size: 18px; font-weight: 800; color: #0b1b4d; margin: 4px 0 10px;">Odoo API key</h4><ul style="color: #475569; padding-left: 18px; margin: 0; font-size: 15px;"><li>Nothing to install, so it is the path for Odoo Online, on a plan with API access.</li><li>Everyone in your workspace sees what that one Odoo user can see.</li><li><a href="https://speaktoyourdatabase.com/?utm_source=odoo-apps&amp;utm_content=api-key" target="_blank" rel="noopener" style="color: #1d4ed8; font-weight: 600;">Start on speaktoyourdatabase.com</a>.</li></ul></div></div>
     </div>
@@ -246,7 +253,7 @@
         style="width: 100%; max-width: 900px; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);" />
       <div style="color: #64748b; font-size: 14px; margin-top: 10px;">The member signing key, shown once.</div>
     </div>
-    <!-- Planned screenshot (docs/STORE_PAGE_0_12.md, item 3): uncomment once images/styd-member-key.png exists.
+    <!-- Planned screenshot: uncomment once images/styd-member-key.png exists.
     <div class="text-center" style="margin-top: 20px;">
       <img src="images/styd-member-key.png" alt="Speak To Your Database Settings, Connections: the Odoo Bridge card in per member mode, with the read mode line and the member key field" class="img-fluid"
         style="width: 100%; max-width: 900px; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);" />
@@ -274,6 +281,7 @@
     <ul style="color: #475569; padding-left: 18px; margin: 0; font-size: 15px;">
       <li>The outbound connection only needs to reach speaktoyourdatabase.com over the usual outbound HTTPS. If your network inspects TLS, an administrator can set the path of a trusted certificate file in the module&rsquo;s settings; certificates are always checked.</li>
       <li>The outbound connection runs in an Odoo cron worker. When Odoo replaces that worker, a standby takes over within seconds, and a question caught in the switch gets an answer that STYD retries, never silence. With a single cron worker, the takeover waits for Odoo&rsquo;s next cron pass, up to about 70 seconds. We recommend two or more cron workers (Odoo&rsquo;s <code>max_cron_threads</code> setting).</li>
+      <li>After a quiet period, the first request wakes the outbound connection, and that first answer can take a few seconds.</li>
       <li>On Odoo.sh, which may recycle cron workers, we recommend the standard connection (bridge token).</li>
     </ul>
 
