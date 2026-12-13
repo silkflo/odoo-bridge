@@ -10,7 +10,7 @@ attachment. The description it was made from is the shape of
 | File | Odoo | How it was posted |
 |---|---|---|
 | [18.png](18.png) | `odoo:18.0-20261015`, module `18.0.0.12.0` (the 18.0 line) | The module's own path: `styd.discuss.inbox._deliver` (validation), then the Discuss job (`_process_answers` → `_post_v2`: record checks as the asker, CSV attachment on the chat, `_post_bot`). |
-| [16.png](16.png) | `odoo:16.0-20250909`, module `claude/bridge-0-12-port-16-0` | That port has no v2 code yet. The HTML and the CSV come from this branch's `bridge_discuss_v2.render`, and are posted as the assistant with the same `message_post` call as `_post_bot` plus `attachment_ids`. |
+| [16.png](16.png) | `odoo:16.0-20250909`, an early 0.12 build of the 16.0 line | That port has no v2 code yet. The HTML and the CSV come from this branch's `bridge_discuss_v2.render`, and are posted as the assistant with the same `message_post` call as `_post_bot` plus `attachment_ids`. |
 
 On both, the stored message body equals the HTML that was built: the sanitizer changed nothing. The
 button's link is `https://speaktoyourdatabase.com/chat?workspace=42&thread=ckx9q2m7p4w8r1t6y0u5i2o3a`, a
