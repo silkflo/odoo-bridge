@@ -71,7 +71,8 @@
                         Odoo opens a secure connection out to Speak To Your Database: no port to open,
                         no public address, no certificate, no firewall change. It works on localhost,
                         a private network or plain http. <strong>The Discuss assistant needs this
-                        connection.</strong> AI apps (Claude, ChatGPT) work over it too.
+                        connection.</strong> AI apps (Claude, ChatGPT) work over it too. After a quiet
+                        period, the first request wakes the connection and can take a few seconds.
                     </p>
                     <ol>
                         <li>Set <strong>Bridge Enabled</strong> to Yes and choose a

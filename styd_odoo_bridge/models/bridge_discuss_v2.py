@@ -3,8 +3,8 @@
 STYD describes the answer, the module writes every byte of HTML. Pure Python
 (no ORM, no I/O): the caller checks record links against the asker's rights
 and passes the hub origin; this file validates the description, renders it
-with a fixed set of tags, classes and styles (docs/DISCUSS_STYLE_PROBE.md,
-section 5), and builds the CSV files.
+with a fixed set of tags, classes and styles (those Odoo's
+sanitizer keeps on 16 to 20), and builds the CSV files.
 
   * Every string from STYD is cut to its limit, passed through the secret
     filter and the address filter of v1 (``bridge_discuss_text._plain``), and

@@ -472,7 +472,7 @@ class TestDiscussV2Links(V2Case):
             self.assertEqual(got, paths(theirs, user), user.login)
             self.assertEqual((got["search"], got["check"]), (opens(group, user),) * 2, user.login)
         self.assertFalse(paths(ours, bystander)["search"], "a private group: its members only")
-        # Download by id is Odoo's own rule for every attachment; logged per version (PORT_NOTES).
+        # Download by id is Odoo's own rule for every attachment; logged per version.
         _logger.info("STYD CSV in a private group, non-member paths: %s", paths(ours, bystander))
 
     def test_13_open_in_styd(self):
