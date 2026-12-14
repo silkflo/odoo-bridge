@@ -96,7 +96,7 @@ class TestCapabilities(TransactionCase):
         payload = self.env["styd.odoo.bridge.service"]._build_health_payload()
         self.assertEqual(payload["supported_features"], OLD_FEATURES + NEW_CAPABILITIES)
         self.assertEqual(list(ORM_READ_CAPABILITIES), NEW_CAPABILITIES)
-        self.assertEqual(payload["module_version"], "0.12.0")
+        self.assertEqual(payload["module_version"], "0.12.1")
         for name in payload["supported_features"]:
             self.assertRegex(name, r"^[a-z0-9_]+_v\d+$")
         self.assertEqual(len(set(payload["supported_features"])), len(payload["supported_features"]))
