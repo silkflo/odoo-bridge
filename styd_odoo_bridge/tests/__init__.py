@@ -29,3 +29,4 @@ from . import test_release_fixes_0_12
 from . import test_safety_net_0_12
 from . import test_wake_0_12
 from . import test_setup_0_12_1
+from . import test_join_button_0_12_2
