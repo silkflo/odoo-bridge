@@ -4,6 +4,32 @@ from odoo import _, api, fields, models
 from odoo.exceptions import AccessError
 
 
+def _served_over_https():
+    """Whether the page asking was opened over https, as the browser and the proxy
+    say it (the scheme Odoo sees is http behind a proxy without proxy_mode)."""
+    try:
+        from odoo.http import request
+        httprequest = request.httprequest if request else None
+    except Exception:
+        httprequest = None
+    if httprequest is None:
+        return False
+    if (httprequest.scheme or "").lower() == "https":
+        return True
+    headers = httprequest.headers
+    if (headers.get("X-Forwarded-Proto") or "").split(",")[0].strip().lower() == "https":
+        return True
+    for name in ("Origin", "Referer"):
+        if (headers.get(name) or "").lower().startswith("https://"):
+            return True
+    return False
+
+
+def _http_behind_https(base_url):
+    """web.base.url starts with http:// while this Odoo is used over https."""
+    return bool(base_url) and base_url.lower().startswith("http://") and _served_over_https()
+
+
 class StydOdooBridgeSetupWizard(models.TransientModel):
     """Admin-friendly Connection Setup + token lifecycle.
 
@@ -43,6 +69,9 @@ class StydOdooBridgeSetupWizard(models.TransientModel):
         compute="_compute_token_state",
     )
     base_url = fields.Char(string="Bridge Base URL", compute="_compute_token_state")
+    # 0.12.1: web.base.url says http:// while this page is open over https (Odoo
+    # behind a proxy without proxy_mode): the form shows how to fix it.
+    base_url_http_behind_https = fields.Boolean(compute="_compute_token_state")
 
     # One-time generated token: non-stored, derived from the action context so it
     # is NEVER persisted to the database.
@@ -85,6 +114,7 @@ class StydOdooBridgeSetupWizard(models.TransientModel):
             display["token_configured"] = service._token_is_configured()
             display["legacy_plaintext_token_present"] = service._has_legacy_plaintext_token()
             display["base_url"] = service._get_base_url() or False
+            display["base_url_http_behind_https"] = _http_behind_https(display["base_url"])
         except Exception:
             pass
         for fname, value in display.items():
@@ -108,6 +138,7 @@ class StydOdooBridgeSetupWizard(models.TransientModel):
                 record.base_url = service._get_base_url() or False
             except Exception:
                 record.base_url = False
+            record.base_url_http_behind_https = _http_behind_https(record.base_url)
 
     @api.depends_context("generated_token")
     def _compute_generated_token(self):
@@ -201,6 +232,13 @@ class StydOdooBridgeSetupWizard(models.TransientModel):
         self._check_admin()
         return self.env["ir.actions.actions"]._for_xml_id(
             "styd_odoo_bridge.action_styd_bridge_channel"
+        )
+
+    def action_open_settings(self):
+        """Settings on Speak To Your Database: Token path reads and its group."""
+        self._check_admin()
+        return self.env["ir.actions.actions"]._for_xml_id(
+            "styd_odoo_bridge.action_styd_bridge_settings"
         )
 
     def action_open_access_logs(self):
