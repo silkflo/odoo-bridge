@@ -1,10 +1,10 @@
 """The personal join link STYD sends to an Odoo user who is not linked yet.
 
 STYD answers such a question with a refusal (``join_required``) whose message
-holds the link on a line of its own, and may add a top-level ``action`` (a
-button) that this version does not use. The module needs no code for it: these
-tests pin that the link comes through whole, as plain text, and that ``action``
-is dropped."""
+holds the link on a line of its own, and adds a top-level ``action``. These
+tests pin that the link in the message comes through whole, as plain text.
+Since 0.12.2 the ``action`` may become a button (test_join_button_0_12_2), but
+never without the module's own hub origin."""
 
 from odoo.tests import TransactionCase, tagged
 
@@ -50,9 +50,9 @@ class TestJoinLink(TransactionCase):
             # The link stays on a line of its own.
             self.assertIn("<br/>%s<br/>" % SHOWN, html, lang)
 
-    def test_02_action_is_not_used(self):
+    def test_02_action_alone_gives_no_button(self):
         answer = text_mod.validate_answer(join_answer(MESSAGES["en"] % LINK))
-        self.assertNotIn("action", answer)
+        self.assertEqual(answer["action"], {"url": LINK}, "0.12.2: kept, the address only")
         self.assertEqual(answer["refusal"]["code"], "join_required")
         html = str(text_mod.render_answer(answer, "en_US"))
         self.assertNotIn("Join your team", html)
