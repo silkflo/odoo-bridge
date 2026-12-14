@@ -659,8 +659,10 @@ class StydDiscussQuestion(models.Model):
                     if answer.get("format") == v2_mod.FORMAT:
                         question._post_v2(answer, secrets)
                     else:
-                        body = text_mod.render_answer(answer, question.lang, secrets)
-                        question._post_bot(question._answer_channel(), body)
+                        channel = question._answer_channel()
+                        body = text_mod.render_answer(answer, question.lang, secrets,
+                                                      join_origin=question._join_origin(answer, channel))
+                        question._post_bot(channel, body)
                     question._finish("done", answer.get("status") or "answered")
                 except Exception:
                     _logger.exception("STYD discuss: could not post an answer")
@@ -735,6 +737,15 @@ class StydDiscussQuestion(models.Model):
             except (AccessError, UserError, ValueError):
                 continue
         return out
+
+    def _join_origin(self, answer, channel):
+        """0.12.2: the hub's origin for the join button (module's own setting,
+        as "Open in STYD"), only when the answer carries a join action and is
+        posted in the asker's own chat with the assistant; else None."""
+        self.ensure_one()
+        if not answer.get("action") or not self._v2_own_chat(channel):
+            return None
+        return self._v2_styd_target()[0]
 
     def _v2_styd_target(self):
         """``(origin, workspace)`` for "Open in STYD": the hub's ``scheme://host``
