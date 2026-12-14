@@ -243,7 +243,7 @@
         <ul style="color: #475569; padding-left: 20px; margin: 0;">
           <li><strong>Reporting user</strong> (new installs): every read runs as one Odoo user you choose; Odoo&rsquo;s access rights and record rules decide. Until one is chosen, bridge token reads are refused.</li>
           <li><strong>Per member</strong>: each read is signed for the person who asks and runs as their own Odoo user.</li>
-          <li><strong>As before</strong> (kept on upgrade from 0.11): STYD narrows each answer to the member&rsquo;s Odoo access rights and the standard sales rules; your other record rules do not apply in this mode.</li>
+          <li><strong>Legacy, not recommended</strong> (kept on upgrade from 0.11 until you choose another mode): every allowed model is read in the reporting user&rsquo;s companies, and STYD applies its own copy of your team&rsquo;s rights (members linked to an Odoo user, their Sales, Accounting, Purchase and Inventory rights, their companies and the &ldquo;own documents&rdquo; rule of Sales). Odoo&rsquo;s access rights and record rules are not applied, except to Sales Analysis, Purchase Analysis and vendor prices.</li>
         </ul>
         <div class="text-center" style="margin-top: 20px;">
           <img src="images/token-read-modes.png" alt="Odoo Settings, Speak To Your Database: the Reporting user field, the Token path reads choice with its three modes and their help text, the Member signing key, and Only members of the STYD group switched on" class="img-fluid shadow-sm" style="border-radius: 12px; border: 1px solid #e2e8f0;" />
@@ -298,6 +298,14 @@
   <section id="styd-changelog" style="padding: 44px 12px 8px;">
     <h2 style="font-size: 28px; font-weight: 800; color: #0b1b4d; margin: 0 0 14px;">Changelog</h2>
     <div style="padding: 18px 22px; border-radius: 14px; background-color: #f6f8fc;">
+      <h3 style="font-size: 16px; font-weight: 800; color: #0b1b4d; margin: 0;">0.12.1</h3>
+      <ul style="color: #475569; padding-left: 18px; margin: 4px 0 14px; font-size: 15px;">
+        <li>Settings, <strong>Token path reads</strong>: the first choice is now called <strong>Legacy: STYD&rsquo;s own copy of your team&rsquo;s rights (not recommended)</strong>, and its help says what it does. An install that uses it keeps it.</li>
+        <li>Settings: <strong>Only members of the STYD group</strong> now sits right next to Token path reads. Choosing <strong>With each person&rsquo;s own Odoo rights</strong> without it shows, before you save, what to turn on and that the people who may ask and the reporting user go in the group <strong>Speak To Your Database: member</strong>.</li>
+        <li>Settings: once the member signing key is shown, it says the next step in Speak To Your Database: open the connection, <strong>Refresh from Odoo</strong>, then <strong>Add member key</strong> (or <strong>Replace member key</strong>).</li>
+        <li>Connection Setup: the token steps now include Token path reads, the STYD group, the member signing key and the step in Speak To Your Database after saving, with a button to open Settings.</li>
+        <li>Connection Setup: when the Bridge Base URL starts with http:// while you use Odoo over https (Odoo behind a proxy), a warning says how to fix it.</li>
+      </ul>
       <h3 style="font-size: 16px; font-weight: 800; color: #0b1b4d; margin: 0;">0.12.0</h3>
       <ul style="color: #475569; padding-left: 18px; margin: 4px 0 14px; font-size: 15px;">
         <li>New: three security modes for the bridge token, in Settings, <strong>Token path reads</strong>. New installs read with the reporting user&rsquo;s own Odoo rights; upgrades keep the mode they had.</li>
