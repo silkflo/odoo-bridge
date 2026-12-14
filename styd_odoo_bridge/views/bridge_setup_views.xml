@@ -100,6 +100,23 @@
                         <field name="token_configured" widget="boolean_toggle" readonly="1"/>
                         <field name="base_url" readonly="1"/>
                     </group>
+                    <field name="base_url_http_behind_https" invisible="1"/>
+                    <div class="alert alert-warning" role="alert" id="styd_setup_base_url_http"
+                         invisible="not base_url_http_behind_https">
+                        <strong>The Bridge Base URL starts with http://, but you are using Odoo over https.</strong>
+                        It is this Odoo's address (web.base.url). Odoo copies it from the address an administrator
+                        logs in on and, behind a proxy, sees http unless it is told the proxy is there. Over this
+                        address the bridge token would travel unencrypted. To fix it, either:
+                        <ul class="mb-0">
+                            <li>set <code>proxy_mode = True</code> in the Odoo configuration file, make sure your proxy
+                                sends the X-Forwarded-Host and X-Forwarded-Proto headers, restart Odoo, then log out and
+                                log in again as an administrator; or</li>
+                            <li>in Settings &#8594; Technical &#8594; System Parameters (developer mode), set
+                                <code>web.base.url</code> to the https address and add <code>web.base.url.freeze</code>
+                                set to <code>True</code>, so the next login does not change it back.</li>
+                        </ul>
+                        Then use the https address as the Odoo Base URL in Speak To Your Database.
+                    </div>
                     <div class="mb-3">
                         <button name="action_generate_token" type="object"
                                 string="Generate Token" class="btn-secondary me-2"
@@ -117,6 +134,12 @@
                     <ol>
                         <li>Set <strong>Bridge Enabled</strong> to Yes and choose a
                             <strong>Reporting user</strong>, then click <strong>Save Settings</strong>.</li>
+                        <li>In <strong>Settings</strong> &#8594; <strong>Speak To Your Database</strong>, choose
+                            <strong>Token path reads</strong>: <strong>With the reporting user's own Odoo rights</strong>,
+                            or <strong>With each person's own Odoo rights</strong>. For each person's own rights, also
+                            turn on <strong>Only members of the STYD group</strong> and add the people who may ask and
+                            the reporting user to the group <strong>Speak To Your Database: member</strong>. When you
+                            save, Odoo shows the <strong>Member signing key</strong> once: copy it.</li>
                         <li>Click <strong>Generate Token</strong> or <strong>Rotate Token</strong>,
                             then copy the token shown once.</li>
                         <li>Open <strong>Speak To Your Database</strong> &#8594;
@@ -125,9 +148,15 @@
                         <li>Paste the <strong>Bridge Token</strong> and confirm the
                             <strong>Odoo Base URL</strong>.</li>
                         <li>Click <strong>Test connection</strong>, then <strong>Save connection</strong>.</li>
+                        <li>With each person's own Odoo rights: open the connection in Speak To Your Database,
+                            press <strong>Refresh from Odoo</strong>, then <strong>Add member key</strong> (or <strong>Replace member key</strong>), paste the member
+                            signing key and press <strong>Save key</strong>. Link each member to their own Odoo user in
+                            Speak To Your Database &#8594; <strong>Settings</strong> &#8594; <strong>Members</strong>.</li>
                         <li>Verify the connection on the <strong>Bridge Status</strong> page and review the
                             <strong>Access Logs</strong> if needed.</li>
                     </ol>
+                    <button name="action_open_settings" type="object"
+                            string="Open Settings (Token path reads)" icon="fa-arrow-right" class="btn-link p-0 mb-3"/>
                     <p>
                         Open Speak To Your Database connection settings:<br/>
                         <a href="https://speaktoyourdatabase.com/settings?tab=connections&amp;utm_source=odoo-apps&amp;utm_medium=bridge-setup&amp;utm_content=setup"
@@ -137,7 +166,7 @@
                         No Speak To Your Database account yet? You need one to ask questions.
                         <a href="https://speaktoyourdatabase.com/?utm_source=odoo-apps&amp;utm_medium=bridge-setup&amp;utm_content=signup"
                            target="_blank" rel="noreferrer noopener">Create an account</a>
-                        (you can try it on sample data), then come back to step 3.
+                        (you can try it on sample data), then come back to step 4.
                     </p>
                     <p class="text-muted">
                         The raw token is shown only once at generation; it is never displayed
