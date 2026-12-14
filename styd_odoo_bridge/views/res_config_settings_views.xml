@@ -90,8 +90,12 @@
                                 </div>
                                 <field name="styd_bridge_token_read_mode" widget="radio"/>
                                 <div class="text-muted mt-2">
-                                    <div><strong>As before:</strong> every allowed model is read in the reporting
-                                        user's companies, without Odoo's access rights or record rules.</div>
+                                    <div><strong>Legacy (not recommended):</strong> every allowed model is read in the reporting
+                                        user's companies, and STYD applies its own copy of your team's rights: members linked to an
+                                        Odoo user, their Sales, Accounting, Purchase and Inventory rights, their companies and the
+                                        "own documents" rule of Sales. Odoo's access rights and record rules are not applied, except
+                                        to Sales Analysis, Purchase Analysis and vendor prices. An upgrade keeps this mode until you
+                                        choose one of the two modes below.</div>
                                     <div><strong>With the reporting user's own Odoo rights:</strong> every read runs as
                                         the reporting user; Odoo's access rights and record rules, yours included,
                                         decide what it sees. A read it may not do is refused.</div>
@@ -104,7 +108,28 @@
                                 <div class="alert alert-warning mt-2 mb-0" role="alert"
                                      id="styd_bridge_per_member_needs_group"
                                      attrs="{'invisible': ['|', ('styd_bridge_token_read_mode', '!=', 'per_member'), ('styd_bridge_channel_restrict_group', '=', True)]}">
-                                    Turn on <strong>Only members of the STYD group</strong> to save this choice.
+                                    <strong>Turn on Only members of the STYD group (just below) before you save.</strong>
+                                    Each person's own Odoo rights need it: without it, Save is refused. Then add the people
+                                    who may ask <strong>and the reporting user</strong> to the group
+                                    <strong>Speak To Your Database: member</strong> (in developer mode: Settings &#8594;
+                                    Users &amp; Companies &#8594; Groups).
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 0.12.1: right next to Token path reads, which needs it for each person's
+                             own Odoo rights. -->
+                        <div class="col-12 col-lg-6 o_setting_box" id="styd_bridge_channel_restrict_group_setting">
+                            <div class="o_setting_left_pane">
+                                <field name="styd_bridge_channel_restrict_group"/>
+                            </div>
+                            <div class="o_setting_right_pane">
+                                <label for="styd_bridge_channel_restrict_group"/>
+                                <div class="text-muted">
+                                    Off (default): Speak To Your Database may answer as any active internal user,
+                                    administrators included. On: only as users in the group Speak To Your Database:
+                                    member, on the outbound connection and on the bridge token (the reporting user,
+                                    each signed person), and the user directory both read lists only them.
                                 </div>
                             </div>
                         </div>
@@ -126,6 +151,11 @@
                                     <strong>Copy this key now. It will not be shown again.</strong>
                                     <field name="styd_bridge_member_key_once" widget="CopyClipboardChar" readonly="1"
                                            nolabel="1"/>
+                                    <div class="mt-2" id="styd_bridge_member_key_next_step">
+                                        <strong>Next, in Speak To Your Database:</strong> open this Odoo's connection
+                                        (Settings &#8594; Connections), press <strong>Refresh from Odoo</strong>, then
+                                        <strong>Add member key</strong> (or <strong>Replace member key</strong>), paste this key and press <strong>Save key</strong>.
+                                    </div>
                                 </div>
                                 <div class="text-muted"
                                      attrs="{'invisible': ['|', ('styd_bridge_member_key_once', '!=', False), ('styd_bridge_member_key_set', '=', False)]}">
@@ -138,21 +168,6 @@
                                         string="Regenerate" icon="fa-refresh" class="btn-link p-0 mt-2"
                                         attrs="{'invisible': [('styd_bridge_member_key_set', '=', False)]}"
                                         confirm="The current key stops working at once: Speak To Your Database must be given the new one. Regenerate?"/>
-                            </div>
-                        </div>
-
-                        <div class="col-12 col-lg-6 o_setting_box" id="styd_bridge_channel_restrict_group_setting">
-                            <div class="o_setting_left_pane">
-                                <field name="styd_bridge_channel_restrict_group"/>
-                            </div>
-                            <div class="o_setting_right_pane">
-                                <label for="styd_bridge_channel_restrict_group"/>
-                                <div class="text-muted">
-                                    Off (default): Speak To Your Database may answer as any active internal user,
-                                    administrators included. On: only as users in the group Speak To Your Database:
-                                    member, on the outbound connection and on the bridge token (the reporting user,
-                                    each signed person), and the user directory both read lists only them.
-                                </div>
                             </div>
                         </div>
 
