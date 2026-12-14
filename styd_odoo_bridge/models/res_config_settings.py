@@ -31,15 +31,17 @@ class ResConfigSettings(models.TransientModel):
     # 0.12: how the bridge token path reads business data (docs/TOKEN_READ_MODES_0_12.md).
     styd_bridge_token_read_mode = fields.Selection(
         selection=[
-            ("sudo", "As before: the reporting user's companies, without Odoo's rights"),
+            ("sudo", "Legacy: STYD's own copy of your team's rights (not recommended)"),
             ("reporting_user", "With the reporting user's own Odoo rights"),
             ("per_member", "With each person's own Odoo rights (signed requests)"),
         ],
         string="Token path reads",
         default="sudo",
         config_parameter=ICP_TOKEN_READ_MODE,
-        help="As before (default): answers read every allowed model in the reporting user's companies, "
-             "without Odoo's access rights or record rules. "
+        help="Legacy (not recommended): answers read every allowed model in the reporting user's companies, and "
+             "Speak To Your Database applies its own copy of your team's rights. Odoo's access rights and record "
+             "rules are not applied, except to Sales Analysis, Purchase Analysis and vendor prices. An upgrade keeps "
+             "this mode until you choose another. "
              "With the reporting user's own Odoo rights: every read runs as the reporting user, so Odoo's "
              "access rights and record rules (your own rules included) decide what it may see. "
              "With each person's own Odoo rights: Speak To Your Database signs each read with the person "
@@ -216,8 +218,8 @@ class ResConfigSettings(models.TransientModel):
             if record.styd_bridge_token_read_mode == "per_member" and not record.styd_bridge_channel_restrict_group:
                 raise UserError(_(
                     "Reading with each person's own Odoo rights needs 'Only members of the STYD group': "
-                    "turn it on, add the people who may ask to the group 'Speak To Your Database: member', "
-                    "then save again."))
+                    "turn it on, add the people who may ask and the reporting user to the group "
+                    "'Speak To Your Database: member', then save again."))
 
     def _styd_member_key_action(self, key):
         """Settings again, carrying the new key in the context (shown once)."""
