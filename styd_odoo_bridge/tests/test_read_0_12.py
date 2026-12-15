@@ -43,6 +43,32 @@ def _as_json(value):
     return json.loads(json.dumps(value, default=_json_default))
 
 
+def refuse_read(env, user, models):
+    """Make "Odoo refuses this made-up user any read of these models" true on this
+    database, as the test expects, inside the test's transaction (rolled back).
+
+    A customer's database may hold access lines from other modules that open a model
+    to every internal user (or to everyone). The tests that check a refusal would then
+    see Odoo grant the read, and STYD rightly return it. Only those lines are switched
+    off (active=False): the ones that grant read on ``models`` to a group the user is
+    in, or to no group. Odoo's own setup has none for the models the tests refuse, so
+    on a database without such modules nothing changes. The caller still asserts
+    that Odoo refuses the user. Returns the lines switched off."""
+    groups = ex.user_groups(user).ids
+    if "ir.access" in env:
+        # Odoo 20: ir.access rows with a group grant; rows without one only restrict.
+        Lines, grants = env["ir.access"].sudo(), [("group_id", "in", groups), ("for_read", "=", True)]
+    else:
+        Lines = env["ir.model.access"].sudo()
+        grants = [("perm_read", "=", True), "|", ("group_id", "=", False), ("group_id", "in", groups)]
+    off = Lines.browse()
+    for model in models:
+        if model in env:
+            off |= Lines.search([("model_id", "=", env["ir.model"]._get_id(model))] + grants)
+    off.write({"active": False})
+    return off
+
+
 def _odoo_value(value):
     """A value as Odoo's JSON-RPC gives it on an API key (dates as server strings)."""
     if isinstance(value, datetime.datetime):
@@ -98,7 +124,7 @@ class TestCapabilities(TransactionCase):
         payload = self.env["styd.odoo.bridge.service"]._build_health_payload()
         self.assertEqual(payload["supported_features"], OLD_FEATURES + NEW_CAPABILITIES)
         self.assertEqual(list(ORM_READ_CAPABILITIES), NEW_CAPABILITIES)
-        self.assertEqual(payload["module_version"], "0.12.2")
+        self.assertEqual(payload["module_version"], "0.12.3")
         for name in payload["supported_features"]:
             self.assertRegex(name, r"^[a-z0-9_]+_v\d+$")
         self.assertEqual(len(set(payload["supported_features"])), len(payload["supported_features"]))
@@ -418,6 +444,12 @@ class OwnRightsCase(ApiKeyReference):
         for reader in (self.rep_a, self.rep_b, self.manager, self.plain):
             # Read only as these made-up users: no role a demo database might give them.
             self.assertFalse(reader.has_group("sales_team.group_sale_manager"), reader.login)
+        # The refusals the tests check hold on any database (refuse_read), and Odoo says so.
+        refuse_read(self.env, self.plain, ("sale.report", "purchase.report"))
+        refuse_read(self.env, self.rep_a, ("purchase.report",))
+        for reader, model in ((self.plain, "sale.report"), (self.plain, "purchase.report"),
+                              (self.rep_a, "purchase.report")):
+            self.assertIsNone(self.odoo_ids(reader, model, []), (reader.login, model))
         Partner = self.env["res.partner"]
         self.customer = Partner.create({"name": "STYD 0.12 Fictional Customer"})
         self.vendor = Partner.create({"name": "STYD 0.12 Fictional Vendor"})
@@ -679,6 +711,9 @@ class TestPosConfigRead(TransactionCase):
             "name": "STYD pos cashier", "login": "styd_pos_cashier",
             GROUPS: [Command.set([self.env.ref("point_of_sale.group_pos_user").id])],
         })
+        # test_03's refusal holds on any database (refuse_read), and Odoo says so.
+        refuse_read(self.env, self.plain, ("pos.config",))
+        self.assertFalse(bridge_orm.model_has_access(self.env["pos.config"].with_user(self.plain), "read"))
         self.args = {"model": "pos.config", "fields": POS_CONFIG_FIELDS,
                      "domain": [["active", "in", [True, False]]]}
 
