@@ -25,7 +25,7 @@ from odoo.addons.styd_odoo_bridge.models.bridge_orm import ORM_HR_MODELS, StydOr
 from odoo.addons.styd_odoo_bridge.models.bridge_service import ICP_TOKEN_READ_MODE
 
 from .channel_common import GROUPS, Params
-from .test_read_0_12 import OwnRightsCase
+from .test_read_0_12 import OwnRightsCase, _as_json, refuse_read
 
 TOKEN = "styd-test-token-modes-fictional-0123456789"
 OWNER_ICP = "styd_odoo_bridge.connector_owner_user_id"
@@ -184,6 +184,9 @@ class TokenModesCase(OwnRightsCase):
         self.sale_domain_json = [["partner_id", "=", self.customer.id]]
         self.set_mode("sudo")
         self.restrict(False)
+        # The plain user has no sales rights on any database (refuse_read), and Odoo says so.
+        refuse_read(self.env, self.plain, ("sale.order",))
+        self.assertIsNone(self.odoo_ids(self.plain, "sale.order", []))
 
     def set_mode(self, mode):
         self.params.set_param(ICP_TOKEN_READ_MODE, mode or False)
@@ -273,6 +276,65 @@ class TestTokenModesOrm(TokenModesCase, TransactionCase):
         rows = orm.with_context(styd_bridge_owner_rights=True)._orm_search_read(
             "sale.order", domain=self.sale_domain_json, fields=["name"])
         self.assertEqual(rows["count"], 3)
+
+
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
+class TestWidenedAccessParity(TokenModesCase, TransactionCase):
+    """A database where another module gives every internal user full access to sales
+    orders (an access line for Internal User with every right, made up here). Odoo then
+    lets the plain user read sales orders: STYD returns exactly what Odoo returns for
+    each user, on the member paths and the reporting user's path, never more or less."""
+
+    def setUp(self):
+        super().setUp()
+        model_id = self.env["ir.model"]._get_id("sale.order")
+        everyone = self.env.ref("base.group_user")
+        name = "STYD fictional module: sales orders for every internal user"
+        if "ir.access" in self.env:  # Odoo 20
+            self.env["ir.access"].create({"name": name, "model_id": model_id, "group_id": everyone.id,
+                                          "operation": "crud"})
+        else:
+            self.env["ir.model.access"].create({"name": name, "model_id": model_id, "group_id": everyone.id,
+                                                "perm_read": True, "perm_write": True, "perm_create": True,
+                                                "perm_unlink": True})
+        self.assertTrue(self.odoo_ids(self.plain, "sale.order", self.sale_domain), "Odoo grants the read")
+        self.args = {"model": "sale.order", "domain": self.sale_domain_json, "fields": ["user_id", "name"]}
+        self.group_args = {"model": "sale.order", "domain": self.sale_domain_json, "group_by": ["user_id"],
+                           "order": "__count desc"}
+
+    def odoo_reads(self, user):
+        """What Odoo itself gives this user: the order ids, and the read_group."""
+        return (self.odoo_ids(user, "sale.order", self.sale_domain),
+                self.odoo_groups("sale.order", self.sale_domain, ["user_id"], order="__count desc", user=user))
+
+    def test_01_member_paths_read_what_odoo_allows(self):
+        for user in (self.plain, self.rep_a, self.rep_b):
+            ids, groups = self.odoo_reads(user)
+            # The channel, as this member.
+            status, body = self.member(user, "orm.search_read", self.args)
+            self.assertEqual((status, body["access_mode"]), (200, "member_rights"), (user.login, body))
+            self.assertEqual({r["id"] for r in body["records"]}, ids, user.login)
+            status, body = self.member(user, "orm.read_group", self.group_args)
+            self.assertEqual(status, 200, (user.login, body))
+            self.assertEqual(body["groups"], groups, user.login)
+            # The token path, a signed request of this member.
+            orm = api.Environment(self.cr, user.id, ex.member_context(user))["styd.odoo.bridge.orm"]
+            rows = orm._orm_search_read(member_rights=True, token_path=True, **self.args)
+            self.assertEqual(({r["id"] for r in rows["records"]}, rows["count"]), (ids, len(ids)), user.login)
+            out = _as_json(orm._orm_read_group(member_rights=True, token_path=True, **self.group_args))
+            self.assertEqual(out["groups"], groups, user.login)
+
+    def test_02_reporting_user_reads_what_odoo_allows(self):
+        for user in (self.plain, self.rep_a):
+            ids, groups = self.odoo_reads(user)
+            self.set_owner(user)
+            orm = self.orm()
+            rows = orm._orm_search_read(owner_rights=True, **self.args)
+            self.assertEqual(({r["id"] for r in rows["records"]}, rows["count"]), (ids, len(ids)), user.login)
+            out = _as_json(orm._orm_read_group(owner_rights=True, **self.group_args))
+            self.assertEqual(out["groups"], groups, user.login)
+            listed = {m["model"]: m["allowed"] for m in orm._orm_list_models(owner_rights=True)}
+            self.assertTrue(listed["sale.order"], user.login)
 
 
 @tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
