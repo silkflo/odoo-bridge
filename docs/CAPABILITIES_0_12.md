@@ -4,7 +4,7 @@ Status: contract for the 0.12.0 release. Built and tested on Odoo 20.0 (`20.0.0.
 Odoo 18.0 (`18.0.0.12.0`; [what differs on 18.0](#on-180)), Odoo 19.0 (`19.0.0.12.0`;
 [what differs on 19.0](#on-190)), Odoo 17.0 (`17.0.0.12.0`; [what differs on 17.0](#on-170)) and
 Odoo 16.0 (`16.0.0.12.0`; eight of the nine names, [what differs on 16.0](#on-160)) and Odoo 15.0
-(`15.0.0.12.3`, this branch; the same eight names as 16.0, [what differs on 15.0](#on-150)).
+(`15.0.0.12.4`, this branch; the same eight names as 16.0, [what differs on 15.0](#on-150)).
 
 0.12 lets the Bridge serve, natively and read-only, what STYD's API-key path already reads for
 `odoo_find` / `odoo_read` (STYD `BPLUS_ROUND_4.md` items 1, 2, 4, 6, 7a), with the same results and the

@@ -392,7 +392,7 @@ its own, with its own code.
 
 Status: 0.12.0, 2026-12-11. Module side built and tested on Odoo 18.0 (`18.0.0.12.0`) and Odoo 16.0
 (`16.0.0.12.0`, the same HTML); the other versions
-follow in their own ports. Odoo 15.0 (`15.0.0.12.3`, this branch) writes the Bootstrap 4 forms of three
+follow in their own ports. Odoo 15.0 (`15.0.0.12.4`, this branch) writes the Bootstrap 4 forms of three
 classes: see §12.10. **STYD builds its side from this section alone.**
 
 The rule of §4.1 stays: **STYD describes, the module writes all HTML.** A v2 answer is a structured

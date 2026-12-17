@@ -37,11 +37,15 @@ switch to skip verification. ``HTTPS_PROXY`` is honoured by ``requests``.
 """
 
 import atexit
+import base64
 import datetime
 import functools
+import hashlib
 import logging
 import os
+import platform
 import random
+import socket
 import threading
 import time
 import urllib.parse
@@ -100,8 +104,113 @@ DEFAULT_RETRY_AFTER_S = 60
 # (an in-memory time: the fast path reads no table and writes nothing).
 WEB_ENSURE_EVERY_S = 30.0
 
-# The hello's ``instance``: made once per Odoo process (protocol section 16).
-PROCESS_INSTANCE = proto.new_instance_id()
+# ---------------------------------------------------------------------------
+# 0.12.4: a steadier channel on multi-worker servers (Odoo.sh)
+# ---------------------------------------------------------------------------
+# Odoo's prefork server retires a worker whose VIRTUAL memory passes
+# limit_memory_soft. Each thread the channel runs gets its own glibc malloc
+# arena (64 MB of address space each on 64-bit Linux), so the worker holding
+# the channel was always the largest one and was retired first; the next worker
+# took the channel, and so on (lab: ~790 MB virtual for the leader against ~425
+# MB for the others, the same resident memory). Fix 1 caps the arenas the way
+# Odoo itself does for its threaded server (odoo/service/server.py, start()).
+# Fix 2 makes the hello's ``instance`` one value per server run, so a worker
+# that takes over the channel is not seen as another Odoo.
+M_ARENA_MAX = -8          # glibc mallopt() parameter
+CHANNEL_ARENA_MAX = 2     # the value Odoo uses for its threaded server
+
+
+def _odoo_server():
+    """Odoo's running server object (set in the master before the registries are
+    preloaded, inherited by every forked worker), or None (shell, tests)."""
+    try:
+        from odoo.service import server as server_mod
+        return getattr(server_mod, "server", None)
+    except Exception:
+        return None
+
+
+def is_prefork_server(srv=None):
+    """True in a multi-worker (``--workers`` > 0) Odoo: its master or a worker.
+    False for the threaded server (``--workers=0``) and the gevent process."""
+    if odoo.evented:
+        return False
+    srv = _odoo_server() if srv is None else srv
+    if srv is not None:
+        try:
+            from odoo.service.server import PreforkServer
+            return isinstance(srv, PreforkServer)
+        except Exception:
+            pass
+    try:
+        return int(odoo.tools.config.get("workers") or 0) > 0
+    except Exception:
+        return False
+
+
+def cap_malloc_arenas(limit=CHANNEL_ARENA_MAX):
+    """Fix 1: cap glibc's malloc arenas in a prefork Odoo process. Returns
+    "applied", "skipped" (not prefork, not Linux glibc, or MALLOC_ARENA_MAX set by
+    the admin: their choice wins) or "failed". Never raises."""
+    try:
+        if not is_prefork_server():
+            return "skipped"
+        if platform.system() != "Linux" or platform.libc_ver()[0] != "glibc":
+            return "skipped"
+        if "MALLOC_ARENA_MAX" in os.environ:
+            return "skipped"
+        import ctypes
+        libc = ctypes.CDLL("libc.so.6")
+        if libc.mallopt(ctypes.c_int(M_ARENA_MAX), ctypes.c_int(int(limit))) != 1:
+            raise OSError("mallopt refused M_ARENA_MAX")
+        return "applied"
+    except Exception as exc:
+        _logger.info("STYD channel: could not cap memory arenas (%s); the channel works as before", type(exc).__name__)
+        return "failed"
+
+
+def _process_start_ticks(pid):
+    """When process ``pid`` started (clock ticks since boot, /proc/<pid>/stat
+    field 22), or None where there is no /proc."""
+    try:
+        with open("/proc/%d/stat" % int(pid)) as fh:
+            # the process name (field 2) may hold spaces and parentheses: split after its last ")"
+            return int(fh.read().rsplit(")", 1)[1].split()[19])
+    except Exception:
+        return None
+
+
+def server_run_instance():
+    """Fix 2: the hello's ``instance``, one value for the whole Odoo server run
+    (protocol section 16). Multi-worker: the host name, the prefork master's pid
+    and the master's start time, the same in every worker of the run (and in the
+    worker that replaces a retired one). ``--workers=0`` (threaded): this
+    process's own pid and start time. Separate hosts or containers get different
+    values (accepted). Where the start time cannot be read (no /proc), a random
+    value per process, as before 0.12.4. Never raises."""
+    try:
+        srv = _odoo_server()
+        if is_prefork_server(srv):
+            server_pid = getattr(srv, "pid", None) or os.getppid()
+        else:
+            server_pid = os.getpid()
+        started = _process_start_ticks(server_pid)
+        if started is None:
+            return proto.new_instance_id()
+        seed = "styd-bridge-instance|%s|%s|%s" % (socket.gethostname(), server_pid, started)
+        digest = hashlib.sha256(seed.encode("utf-8")).digest()[:12]
+        return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+    except Exception:
+        return proto.new_instance_id()
+
+
+# At import: in the master when Odoo preloads the database (-d), so every forked
+# worker inherits the cap; else in each worker that loads the module.
+ARENA_CAP = cap_malloc_arenas()
+_ARENA_CAP_LOGGED = False
+
+# The hello's ``instance``: one value per Odoo server run (protocol section 16).
+PROCESS_INSTANCE = server_run_instance()
 
 _RUNNERS = {}
 _RUNNERS_LOCK = threading.Lock()
@@ -429,8 +538,9 @@ class PairingStream:
         # The two poll threads can set the status at once: one write at a time, or
         # PostgreSQL refuses the second ("could not serialize access") with an ERROR line.
         self._status_lock = threading.Lock()
-        # One value for the life of this Odoo process: the hub delivers a Discuss
-        # answer only to the instance that was live when the question was asked.
+        # One value for the Odoo server run (0.12.4; before: per process): the hub
+        # delivers a Discuss answer only to the instance that was live when the
+        # question was asked.
         self.instance = PROCESS_INSTANCE
         self.threads = []
         self.stats = {"polls": 0, "requests": 0, "results": 0, "pongs": 0}
@@ -1108,6 +1218,10 @@ def ensure_runner(dbname):
         runner = _RUNNERS.get(dbname)
         if runner and runner.is_alive():
             return runner.state
+        global _ARENA_CAP_LOGGED
+        if ARENA_CAP == "applied" and not _ARENA_CAP_LOGGED:
+            _ARENA_CAP_LOGGED = True
+            _logger.info("STYD channel: memory arenas capped at %s in this Odoo worker (multi-worker server)", CHANNEL_ARENA_MAX)
         runner = ChannelRunner(dbname)
         _RUNNERS[dbname] = runner
         runner.start()
