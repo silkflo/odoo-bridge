@@ -6,6 +6,9 @@ Odoo 18.0 (`18.0.0.12.0`; [what differs on 18.0](#on-180)), Odoo 19.0 (`19.0.0.1
 Odoo 16.0 (`16.0.0.12.0`, this branch; eight of the nine names, [what differs on 16.0](#on-160)).
 Branch 15.0 is still on 0.11.x; see [Porting to 15.0–19.0](#porting-to-150190).
 
+0.12.5 adds a tenth name on every branch (15.0 to 20.0), `agg_count_distinct_v1`: distinct counts,
+[section 6](#6-distinct-counts-agg_count_distinct_v1-0125). The name counts below are those of 0.12.0.
+
 0.12 lets the Bridge serve, natively and read-only, what STYD's API-key path already reads for
 `odoo_find` / `odoo_read` (STYD `BPLUS_ROUND_4.md` items 1, 2, 4, 6, 7a), with the same results and the
 same group shape as STYD's JSON-2 transport (`json2Transport.toBridgeGroup`). It adds no write ability
@@ -29,6 +32,7 @@ is `"0.12.0"`.
 | `model_purchase_report_v1` | `purchase.report` is readable, never with sudo (section 4). |
 | `model_supplierinfo_v1` | `product.supplierinfo` is readable, never with sudo (section 4). |
 | `model_pos_config_v1` | `pos.config` is readable with at least the fields STYD reads today (section 4b). Served by 16.0, 17.0, 18.0, 19.0 and 20.0. |
+| `agg_count_distinct_v1` | aggregates `field:count_distinct`: how many different values the field has (Odoo's own `COUNT(DISTINCT ...)`), on a stored many2one, char, selection, integer, date, datetime or boolean field ([section 6](#6-distinct-counts-agg_count_distinct_v1-0125)). 0.12.5, served by 15.0 to 20.0. |
 
 On 16.0 to 20.0 the HTTP `/health` route also adds `token_owner_rights_v1` and `token_member_rights_v1` (and a key
 `token_read_mode`): the token path's read modes, [TOKEN_READ_MODES_0_12.md](TOKEN_READ_MODES_0_12.md). The
@@ -72,7 +76,7 @@ All 0.11 keys are unchanged. New keys are optional; a 0.11 request reads exactly
 | Key | Rule |
 |---|---|
 | `group_by` | at most 2 entries. A plain field (as before), or `field:granularity` with `granularity` exactly one of `day`, `week`, `month`, `quarter`, `year` on a **stored** date or datetime field. No dotted path. A plain date / datetime field still groups by month, as before. |
-| `aggregates` | at most 5, `field:func`, `func` one of `sum`, `avg`, `min`, `max`. `sum` / `avg` on stored numeric fields (as before); `min` / `max` also on stored date and datetime fields. One aggregate per field (the result keys aggregates by field name, as STYD's `toBridgeGroup` does). |
+| `aggregates` | at most 5, `field:func`, `func` one of `sum`, `avg`, `min`, `max`, `count_distinct` (0.12.5). `sum` / `avg` on stored numeric fields (as before); `min` / `max` also on stored date and datetime fields; `count_distinct` on a stored many2one, char, selection, integer, date, datetime or boolean field that is not also in `group_by`. One aggregate per field (the result keys aggregates by field name, as STYD's `toBridgeGroup` does). |
 | `order` | comma-separated terms `name [asc|desc]`. `name` is exactly `__count`, one of this request's `group_by` entries, or the field name of one of this request's aggregates. Anything else is refused. (16.0: not `__count`, see [On 16.0](#on-160).) |
 | `offset` | whole number from 0 to 10000; absent or `""` means 0. |
 | `limit` | whole number from 1 to 200; absent means 80 (unchanged). |
@@ -123,9 +127,11 @@ offending value, shortened.
 | `field_not_allowed` | `Date granularity not allowed: X (day, week, month, quarter, year).` | any other granularity (`hour`, `Month`, `month `, empty, `month:day`…) |
 | `field_not_allowed` | `A granularity needs a stored date or datetime field: X.` | bucket on a non-date or non-stored field |
 | `field_not_allowed` | `Invalid group_by field.` | dotted path, not a string |
-| `field_not_allowed` | `Aggregate function not allowed: X.` | not `sum`/`avg`/`min`/`max` (`count`, `median`…) |
+| `field_not_allowed` | `Aggregate function not allowed: X.` | not `sum`/`avg`/`min`/`max`/`count_distinct` (`count`, `median`…) |
 | `field_not_allowed` | `Aggregate field is not numeric/stored: X.` | `sum`/`avg` of a date; `min`/`max` of a char, many2one… |
+| `field_not_allowed` | `count_distinct needs a stored many2one, char, selection, integer, date, datetime or boolean field: X.` | `count_distinct` of an x2many, a binary, an html / text, a json / properties, a float / monetary or a computed field that is not stored |
 | `field_not_allowed` | `Duplicate aggregate field: X.` | two aggregates of one field |
+| `field_not_allowed` | `count_distinct of a grouped field: X.` | `count_distinct` of a field that is also in `group_by` (plain or as a bucket), on every branch |
 | `field_not_allowed` | `min / max of a date that is also grouped needs Odoo 17: X.` | 16.0 only: `min` / `max` of a date or datetime field that is also in `group_by` |
 | `order_invalid` | `Order must reference a group_by or aggregate field: X.` | any other order name (`count`, `__COUNT`, a field not in the request; on 16.0 also `__count`) |
 | `order_invalid` | `Invalid order term.` / `Invalid sort direction.` | `nulls last`, `up`… |
@@ -180,6 +186,36 @@ The name promises what the Bridge already served; nothing in the read changes an
 
 The HTTP bearer token, `/models` listing mode, the channel protocol (still `discuss.v1` in hello), the
 write paths (none), HR (channel only), every other model's access mode.
+
+## 6. Distinct counts (`agg_count_distinct_v1`, 0.12.5)
+
+For example: how many different customers bought this month.
+
+```json
+{"model": "sale.order", "domain": [["state", "=", "sale"]], "group_by": ["date_order:month"],
+ "aggregates": ["partner_id:count_distinct"], "context_tz": "Europe/Brussels"}
+```
+
+- **Counted by Odoo.** The add-on passes `field:count_distinct` to the very call it already makes for
+  `sum` on this branch, and Odoo counts (`COUNT(DISTINCT field)`; an empty value is not a value). The
+  answer is keyed as every aggregate, by field name: `{"date_order:month": "March 2026",
+  "partner_id": 2, "count": 3}` (a whole number, never `[id, name]`). It can be ordered by
+  (`"order": "partner_id desc"`), paged and counted (`groups_total`) as any aggregate.
+- **Fields.** A stored field of type many2one, char, selection, integer, date, datetime or boolean.
+  Refused: one2many / many2many, binary, html, text, json / properties, float / monetary, a computed
+  field that is not stored, a related path (`partner_id.country_id`), a field the read policy
+  forbids (`_orm_is_forbidden_field`: tokens, passwords, signup...) and a field the reader may not
+  read (not in their `fields_get`): the same checks as every other aggregate. (Odoo 15 / 16's own
+  `read_group` checks only the model's access for an aggregate, not the field's `groups`; the add-on
+  refuses such a field on every branch.)
+- **Not of a grouped field.** `count_distinct` of a field that is also in `group_by` is refused on
+  every branch: within a group that field has one value, the answer would key both by the same
+  name, and Odoo 15 / 16 leave the aggregate of a grouped field out.
+- **Limits unchanged:** at most 5 aggregates, one per field (`partner_id:count_distinct` with
+  `partner_id:max` is a duplicate). Rights unchanged: Odoo decides each read (the member's rules on
+  the channel, a salesperson with own documents counts their own orders' customers only).
+- Tests: `tests/test_count_distinct_0_12_5.py` (the refusals by default; the counts, compared with
+  Odoo's own answer for the same user, in the deep tests).
 
 ## On 18.0
 
