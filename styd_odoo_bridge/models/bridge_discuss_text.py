@@ -10,6 +10,7 @@ Contract: docs/DISCUSS_CONTRACT.md.
 
 import math
 import re
+import urllib.parse
 
 from markupsafe import Markup, escape
 
@@ -504,13 +505,13 @@ MESSAGES = {
         "pt": "Aprovado automaticamente: mesmo e-mail verificado.",
     },
     "page_owner_admin": {
-        "en": "The connector owner is an Odoo administrator. A dedicated Odoo user with only the access it needs is safer.",
-        "fr": "Le propriétaire du connecteur est administrateur Odoo. Un utilisateur Odoo dédié, avec juste les accès nécessaires, est plus sûr.",
-        "es": "El propietario del conector es administrador de Odoo. Un usuario de Odoo dedicado, solo con los accesos necesarios, es más seguro.",
-        "de": "Der Connector-Eigentümer ist Odoo-Administrator. Ein eigener Odoo-Benutzer mit nur den nötigen Rechten ist sicherer.",
-        "it": "Il proprietario del connettore è amministratore Odoo. Un utente Odoo dedicato, con solo gli accessi necessari, è più sicuro.",
-        "nl": "De eigenaar van de connector is Odoo-beheerder. Een aparte Odoo-gebruiker met alleen de nodige rechten is veiliger.",
-        "pt": "O proprietário do conector é administrador do Odoo. Um utilizador do Odoo dedicado, só com os acessos necessários, é mais seguro.",
+        "en": "The reporting user is an Odoo administrator. A dedicated Odoo user with only the access it needs is safer.",
+        "fr": "L'utilisateur de reporting est administrateur Odoo. Un utilisateur Odoo dédié, avec juste les accès nécessaires, est plus sûr.",
+        "es": "El usuario de informes es administrador de Odoo. Un usuario de Odoo dedicado, solo con los accesos necesarios, es más seguro.",
+        "de": "Der Berichtsbenutzer ist Odoo-Administrator. Ein eigener Odoo-Benutzer mit nur den nötigen Rechten ist sicherer.",
+        "it": "L'utente di reporting è amministratore Odoo. Un utente Odoo dedicato, con solo gli accessi necessari, è più sicuro.",
+        "nl": "De rapportagegebruiker is Odoo-beheerder. Een aparte Odoo-gebruiker met alleen de nodige rechten is veiliger.",
+        "pt": "O utilizador de relatórios é administrador do Odoo. Um utilizador do Odoo dedicado, só com os acessos necessários, é mais seguro.",
     },
     # A pairing STYD does not know any more (an archived connection, a restore):
     # a warning on the pairing screen, never "Connected".
@@ -588,6 +589,57 @@ MESSAGES = {
         "it": "Collegato: {name} (digitato da {who}) è stato approvato automaticamente, stessa email verificata della sua. Mi faccia una domanda qui.",
         "nl": "Verbonden: {name} (getypt door {who}) is automatisch goedgekeurd, zelfde geverifieerde e-mail als de uwe. Stel mij hier een vraag.",
         "pt": "Ligado: {name} (escrito por {who}) foi aprovado automaticamente, mesmo e-mail verificado que o seu. Faça-me aqui uma pergunta.",
+    },
+    # discuss.v2 (bridge_discuss_v2): the button and the notes under a cut table.
+    "open_in_styd": {
+        "en": "Open in STYD", "fr": "Ouvrir dans STYD", "es": "Abrir en STYD", "de": "In STYD öffnen",
+        "it": "Apri in STYD", "nl": "Openen in STYD", "pt": "Abrir no STYD",
+    },
+    "v2_cut_rows": {
+        "en": "Showing {rows} of {total} rows. The full table is attached: {file}.",
+        "fr": "{rows} lignes affichées sur {total}. Le tableau complet est joint : {file}.",
+        "es": "Se muestran {rows} de {total} filas. La tabla completa va adjunta: {file}.",
+        "de": "{rows} von {total} Zeilen angezeigt. Die vollständige Tabelle ist angehängt: {file}.",
+        "it": "Mostrate {rows} righe su {total}. La tabella completa è allegata: {file}.",
+        "nl": "{rows} van {total} rijen getoond. De volledige tabel is bijgevoegd: {file}.",
+        "pt": "A mostrar {rows} de {total} linhas. A tabela completa está em anexo: {file}.",
+    },
+    "v2_cut_cols": {
+        "en": "Showing {cols} of {all_cols} columns. The full table is attached: {file}.",
+        "fr": "{cols} colonnes affichées sur {all_cols}. Le tableau complet est joint : {file}.",
+        "es": "Se muestran {cols} de {all_cols} columnas. La tabla completa va adjunta: {file}.",
+        "de": "{cols} von {all_cols} Spalten angezeigt. Die vollständige Tabelle ist angehängt: {file}.",
+        "it": "Mostrate {cols} colonne su {all_cols}. La tabella completa è allegata: {file}.",
+        "nl": "{cols} van {all_cols} kolommen getoond. De volledige tabel is bijgevoegd: {file}.",
+        "pt": "A mostrar {cols} de {all_cols} colunas. A tabela completa está em anexo: {file}.",
+    },
+    "v2_cut_both": {
+        "en": "Showing {rows} of {total} rows and {cols} of {all_cols} columns. The full table is attached: {file}.",
+        "fr": "{rows} lignes sur {total} et {cols} colonnes sur {all_cols} affichées. Le tableau complet est joint : {file}.",
+        "es": "Se muestran {rows} de {total} filas y {cols} de {all_cols} columnas. La tabla completa va adjunta: {file}.",
+        "de": "{rows} von {total} Zeilen und {cols} von {all_cols} Spalten angezeigt. Die vollständige Tabelle ist angehängt: {file}.",
+        "it": "Mostrate {rows} righe su {total} e {cols} colonne su {all_cols}. La tabella completa è allegata: {file}.",
+        "nl": "{rows} van {total} rijen en {cols} van {all_cols} kolommen getoond. De volledige tabel is bijgevoegd: {file}.",
+        "pt": "A mostrar {rows} de {total} linhas e {cols} de {all_cols} colunas. A tabela completa está em anexo: {file}.",
+    },
+    "v2_file_partial": {
+        "en": "The file holds {rows} of {total} rows.",
+        "fr": "Le fichier contient {rows} lignes sur {total}.",
+        "es": "El archivo contiene {rows} de {total} filas.",
+        "de": "Die Datei enthält {rows} von {total} Zeilen.",
+        "it": "Il file contiene {rows} righe su {total}.",
+        "nl": "Het bestand bevat {rows} van {total} rijen.",
+        "pt": "O ficheiro contém {rows} de {total} linhas.",
+    },
+    # 0.12.2: the button under STYD's join reply (join_url below).
+    "join_button": {
+        "en": "Join your team on Speak To Your Database",
+        "fr": "Rejoindre votre équipe sur Speak To Your Database",
+        "es": "Unirse a su equipo en Speak To Your Database",
+        "de": "Ihrem Team bei Speak To Your Database beitreten",
+        "it": "Unisciti al tuo team su Speak To Your Database",
+        "nl": "Sluit u aan bij uw team op Speak To Your Database",
+        "pt": "Juntar-se à sua equipa no Speak To Your Database",
     },
     "yes": {"en": "Yes", "fr": "Oui", "es": "Sí", "de": "Ja", "it": "Sì", "nl": "Ja", "pt": "Sim"},
     "no": {"en": "No", "fr": "Non", "es": "No", "de": "Nein", "it": "No", "nl": "Nee", "pt": "Não"},
@@ -675,6 +727,69 @@ def delink(text):
 def _plain(text, secrets):
     """Text from STYD as the bot shows it: secrets hidden, addresses not links."""
     return delink(redact(text, secrets))
+
+
+# ---------------------------------------------------------------------------
+# the one exception: the join button (0.12.2)
+# ---------------------------------------------------------------------------
+# STYD's ``join_required`` refusal carries its personal join link twice: in
+# the message (shown defused, as every address) and in a top-level ``action``
+# (B2_PROTOCOL.md section 18). That one address becomes a button, only when
+# it is https, on exactly the host of the hub this module is set to pair
+# with (the module's own setting, never a value from the message), on the
+# path /join/odoo, with one parameter t holding a token. The button is
+# rebuilt from those checked parts. Anything else: no button, as before.
+JOIN_PATH = "/join/odoo"
+JOIN_LABEL_MAX = 80
+JOIN_URL_MAX = 2048
+_JOIN_TOKEN_RE = re.compile(r"[A-Za-z0-9._~-]{1,1024}")
+_JOIN_URL_CHARS_RE = re.compile(r"[A-Za-z0-9._~:/?=%-]+")
+JOIN_BUTTON = Markup('<p><a class="btn btn-primary" href="%s" target="_blank" '
+                     'rel="noopener noreferrer" role="button"><strong>%s %s</strong></a></p>')
+
+
+def _join_action(args, answer):
+    """The ``action`` of a join_required refusal, kept as {"url": ...} when it
+    has the protocol's shape; None for every other answer or shape."""
+    if answer["status"] != "refused" or (answer.get("refusal") or {}).get("code") != "join_required":
+        return None
+    action = args.get("action")
+    if not isinstance(action, dict) or action.get("type") != "open_url":
+        return None
+    label, url = action.get("label"), action.get("url")
+    if not isinstance(label, str) or not label.strip() or len(label) > JOIN_LABEL_MAX:
+        return None
+    if not isinstance(url, str) or len(url) > JOIN_URL_MAX:
+        return None
+    return {"url": url}
+
+
+def join_url(action, origin):
+    """The join button's address, or None. ``origin``: the hub's
+    ``https://host`` from this module's own setting."""
+    if not isinstance(action, dict) or not isinstance(origin, str):
+        return None
+    url = action.get("url")
+    if not isinstance(url, str) or len(url) > JOIN_URL_MAX or not _JOIN_URL_CHARS_RE.fullmatch(url):
+        return None  # no credentials (@), no fragment (#), no space, no backslash
+    home = urllib.parse.urlsplit(origin)
+    if home.scheme != "https" or not home.hostname or home.username is not None \
+            or home.path not in ("", "/") or home.query or home.fragment:
+        return None
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme != "https" or parts.username is not None or parts.fragment:
+        return None
+    if parts.netloc.lower() != home.netloc.lower():
+        return None  # exactly the paired host: not a look-alike, not a sub-domain
+    if parts.path != JOIN_PATH:
+        return None
+    try:
+        query = urllib.parse.parse_qsl(parts.query, keep_blank_values=True, strict_parsing=True)
+    except ValueError:
+        return None
+    if len(query) != 1 or query[0][0] != "t" or not _JOIN_TOKEN_RE.fullmatch(query[0][1]):
+        return None
+    return "https://%s%s?t=%s" % (home.netloc.lower(), JOIN_PATH, query[0][1])
 
 
 # ---------------------------------------------------------------------------
@@ -797,6 +912,9 @@ def validate_answer(args):
     }
     if status == "answered" and not (answer["text"] or answer["tables"]):
         raise AnswerError("bad_answer")
+    action = _join_action(args, answer)
+    if action:
+        answer["action"] = action
     return answer
 
 
@@ -841,14 +959,19 @@ def _table(table, lang, secrets):
     return html
 
 
-def render_answer(answer, user_lang, secrets=()):
-    """The bot's message for a validated answer (Markup; everything escaped)."""
+def render_answer(answer, user_lang, secrets=(), join_origin=None):
+    """The bot's message for a validated answer (Markup; everything escaped).
+    ``join_origin``: the hub's origin when a join button may be shown here."""
     lang = answer.get("lang") or user_lang
     status = answer["status"]
     if status == "refused":
         problem = answer.get("refusal") or {}
         text = problem.get("message") or say("refused", lang)
-        return _paragraphs(text, secrets)
+        html = _paragraphs(text, secrets)
+        url = join_url(answer.get("action"), join_origin) if problem.get("code") == "join_required" else None
+        if url:
+            html += JOIN_BUTTON % (url, ARROW, say("join_button", lang))
+        return html
     if status == "error":
         problem = answer.get("error") or {}
         text = problem.get("message") or say("error", lang)

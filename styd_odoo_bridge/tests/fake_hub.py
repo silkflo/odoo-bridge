@@ -55,6 +55,7 @@ class FakeHub:
         self.sessions = {}        # pairing_id -> {"queue": [], "hello": {}, "held": 0}
         self.pair_sessions = {}   # ps -> {...}
         self.results = {}         # request id -> result
+        self.result_log = []      # every result posted, in order (a second answer to one id shows here)
         self.events = []          # (pairing_id, body)
         self.hellos = []          # (pairing_id, hello)
         self.pair_opens = []      # first pair bodies
@@ -148,10 +149,27 @@ class FakeHub:
             self.cond.notify_all()
             return fields["id"]
 
+    def supports(self, pairing_id, feature):
+        """Whether the pairing's current session announced ``feature`` in its hello."""
+        with self.cond:
+            session = self.sessions.get(pairing_id) or {}
+            return feature in ((session.get("hello") or {}).get("features") or [])
+
     def send_answer(self, pairing_id, member_uid, args, **kw):
-        """STYD answers a Discuss question: a signed discuss_answer down the poll."""
+        """STYD answers a Discuss question: a signed discuss_answer down the poll.
+        A discuss.v2 answer goes only to a module whose hello announced discuss.v2
+        (docs/DISCUSS_CONTRACT.md section 12.1): refused here otherwise."""
+        if isinstance(args, dict) and args.get("format") == "discuss.v2" \
+                and not self.supports(pairing_id, "discuss.v2"):
+            raise ValueError("discuss.v2 answer for a module that did not announce discuss.v2")
         return self.send(pairing_id, t="discuss_answer", op="discuss.answer", member_uid=member_uid,
                          args=args, **kw)
+
+    def send_discuss(self, pairing_id, member_uid, v2_args, v1_args, **kw):
+        """What STYD does: the structured answer to a module that announced
+        discuss.v2, the v1 text answer to any other."""
+        args = v2_args if self.supports(pairing_id, "discuss.v2") else v1_args
+        return self.send_answer(pairing_id, member_uid, args, **kw), args
 
     def queue_raw(self, pairing_id, msg):
         with self.cond:
@@ -248,6 +266,7 @@ class FakeHub:
             with self.cond:
                 for r in (body or {}).get("results") or []:
                     self.results[r.get("id")] = r
+                    self.result_log.append(r)
                 self.cond.notify_all()
             return self._reply(200, {"t": "ack", "accepted": len((body or {}).get("results") or []), "ignored": 0})
         return self._event(pairing_id, body or {})

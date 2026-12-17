@@ -313,5 +313,99 @@
       "b": "0.11.0",
       "expected": null
     }
+  ],
+  "wake": [
+    {
+      "name": "wake",
+      "secret": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "pairing_id": "bp_AAAAAAAAAAAAAAAAAAAAAA",
+      "ts": 1795435200000,
+      "nonce": "n0nce-WWWWWWWWWWWWWWWW",
+      "body": "{\"t\":\"wake\"}",
+      "path": "/styd_bridge/channel/wake",
+      "sig_base": "styd-bridge-wake-v1|/styd_bridge/channel/wake|bp_AAAAAAAAAAAAAAAAAAAAAA|1795435200000|n0nce-WWWWWWWWWWWWWWWW|661bf5b84e7b0e4046c46c7af8a35b23402960bbcdcb6b50322b54e05b55920b",
+      "sig": "dbab5e7864d81cdc79ed4da4cca270ba68b4922039a437aaf4160e03c5dc057c",
+      "valid": true
+    },
+    {
+      "name": "wake, second pairing and secret",
+      "secret": "__79_Pv6-fj39vX08_Lx8O_u7ezr6uno5-bl5OPi4eA",
+      "pairing_id": "bp_BBBBBBBBBBBBBBBBBBBBBB",
+      "ts": 1795435230000,
+      "nonce": "n0nce-XXXXXXXXXXXXXXXX",
+      "body": "{\"t\":\"wake\"}",
+      "path": "/styd_bridge/channel/wake",
+      "sig_base": "styd-bridge-wake-v1|/styd_bridge/channel/wake|bp_BBBBBBBBBBBBBBBBBBBBBB|1795435230000|n0nce-XXXXXXXXXXXXXXXX|661bf5b84e7b0e4046c46c7af8a35b23402960bbcdcb6b50322b54e05b55920b",
+      "sig": "9386a501f8812b5c1679f32f8431fd1ed1073b1f383585b9108df7a1ba97c4a9",
+      "valid": true
+    }
+  ],
+  "wake_invalid": [
+    {
+      "name": "signed with the upstream purpose",
+      "secret": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "pairing_id": "bp_AAAAAAAAAAAAAAAAAAAAAA",
+      "ts": 1795435200000,
+      "nonce": "n0nce-WWWWWWWWWWWWWWWW",
+      "body": "{\"t\":\"wake\"}",
+      "path": "/styd_bridge/channel/wake",
+      "sig": "be0b4d303ff12ff4514c6535c8c3b1fc3fd4ae004dd369d4847d3394849df5ab",
+      "valid": false
+    },
+    {
+      "name": "body changed after signing",
+      "secret": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "pairing_id": "bp_AAAAAAAAAAAAAAAAAAAAAA",
+      "ts": 1795435200000,
+      "nonce": "n0nce-WWWWWWWWWWWWWWWW",
+      "body": "{\"t\":\"wake\",\"x\":1}",
+      "path": "/styd_bridge/channel/wake",
+      "sig": "dbab5e7864d81cdc79ed4da4cca270ba68b4922039a437aaf4160e03c5dc057c",
+      "valid": false
+    },
+    {
+      "name": "ts changed by 1 ms",
+      "secret": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "pairing_id": "bp_AAAAAAAAAAAAAAAAAAAAAA",
+      "ts": 1795435200001,
+      "nonce": "n0nce-WWWWWWWWWWWWWWWW",
+      "body": "{\"t\":\"wake\"}",
+      "path": "/styd_bridge/channel/wake",
+      "sig": "dbab5e7864d81cdc79ed4da4cca270ba68b4922039a437aaf4160e03c5dc057c",
+      "valid": false
+    },
+    {
+      "name": "nonce changed",
+      "secret": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "pairing_id": "bp_AAAAAAAAAAAAAAAAAAAAAA",
+      "ts": 1795435200000,
+      "nonce": "n0nce-YYYYYYYYYYYYYYYY",
+      "body": "{\"t\":\"wake\"}",
+      "path": "/styd_bridge/channel/wake",
+      "sig": "dbab5e7864d81cdc79ed4da4cca270ba68b4922039a437aaf4160e03c5dc057c",
+      "valid": false
+    },
+    {
+      "name": "pairing_id changed",
+      "secret": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "pairing_id": "bp_BBBBBBBBBBBBBBBBBBBBBB",
+      "ts": 1795435200000,
+      "nonce": "n0nce-WWWWWWWWWWWWWWWW",
+      "body": "{\"t\":\"wake\"}",
+      "path": "/styd_bridge/channel/wake",
+      "sig": "dbab5e7864d81cdc79ed4da4cca270ba68b4922039a437aaf4160e03c5dc057c",
+      "valid": false
+    },
+    {
+      "name": "signed with the other secret",
+      "secret": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "pairing_id": "bp_AAAAAAAAAAAAAAAAAAAAAA",
+      "ts": 1795435200000,
+      "nonce": "n0nce-WWWWWWWWWWWWWWWW",
+      "body": "{\"t\":\"wake\"}",
+      "path": "/styd_bridge/channel/wake",
+      "sig": "7d475dfec36042bb248a9efd495651f75e75b87097a1619722fc3011abc406c6",
+      "valid": false
+    }
   ]
 }

@@ -35,7 +35,7 @@ ADMIN_EMAIL = "Owner.Admin@Acme.example"
 AUTO_DETAIL = "approved automatically: same verified email"
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestPairingUx(HardeningCase):
     def setUp(self):
         super().setUp()
@@ -269,6 +269,8 @@ class TestPairingUx(HardeningCase):
         self.assertEqual(values["connected_row_id"], row.id)
         html = str(values["connected_html"])
         self.assertIn(text_mod.say("page_connected", "en_US", name="Acme", time="")[:30], html)
+        self.assertRegex(html, r"since \d{4}-\d\d-\d\d \d\d:\d\d (UTC[+-]\d\d(:?\d\d)?|UTC|[A-Z]{2,5})\.",
+                         "S12 L3: the banner's time names its zone (the table below is in UTC)")
         self.assertIn(text_mod.say("page_connected_auto", "en_US"), html)
         self.assertFalse(values["poll_watch"], "nothing left to wait for")
         self.assertIsNone(self.hub.claim(code), "the code works once")
@@ -398,7 +400,7 @@ class TestPairingUx(HardeningCase):
             text_mod.pairing_request_line("en", "Acme", "x", "https://evil.example/a", "/b")
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestDecideRoute(HttpCase):
     """The Approve button of a Discuss request, over HTTP."""
 

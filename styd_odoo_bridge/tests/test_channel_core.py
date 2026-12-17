@@ -11,7 +11,7 @@ from odoo.addons.styd_odoo_bridge.models import bridge_channel_protocol as proto
 from .channel_common import ChannelCase
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestChannelCore(ChannelCase):
     # -- leader election and keeper ------------------------------------------------
     def test_01_advisory_lock_one_leader(self):
@@ -149,13 +149,13 @@ class TestChannelCore(ChannelCase):
         self.hub.force("/bridge/v1/poll", 401, {"t": "error", "code": "not_paired"})
         stream.poll_once()
         self.assertFalse(stream.ready.is_set())
-        self.assertAlmostEqual(stream.pause_until - time.monotonic(), channel.NOT_PAIRED_RETRY_S, delta=5)
+        self.assertAlmostEqual(stream.pause_until - time.monotonic(), channel.NOT_PAIRED_STEPS_S[0], delta=5)
         self.reload()
         self.assertEqual(row.state, "active")
         self.assertTrue(row.secret)
         self.assertEqual(row.status_code, "not_paired")
 
-    def test_14_module_too_old_waits_an_hour(self):
+    def test_14_module_too_old_waits_ten_minutes(self):
         row = self.make_pairing()
         stream = self.make_stream(row)
         self.hub.min_module_version = "99.0.0"

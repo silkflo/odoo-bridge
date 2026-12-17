@@ -210,7 +210,7 @@ def _pair_thread(dbname, row_id, code_hash, owner_uid, hub, info):
         if outcome == "paired":
             from odoo.modules.registry import Registry
             with Registry(dbname).cursor() as cr:
-                api.Environment(cr, SUPERUSER_ID, {})["styd.odoo.bridge.channel"]._trigger_keeper()
+                api.Environment(cr, SUPERUSER_ID, {})["styd.odoo.bridge.channel"]._ensure_channel_soon()
     except Exception:
         _logger.exception("STYD channel: pair session crashed")
 
@@ -246,7 +246,7 @@ def _tr(env, source, *args):
 def check_owner(user):
     """The owner must pass the member rule (section 7): active, internal, not uid 1."""
     if not user or user.id == SUPERUSER_ID or not user.active or user.share:
-        raise UserError(_tr(user.env, "The connector owner must be an active internal Odoo user."))
+        raise UserError(_tr(user.env, "The reporting user must be an active internal Odoo user."))
 
 
 def hub_from_settings(env):
@@ -314,10 +314,11 @@ class StydOdooBridgeChannelWizard(models.TransientModel):
 
     owner_user_id = fields.Many2one(
         comodel_name="res.users",
-        string="Connector owner",
+        string="Reporting user",  # the connector owner, as in Settings and Connection Setup since 0.12
         domain="[('share', '=', False)]",
         help="STYD reads as this Odoo user for its members who are not linked to an Odoo "
-             "user, and only this user may read the user directory and the schema.",
+             "user, and only this user may read the user directory and the schema. A dedicated "
+             "read-only user is best.",
     )
     pairing_choice = fields.Selection(selection="_selection_pairings", string="Pairing")
     pairings_html = fields.Html(compute="_compute_page", sanitize=False)
@@ -363,10 +364,16 @@ class StydOdooBridgeChannelWizard(models.TransientModel):
         return self.env.context.get("lang") or self.env.user.lang or "en_US"
 
     def _local_time(self, value):
-        """A UTC datetime in the user's time zone, to the minute."""
+        """A UTC datetime in the user's time zone, to the minute, with the zone
+        (the table below gives UTC): "2026-12-11 14:42 CET", "... UTC" for a user
+        without a time zone, "... UTC+03" where the zone has no abbreviation."""
         if not value:
             return "-"
-        return fields.Datetime.context_timestamp(self, value).strftime("%Y-%m-%d %H:%M")
+        local = fields.Datetime.context_timestamp(self, value)
+        zone = local.strftime("%Z") or "UTC"
+        if zone[:1] in "+-":
+            zone = "UTC" + zone
+        return "%s %s" % (local.strftime("%Y-%m-%d %H:%M"), zone)
 
     @api.model
     def _selection_pairings(self):
@@ -694,7 +701,7 @@ class StydOdooBridgeChannelWizard(models.TransientModel):
         self._check_admin()
         self.env["styd.odoo.bridge.service"]._icp_set(executor_mod.ICP_ENABLED, "True")
         _logger.info("STYD channel: Bridge switched on from the pairing screen by uid %s", self.env.uid)
-        self.env["styd.odoo.bridge.channel"]._trigger_keeper()
+        self.env["styd.odoo.bridge.channel"]._ensure_channel_soon()
         return self._reopen()
 
     def action_show_code(self):
@@ -747,7 +754,7 @@ class StydOdooBridgeChannelWizard(models.TransientModel):
         if not rec or not rec._database_matches():
             raise UserError(_("This pairing is no longer waiting for approval. Reload the page."))
         rec._approve(self.env.uid, "page")
-        self.env["styd.odoo.bridge.channel"]._trigger_keeper()
+        self.env["styd.odoo.bridge.channel"]._ensure_channel_soon()
         return self._reopen()
 
     def action_refuse(self):
@@ -861,7 +868,7 @@ class StydOdooBridgeChannelWizard(models.TransientModel):
             return "stale"
         if decision == "approve":
             rec._approve(self.env.uid, "discuss")
-            self.env["styd.odoo.bridge.channel"]._trigger_keeper()
+            self.env["styd.odoo.bridge.channel"]._ensure_channel_soon()
             return "approved"
         unpair(self.env, rec, "refused", self.env.uid)
         return "refused"

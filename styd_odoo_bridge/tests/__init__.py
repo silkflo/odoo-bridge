@@ -19,3 +19,14 @@ from . import test_contract_more
 from . import test_upgrade_safe_data
 from . import test_pairing_ux
 from . import test_pairing_restore
+from . import test_read_0_12
+from . import test_customer_safety
+from . import test_token_read_modes
+from . import test_channel_handover
+from . import test_discuss_v2
+from . import test_s12_fixes
+from . import test_release_fixes_0_12
+from . import test_safety_net_0_12
+from . import test_wake_0_12
+from . import test_setup_0_12_1
+from . import test_join_button_0_12_2

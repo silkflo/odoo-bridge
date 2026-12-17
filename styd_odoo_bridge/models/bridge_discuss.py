@@ -22,7 +22,8 @@
     write the assistant ever makes is its own message in the conversation the
     question came from.
 
-Neither model has an ``ir.model.access`` row: only module code reads them (sudo).
+Neither model has an ``ir.model.access`` row that grants anything (one row with
+every right off, so Odoo does not warn): only module code reads them (sudo).
 """
 
 import base64
@@ -33,17 +34,20 @@ import logging
 import threading
 import time
 
+import psycopg2
 import requests
 
 from odoo import SUPERUSER_ID, api, fields, models
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.modules import module as odoo_module
-from odoo.tools import file_open
+from odoo.tools import file_open, mute_logger
 
 from . import bridge_channel as channel_mod
 from . import bridge_channel_executor as executor_mod
 from . import bridge_channel_protocol as proto
 from . import bridge_discuss_text as text_mod
+from . import bridge_discuss_v2 as v2_mod
+from .bridge_orm import ORM_HR_MODELS, ORM_MODEL_ALLOWLIST, model_check_access
 
 _logger = logging.getLogger(__name__)
 
@@ -197,8 +201,12 @@ def ensure_bot(env):
     xml id styd_odoo_bridge.partner_styd_bot (noupdate, so an upgrade never
     deletes it; an uninstall removes it with the module's other data).
 
+    A database whose own modules require more on every contact (a VAT number, a
+    reference...) refuses it: the add-on never invents those values, so the bot
+    is not created, the install or upgrade goes on, and the next use tries again.
+
     Returns the partner, or an empty recordset while the registry is still
-    incomplete (nothing is created then)."""
+    incomplete or the database refuses it (nothing is created then)."""
     bot = env.ref(BOT_XMLID, raise_if_not_found=False)
     if bot:
         return bot
@@ -209,7 +217,18 @@ def ensure_bot(env):
         return Partner.browse()
     with file_open(BOT_IMAGE, "rb") as image:
         image_1920 = base64.b64encode(image.read())
-    bot = Partner.create({"name": BOT_NAME, "image_1920": image_1920, "active": True})
+    try:
+        with mute_logger("odoo.sql_db"), env.cr.savepoint():
+            bot = Partner.create({"name": BOT_NAME, "image_1920": image_1920, "active": True})
+            if hasattr(env, "flush_all"):
+                env.flush_all()
+            else:  # Odoo 15
+                Partner.flush()
+    except (psycopg2.IntegrityError, ValidationError, UserError) as exc:
+        _logger.warning(
+            "STYD discuss: the assistant's contact could not be created: this database requires more "
+            "on every contact (%s). Discuss answers wait until it can be created.", type(exc).__name__)
+        return Partner.browse()
     module, name = BOT_XMLID.split(".")
     Data = env["ir.model.data"].sudo()
     values = {"model": "res.partner", "res_id": bot.id, "noupdate": True}
@@ -476,12 +495,15 @@ class StydDiscussQuestion(models.Model):
             cron.sudo()._trigger(at=at)
 
     @api.model
-    def _post_bot(self, channel, body, parent=None):
-        """Post ``body`` (Markup built by bridge_discuss_text) as the bot, in
-        ``channel`` only (as a reply to ``parent`` when given). No partner is
-        notified beyond the conversation."""
+    def _post_bot(self, channel, body, parent=None, attachment_ids=None):
+        """Post ``body`` (Markup built by bridge_discuss_text or
+        bridge_discuss_v2) as the bot, in ``channel`` only (as a reply to
+        ``parent`` when given), with ``attachment_ids`` (attachments the module
+        made on that channel). No partner is notified beyond the conversation."""
         bot = self._bot()
         values = {"parent_id": parent.id} if parent else {}
+        if attachment_ids:
+            values["attachment_ids"] = list(attachment_ids)
         return channel.sudo().with_context(**{BOT_POST_CTX: True}).message_post(
             body=body, author_id=bot.id, message_type="comment", subtype_xmlid="mail.mt_comment", **values)
 
@@ -641,8 +663,13 @@ class StydDiscussQuestion(models.Model):
                     answer = json.loads(item.payload or "{}")
                     if secrets is None:
                         secrets = self._known_secrets()
-                    body = text_mod.render_answer(answer, question.lang, secrets)
-                    question._post_bot(question._answer_channel(), body)
+                    if answer.get("format") == v2_mod.FORMAT:
+                        question._post_v2(answer, secrets)
+                    else:
+                        channel = question._answer_channel()
+                        body = text_mod.render_answer(answer, question.lang, secrets,
+                                                      join_origin=question._join_origin(answer, channel))
+                        question._post_bot(channel, body)
                     question._finish("done", answer.get("status") or "answered")
                 except Exception:
                     _logger.exception("STYD discuss: could not post an answer")
@@ -650,6 +677,93 @@ class StydDiscussQuestion(models.Model):
             item.unlink()
             if commit:
                 self.env.cr.commit()
+
+    # ------------------------------------------------------------------
+    # discuss.v2: richer answers (docs/DISCUSS_CONTRACT.md section 12)
+    # ------------------------------------------------------------------
+    def _post_v2(self, answer, secrets):
+        """Render a validated v2 answer and post it, with its CSV files, in the
+        answer's conversation. Record links are checked against the asker's own
+        rights; "Open in STYD" points at the module's own hub origin, and is shown
+        only in the asker's own chat with the assistant. If the HTML cannot be
+        built, the answer is posted as plain text."""
+        self.ensure_one()
+        channel = self._answer_channel()
+        if answer.get("open_in_styd") and not self._v2_own_chat(channel):
+            # The thread is the asker's: no button where others read the answer.
+            answer = dict(answer, open_in_styd=None)
+        links = self._v2_readable(self.user_id, v2_mod.record_refs(answer, ORM_MODEL_ALLOWLIST, ORM_HR_MODELS))
+        origin, workspace = self._v2_styd_target()
+        try:
+            body, files = v2_mod.render(answer, self.lang, secrets, links, origin, workspace)
+        except Exception:
+            _logger.exception("STYD discuss: a v2 answer could not be rendered, posted as text")
+            body, files = v2_mod._paragraphs(v2_mod.render_text(answer, answer.get("lang") or self.lang), secrets), []
+        Attachment = self.env["ir.attachment"].sudo()
+        attachment_ids = [Attachment.create({
+            "name": name, "raw": data, "mimetype": "text/csv",
+            "res_model": channel._name, "res_id": channel.id,
+        }).id for name, data in files[:v2_mod.ATTACHMENTS_MAX]]
+        return self._post_bot(channel, body, attachment_ids=attachment_ids)
+
+    def _v2_own_chat(self, channel):
+        """Whether ``channel`` is the asker's own chat with the assistant: a
+        direct chat whose members are the asker and the bot, nobody else."""
+        self.ensure_one()
+        bot = self._bot(create=False)
+        if not bot or channel.channel_type != "chat":
+            return False
+        return set(member_partners(channel).ids) == {self.user_id.partner_id.id, bot.id}
+
+    @api.model
+    def _v2_readable(self, user, refs):
+        """The (model, id) of ``refs`` that exist and that ``user`` may read
+        (access rights and record rules, with the user's own companies, as the
+        reads made for the answer). Anything that fails is not linked."""
+        out = set()
+        by_model = {}
+        for model, rid in refs or ():
+            by_model.setdefault(model, []).append(rid)
+        user = user.sudo()
+        if not user.exists() or not user.active or user.share:
+            return out
+        context = executor_mod.member_context(user)
+        for model, ids in by_model.items():
+            if model not in self.env or not v2_mod.link_model_allowed(model, ORM_MODEL_ALLOWLIST, ORM_HR_MODELS):
+                continue
+            try:
+                Model = self.env[model].with_user(user).with_context(**context)
+                model_check_access(Model, "read")
+                records = Model.browse(ids).exists()
+                if hasattr(records, "_filtered_access"):  # Odoo 18+
+                    records = records._filtered_access("read")
+                else:
+                    records = records._filter_access_rules("read")
+                out.update((model, rid) for rid in records.ids)
+            except (AccessError, UserError, ValueError):
+                continue
+        return out
+
+    def _join_origin(self, answer, channel):
+        """0.12.2: the hub's origin for the join button (module's own setting,
+        as "Open in STYD"), only when the answer carries a join action and is
+        posted in the asker's own chat with the assistant; else None."""
+        self.ensure_one()
+        if not answer.get("action") or not self._v2_own_chat(channel):
+            return None
+        return self._v2_styd_target()[0]
+
+    def _v2_styd_target(self):
+        """``(origin, workspace)`` for "Open in STYD": the hub's ``scheme://host``
+        from this module's own setting (checked as the channel checks it), and the
+        STYD workspace id the hub gave this question's pairing. None when unusable."""
+        self.ensure_one()
+        try:
+            origin = channel_mod.check_hub_url(channel_mod.read_settings(self.env)["hub_url"])
+        except ValueError:
+            origin = None
+        pairing = self.env["styd.odoo.bridge.pairing"].sudo().search([("pairing_id", "=", self.pairing_ref)], limit=1)
+        return origin, (pairing.workspace_ref or None)
 
     def _answer_channel(self):
         """Where the answer is posted, decided now (members can change while STYD
@@ -776,8 +890,14 @@ class StydDiscussInbox(models.Model):
         Returns "ok", or why it was not stored (contract section 4)."""
         code = "ok"
         try:
-            answer = text_mod.validate_answer(args)
-        except text_mod.AnswerError:
+            fmt = args.get("format") if isinstance(args, dict) else None
+            if fmt == v2_mod.FORMAT:
+                answer = v2_mod.validate(args)
+            elif fmt not in (None, "discuss.v1"):
+                raise text_mod.AnswerError("bad_answer")  # a format this module does not know
+            else:
+                answer = text_mod.validate_answer(args)
+        except (text_mod.AnswerError, v2_mod.V2Error):
             qid = args.get("question_id") if isinstance(args, dict) else None
             if not isinstance(qid, str) or not proto.QUESTION_ID_RE.match(qid):
                 return "bad_answer"

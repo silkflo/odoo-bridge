@@ -7,7 +7,7 @@ from odoo import models, release
 
 from .. import upgrade_guard
 from . import bridge_tz
-from .bridge_orm import model_has_access
+from .bridge_orm import ORM_READ_CAPABILITIES, model_has_access
 
 _logger = logging.getLogger(__name__)
 
@@ -20,6 +20,21 @@ class DirectoryPageError(ValueError):
         self.code = code
         self.message = message
 
+
+# 0.12: how the HTTP token path reads business data (docs/TOKEN_READ_MODES_0_12.md).
+# Absent: "sudo", as before. Any other unknown value reads as the reporting user
+# (never wider than what an administrator chose).
+ICP_TOKEN_READ_MODE = "styd_odoo_bridge.token_read_mode"
+TOKEN_READ_MODES = ("sudo", "reporting_user", "per_member")
+TOKEN_READ_MODE_DEFAULT = "sudo"
+# A new install starts here (post_init_hook); an upgrade keeps what it had (absent: sudo).
+TOKEN_READ_MODE_NEW_INSTALL = "reporting_user"
+ICP_REPORTING_USER = "styd_odoo_bridge.connector_owner_user_id"
+# Advertised in /health (HTTP route only): the token path can read as the reporting
+# user (reporting_user) and as a signed member (per_member).
+TOKEN_READ_FEATURES = ("token_owner_rights_v1", "token_member_rights_v1")
+ICP_RESTRICT_GROUP = "styd_odoo_bridge.channel_restrict_to_group"
+MEMBER_GROUP_XMLID = "styd_odoo_bridge.group_styd_member"
 
 DIRECTORY_CURSOR_RE = re.compile(r"^[0-9]{1,18}$")
 DIRECTORY_LIMIT_RE = re.compile(r"^[0-9]{1,6}$")
@@ -373,6 +388,36 @@ class StydOdooBridgeService(models.AbstractModel):
         self._icp_set("styd_odoo_bridge.token", False)
         return True
 
+    def _get_token_read_mode(self):
+        """The token path's read mode: "sudo", "reporting_user" or "per_member"."""
+        raw = (self._icp_get(ICP_TOKEN_READ_MODE, "") or "").strip()
+        if not raw:
+            return TOKEN_READ_MODE_DEFAULT
+        return raw if raw in TOKEN_READ_MODES else "reporting_user"
+
+    def _reporting_user_missing(self):
+        """True when the token path reads with Odoo's rights (reporting_user or
+        per_member) and no reporting user is chosen yet: every token route but
+        /health is then refused (reporting_user_missing)."""
+        if self._get_token_read_mode() == "sudo":
+            return False
+        return not str(self._icp_get(ICP_REPORTING_USER, "") or "").strip()
+
+    def _get_restrict_to_group(self):
+        """Settings > "Only members of the STYD group" (channel, and token path since 0.12)."""
+        return str(self._icp_get(ICP_RESTRICT_GROUP, "False") or "").strip().lower() in ("1", "true", "yes", "on")
+
+    def _is_styd_member(self, user):
+        from .bridge_channel_executor import user_groups
+        group = self.env.ref(MEMBER_GROUP_XMLID, raise_if_not_found=False)
+        return bool(group) and group in user_groups(user.sudo())
+
+    def _is_odoo_admin(self, user):
+        """In Settings' administrators group (base.group_system)."""
+        from .bridge_channel_executor import user_groups
+        group = self.env.ref("base.group_system", raise_if_not_found=False)
+        return bool(group) and group in user_groups(user.sudo())
+
     def _get_connector_owner_user_id(self, owner_uid=None):
         # The outbound channel runs owner-only reads for the pairing's own owner
         # (the connector owner chosen at pairing), passed as an explicit argument.
@@ -393,14 +438,14 @@ class StydOdooBridgeService(models.AbstractModel):
         user_id = self._get_connector_owner_user_id(owner_uid)
         if not user_id:
             raise ValueError(
-                "Bridge connector owner is not configured. "
-                "Please set styd_odoo_bridge.connector_owner_user_id in Odoo settings."
+                "No reporting user is configured. "
+                "Choose one in Settings > Speak To Your Database."
             )
 
         user = self.env["res.users"].sudo().browse(user_id)
         if not user.exists():
             raise ValueError(
-                "Configured bridge connector owner user does not exist."
+                "The configured reporting user does not exist."
             )
 
         return user
@@ -458,13 +503,15 @@ class StydOdooBridgeService(models.AbstractModel):
         return "enterprise" if module_count else "community"
 
     def _get_supported_features(self):
+        # 0.12: then the read capabilities (ORM_READ_CAPABILITIES, a closed list; STYD
+        # treats a name it does not know as absent, docs/CAPABILITIES_0_12.md).
         return [
             "security_snapshot_v1",
             "odoo_user_directory_v1",
             "odoo_capability_snapshot_v1",
             "tz_aware_v1",
             "odoo_user_directory_paging_v1",
-        ]
+        ] + list(ORM_READ_CAPABILITIES)
 
     def _get_module_version(self):
         """This add-on's own version, ``x.y.z`` from its manifest (the same value as
@@ -963,14 +1010,33 @@ class StydOdooBridgeService(models.AbstractModel):
             raise DirectoryPageError("invalid_limit", "limit must be a whole number, 1 or more.")
         return min(limit, self.USER_DIRECTORY_LIMIT)
 
+    def _directory_domain(self):
+        """The users the directory and the user search list, on the HTTP token path
+        and on the outbound channel alike (0.12): the active internal users
+        (``share`` false), and only members of the STYD group when "Only members
+        of the STYD group" is on."""
+        domain = [("active", "=", True), ("share", "=", False)]
+        if self._get_restrict_to_group():
+            group = self.env.ref(MEMBER_GROUP_XMLID, raise_if_not_found=False)
+            members = self._group_member_ids(group) if group else []
+            domain.append(("id", "in", members))
+        return domain
+
+    def _group_member_ids(self, group):
+        """Ids of the users in ``group``, implied memberships included."""
+        from .bridge_channel_executor import user_groups
+        Users = self.env["res.users"].sudo().with_context(active_test=False)
+        users = Users.search([("share", "=", False)])
+        return [u.id for u in users if group in user_groups(u)]
+
     def _build_user_directory_page(self, cursor=None, limit=None):
-        """One page of the active users, in id order: ``(users, next_cursor)``.
+        """One page of the active internal users, in id order: ``(users, next_cursor)``.
         ``next_cursor`` is None on the last page; any other value is passed back
         as ``cursor`` to read the next page."""
         after_id = self._directory_after_id(cursor)
         size = self._directory_page_size(limit)
         users = self.env["res.users"].sudo().search(
-            [("active", "=", True), ("id", ">", after_id)], limit=size + 1, order="id asc")
+            self._directory_domain() + [("id", ">", after_id)], limit=size + 1, order="id asc")
         next_cursor = str(users[size - 1].id) if len(users) > size else None
         return self._build_directory_users(users[:size]), next_cursor
 
@@ -1000,7 +1066,18 @@ class StydOdooBridgeService(models.AbstractModel):
 
         return payload
 
-    def _build_health_payload(self, owner_uid=None):
+    def _build_health_payload(self, owner_uid=None, token_path=False):
+        payload = self._build_health_base(owner_uid)
+        if token_path:
+            # 0.12: the HTTP route says how its business reads run (the channel's
+            # health op is unchanged).
+            payload["supported_features"] = payload["supported_features"] + list(TOKEN_READ_FEATURES)
+            payload["token_read_mode"] = self._get_token_read_mode()
+            # Settings > "Only members of the STYD group".
+            payload["styd_group_restricted"] = self._get_restrict_to_group()
+        return payload
+
+    def _build_health_base(self, owner_uid=None):
         return {
             "ok": True,
             "bridge_version": self.BRIDGE_VERSION,
@@ -1042,7 +1119,7 @@ class StydOdooBridgeService(models.AbstractModel):
         return payload
 
     def _build_user_directory_snapshot_payload(self, cursor=None, limit=None):
-        """/users/directory body: one page of active users (``next_cursor`` null on
+        """/users/directory body: one page of active internal users (``next_cursor`` null on
         the last page). Without ``cursor``, the first page."""
         users, next_cursor = self._build_user_directory_page(cursor=cursor, limit=limit)
         return {
@@ -1054,11 +1131,11 @@ class StydOdooBridgeService(models.AbstractModel):
         }
 
     def _build_user_search_payload(self, query):
-        """/users/search body: active users whose login, name or email contains
+        """/users/search body: active internal users whose login, name or email contains
         the query (any case), searched among all users, at most
         USER_DIRECTORY_LIMIT of them in id order (``truncated`` when more match)."""
         q = str(query or "").strip()
-        domain = [("active", "=", True)]
+        domain = self._directory_domain()
         if q:
             pattern = "%" + LIKE_SPECIAL_RE.sub(r"\\\1", q) + "%"
             domain += ["|", "|", ("login", "=ilike", pattern), ("name", "=ilike", pattern),

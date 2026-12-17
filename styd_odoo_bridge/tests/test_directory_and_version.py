@@ -67,13 +67,13 @@ class ModuleInfoCase(ChannelCase):
             self.assertLess(pages, 1000)
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestDirectoryPages(ModuleInfoCase):
     def test_p01_every_active_user_once_across_pages(self):
         made = self.make_users(7, "styd_page_user")
         archived = made[-1]
         archived.active = False
-        expected = self.env["res.users"].sudo().search([("active", "=", True)], order="id").ids
+        expected = self.env["res.users"].sudo().search([("active", "=", True), ("share", "=", False)], order="id").ids
         ids, pages = self.all_pages(limit=3)
         self.assertEqual(ids, expected, "every active user once, in id order")
         self.assertNotIn(archived.id, ids)
@@ -81,7 +81,7 @@ class TestDirectoryPages(ModuleInfoCase):
 
     def test_p02_first_page_without_cursor_and_last_page(self):
         self.make_users(3, "styd_page_first")
-        total = self.env["res.users"].sudo().search_count([("active", "=", True)])
+        total = self.env["res.users"].sudo().search_count([("active", "=", True), ("share", "=", False)])
         body = self.Service._build_user_directory_snapshot_payload()
         self.assertIn("next_cursor", body)
         self.assertEqual(len(body["users"]), min(total, self.Service.USER_DIRECTORY_LIMIT))
@@ -115,7 +115,7 @@ class TestDirectoryPages(ModuleInfoCase):
 
     def test_p05_over_the_channel(self):
         self.make_users(4, "styd_page_chan")
-        expected = self.env["res.users"].sudo().search([("active", "=", True)], order="id").ids
+        expected = self.env["res.users"].sudo().search([("active", "=", True), ("share", "=", False)], order="id").ids
         ids, cursor = [], None
         for _round in range(100):
             args = {"limit": 2}
@@ -158,7 +158,7 @@ class TestDirectoryPages(ModuleInfoCase):
         self.assertIn("odoo_user_directory_paging_v1", self.Service._build_health_payload()["supported_features"])
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestModuleVersion(ModuleInfoCase):
     def test_v01_health_and_snapshot_carry_the_module_version(self):
         version = manifest_module_version()
@@ -181,7 +181,7 @@ class TestModuleVersion(ModuleInfoCase):
         self.assertEqual(out["body"]["bridge_version"], "0.3.0")
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestPublicUrl(ModuleInfoCase):
     def test_u01_clean_public_url(self):
         ok = {

@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!-- Optional restriction of the outbound channel: when "Only members of the
-         STYD group" is on, STYD may read only as users in this group. -->
+    <!-- Optional restriction of the outbound channel and (0.12) the bridge token
+         path: when "Only members of the STYD group" is on, STYD may read only as
+         users in this group (the token path's reporting user and signed members
+         included), and the token path's user directory lists only them. -->
     <record id="group_styd_member" model="res.groups">
         <field name="name">Speak To Your Database: member</field>
-        <field name="comment">Speak To Your Database may answer questions as this Odoo user over the outbound channel, when the Bridge setting "Only members of the STYD group" is on. Off by default: every active internal user may be asked as.</field>
+        <field name="comment">Speak To Your Database may answer questions as this Odoo user (over the outbound channel, and on the bridge token as the reporting user or a signed person) when the Bridge setting "Only members of the STYD group" is on. Off by default: every active internal user may be asked as.</field>
     </record>
 </odoo>

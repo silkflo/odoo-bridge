@@ -34,6 +34,14 @@ MODULE = "styd_odoo_bridge"
 TIMESHEET = "account.analytic.line"
 
 
+def _clear_param_cache(env):
+    """After SQL on ir_config_parameter: Odoo's cached parameters are dropped."""
+    registry = env.registry
+    # Every cache: Odoo 20 keeps the parameters in its own ("stable") cache.
+    (getattr(registry, "clear_all_caches", None) or registry.clear_caches)()
+    env["base"].invalidate_cache()
+
+
 def _db_values(env):
     env.cr.execute(
         "SELECT key, value FROM ir_config_parameter WHERE key IN ('database.uuid', 'database.create_date')")
@@ -106,7 +114,7 @@ class HardeningCase(ChannelCase):
 # ---------------------------------------------------------------------------
 # the pairing is bound to its database
 # ---------------------------------------------------------------------------
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestPairingBoundToDatabase(HardeningCase):
     def test_h01_code_records_this_database(self):
         _code, row = self.show_code()
@@ -148,19 +156,104 @@ class TestPairingBoundToDatabase(HardeningCase):
         self.assertTrue(os.path.isfile(path))
         active = self.bound_pairing()
         waiting = self.bound_pairing(state="waiting_approval")
+        self.env["styd.odoo.bridge.member.key"].sudo()._regenerate()
+        self.icp.set_param("styd_odoo_bridge.token_hash", "0" * 64)
+        self.icp.set_param("styd_odoo_bridge.token", "styd-legacy-token-fictional")
+        unrelated = self.icp.get_param("database.uuid")
         self.sync()
         with open(path, encoding="utf-8") as fh:
             self.env.cr.execute(fh.read())
+        _clear_param_cache(self.env)
         self.reload()
         for row in (active, waiting):
             self.assertEqual(row.state, "revoked")
             self.assertFalse(row.secret or row.pending_secret or row.previous_secret)
+        # The token path too: the member key, the Bridge switch and the token.
+        self.assertFalse(self.env["styd.odoo.bridge.member.key"].sudo().search([]))
+        self.assertEqual(self.icp.get_param("styd_odoo_bridge.enabled"), "False")
+        self.assertFalse(self.icp.get_param("styd_odoo_bridge.token_hash"))
+        self.assertFalse(self.icp.get_param("styd_odoo_bridge.token"))
+        self.assertEqual(self.icp.get_param("database.uuid"), unrelated)
+
+    def test_h05_uninstall_deletes_the_module_settings(self):
+        import ast
+        import odoo.addons.styd_odoo_bridge as package
+        from odoo.addons.styd_odoo_bridge import hooks
+        with open(os.path.join(get_module_path(MODULE), "__manifest__.py"), encoding="utf-8") as fh:
+            manifest = ast.literal_eval(fh.read())
+        for kind in ("post_init_hook", "uninstall_hook"):
+            # Odoo calls the hook the manifest names on the module's package.
+            self.assertIs(getattr(package, manifest[kind]), getattr(hooks, kind), kind)
+        for key, value in (("styd_odoo_bridge.token_hash", "0" * 64), ("styd_odoo_bridge.token_read_mode", "per_member"),
+                           ("styd_odoo_bridge.connector_owner_user_id", str(self.admin.id)),
+                           ("styd_odoo_bridge.discuss_enabled", "True")):
+            self.icp.set_param(key, value)
+        self.icp.set_param("styd_odoo_bridgeX.unrelated", "kept")
+        unrelated = self.icp.get_param("database.uuid")
+        self.addCleanup(_clear_param_cache, self.env)
+        hooks.uninstall_hook(self.env.cr, self.env.registry)  # 16: (cr, registry)
+        self.env.cr.execute("SELECT key FROM ir_config_parameter WHERE key LIKE %s", ("styd\\_odoo\\_bridge.%",))
+        self.assertEqual(self.env.cr.fetchall(), [], "no styd_odoo_bridge.* parameter is left")
+        self.assertEqual(self.icp.get_param("styd_odoo_bridgeX.unrelated"), "kept")
+        self.assertEqual(self.icp.get_param("database.uuid"), unrelated)
+        service = self.env["styd.odoo.bridge.service"].sudo()
+        self.assertFalse(service._get_bridge_enabled() or service._token_is_configured(),
+                         "a reinstall starts with the Bridge off and no token")
+        self.assertEqual(service._get_token_read_mode(), "sudo")
+
+    def test_h06_new_install_reads_as_the_reporting_user_upgrades_keep_their_mode(self):
+        from odoo.addons.styd_odoo_bridge import hooks
+        from odoo.addons.styd_odoo_bridge.models.bridge_service import ICP_TOKEN_READ_MODE
+        service = self.env["styd.odoo.bridge.service"].sudo()
+        self.addCleanup(_clear_param_cache, self.env)
+        # A new install: nothing stored, the install hook runs.
+        self.icp.set_param(ICP_TOKEN_READ_MODE, False)
+        hooks.post_init_hook(self.env.cr, self.env.registry)
+        self.assertEqual(self.icp.get_param(ICP_TOKEN_READ_MODE), "reporting_user")
+        self.assertEqual(service._get_token_read_mode(), "reporting_user")
+        # A mode already stored is never changed by the hook.
+        self.icp.set_param(ICP_TOKEN_READ_MODE, "sudo")
+        hooks.post_init_hook(self.env.cr, self.env.registry)
+        self.assertEqual(service._get_token_read_mode(), "sudo")
+        # An upgrade from 0.11 (nothing stored): the only scripts an upgrade from 0.11.10 runs
+        # are the 0.0.0 guards (no 0.12 migration); they store no mode, so it reads as sudo.
+        self.icp.set_param(ICP_TOKEN_READ_MODE, False)
+        import importlib.util
+        root = os.path.join(get_module_path(MODULE), "migrations")
+        for folder in ("0.0.0",):
+            for name in ("pre-guard.py", "end-guard.py"):
+                spec = importlib.util.spec_from_file_location("styd_mig_%s_%s" % (folder, name[:-3]),
+                                                              os.path.join(root, folder, name))
+                script = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(script)
+                script.migrate(self.env.cr, "%s.0.11.10" % release.series)
+        _clear_param_cache(self.env)
+        self.assertFalse(self.icp.get_param(ICP_TOKEN_READ_MODE))
+        self.assertEqual(service._get_token_read_mode(), "sudo")
+        for folder in os.listdir(root):
+            for name in os.listdir(os.path.join(root, folder)):
+                with open(os.path.join(root, folder, name), encoding="utf-8") as fh:
+                    self.assertNotIn("token_read_mode", fh.read(), "no migration changes the mode")
+
+    def test_h07_install_survives_a_contact_the_database_refuses(self):
+        """A database whose own code refuses the assistant's contact in a way
+        ensure_bot does not expect (here an AccessError) still installs the module:
+        the install hook logs a warning and stores the new-install mode."""
+        from unittest.mock import patch
+        from odoo.addons.styd_odoo_bridge import hooks
+        from odoo.addons.styd_odoo_bridge.models.bridge_service import ICP_TOKEN_READ_MODE
+        self.addCleanup(_clear_param_cache, self.env)
+        self.icp.set_param(ICP_TOKEN_READ_MODE, False)
+        with patch.object(hooks, "ensure_bot", side_effect=AccessError("refused by a customer rule")), \
+                self.assertLogs("odoo.addons.styd_odoo_bridge.hooks", "WARNING"):
+            hooks.post_init_hook(self.env.cr, self.env.registry)
+        self.assertEqual(self.icp.get_param(ICP_TOKEN_READ_MODE), "reporting_user")
 
 
 # ---------------------------------------------------------------------------
 # pairing approval
 # ---------------------------------------------------------------------------
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestPairingApproval(HardeningCase):
     def test_m01_paired_waits_for_an_admin(self):
         self.Pairing.search([]).unlink()
@@ -256,7 +349,7 @@ class TestPairingApproval(HardeningCase):
 # ---------------------------------------------------------------------------
 # timesheet lines follow the HR rules
 # ---------------------------------------------------------------------------
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestHrListParity(HardeningCase):
     def test_t01_same_hr_list_as_styd(self):
         """The module's HR list against STYD's, loaded from the fixture file."""
@@ -282,7 +375,7 @@ class TestHrListParity(HardeningCase):
                 self.assertEqual(ours_scope, ("employees", scope["field"]), model)
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestTimesheetsAreHr(HardeningCase):
     def setUp(self):
         super().setUp()
@@ -377,7 +470,7 @@ class TestTimesheetsAreHr(HardeningCase):
 # ---------------------------------------------------------------------------
 # settings: the admin guard holds when another group has ACL rights
 # ---------------------------------------------------------------------------
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestSettingsGuard(HardeningCase):
     def test_s01_acl_rights_do_not_open_the_settings(self):
         group = self.env["res.groups"].create({"name": "STYD hardening settings editors"})
@@ -410,7 +503,7 @@ class TestSettingsGuard(HardeningCase):
 # ---------------------------------------------------------------------------
 # Discuss: channel answers, links, posting as the bot, free lines
 # ---------------------------------------------------------------------------
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestDiscussHardening(DiscussCase):
     def join(self, room, partners):
         if hasattr(room, "add_members"):
@@ -450,7 +543,7 @@ class TestDiscussHardening(DiscussCase):
         self.assertIn("12 400", self.bot_bodies(chat)[-1])
         self.assertIn(text_mod.say("answered_in_dm", "fr_FR"), " ".join(self.bot_texts(room)))
         help_text = self.env["res.config.settings"]._fields["styd_discuss_answer_in_channel"].help
-        self.assertIn("visible to everyone in the channel", help_text)
+        self.assertIn("visible to everyone who can open the channel", help_text)
 
     def test_d02_contact_without_user_counts_as_external(self):
         self.icp.set_param(discuss.ICP_ANSWER_IN_CHANNEL, "True")
@@ -501,7 +594,7 @@ class TestDiscussHardening(DiscussCase):
 # ---------------------------------------------------------------------------
 # owner ops, explicit arguments, the owner warning
 # ---------------------------------------------------------------------------
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestOwnerAndContext(HardeningCase):
     def test_o01_owner_op_failure_is_a_fixed_message(self):
         row = self.bound_pairing()

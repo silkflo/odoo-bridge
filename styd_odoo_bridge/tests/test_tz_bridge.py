@@ -3,6 +3,8 @@ from odoo.tests.common import TransactionCase
 
 from odoo.addons.styd_odoo_bridge.models.bridge_orm import StydOrmError
 
+from .channel_common import english_fixture
+
 # UTC+7 all year (no DST), so expected values are stable.
 BANGKOK = "Asia/Bangkok"
 
@@ -14,7 +16,7 @@ def _invalidate(env):
         env["res.partner"].invalidate_cache()
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestStydBridgeTimezone(TransactionCase):
     """Opt-in time zone support (tz_aware_v1).
 
@@ -24,6 +26,7 @@ class TestStydBridgeTimezone(TransactionCase):
 
     def setUp(self):
         super().setUp()
+        english_fixture(self)
         self.orm = self.env["styd.odoo.bridge.orm"]
         self.service = self.env["styd.odoo.bridge.service"]
         self.meta = self.env["res.partner"].fields_get()

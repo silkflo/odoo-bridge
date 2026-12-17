@@ -1,7 +1,9 @@
 import datetime
 import decimal
+import re
 
-from odoo import models
+from odoo import SUPERUSER_ID, models
+from odoo.tools import lazy
 
 from . import bridge_tz
 
@@ -19,7 +21,14 @@ ORM_MEMBER_ACCESS_MODE = "member_rights"
 # to env.companies (the member's own).
 ORM_MEMBER_RIGHTS_CTX = "styd_bridge_member_rights"
 ORM_OWNER_CTX = "styd_bridge_connector_owner_uid"
-ORM_INTERNAL_CTX_KEYS = (ORM_MEMBER_RIGHTS_CTX, ORM_OWNER_CTX)
+# 0.12 token read modes (docs/TOKEN_READ_MODES_0_12.md), set ONLY from the entry
+# points' explicit ``owner_rights`` and ``token_path`` arguments, as the two above.
+# owner_rights: every model is read as the reporting user (the connector owner),
+# never sudo. token_path: the read came over the HTTP token path, where HR and
+# timesheet lines stay refused even when it runs as a member (per_member mode).
+ORM_OWNER_RIGHTS_CTX = "styd_bridge_owner_rights"
+ORM_TOKEN_PATH_CTX = "styd_bridge_token_path"
+ORM_INTERNAL_CTX_KEYS = (ORM_MEMBER_RIGHTS_CTX, ORM_OWNER_CTX, ORM_OWNER_RIGHTS_CTX, ORM_TOKEN_PATH_CTX)
 
 # Datetime values in search-read records, when a tz is applied (tz_aware_v1).
 ORM_TZ_DATETIME_FORMAT = "iso8601_offset"
@@ -140,7 +149,49 @@ ORM_MODEL_ALLOWLIST = frozenset({
     "project.update",
     # Currency rates (thresholds named in another currency)
     "res.currency.rate",
+    # 0.12: read as the reader's own Odoo user only (ORM_OWN_RIGHTS_MODELS).
+    "purchase.report",
+    "product.supplierinfo",
 })
+
+# 0.12: these models are never read with sudo. Over the outbound channel they are
+# read as the asking member (the pairing's owner when STYD sends no member), as
+# every channel read; on the HTTP routes as the connector owner's own Odoo user.
+# Odoo's access rights and record rules apply either way (a salesperson limited
+# to their own orders reads only their own sale.report lines).
+ORM_OWN_RIGHTS_MODELS = frozenset({"sale.report", "purchase.report", "product.supplierinfo"})
+# The HTTP routes' access mode for them (the channel's stays ORM_MEMBER_ACCESS_MODE).
+ORM_OWNER_ACCESS_MODE = "owner_rights"
+
+# 0.12: the read capabilities this add-on serves, advertised in /health's
+# supported_features (the HTTP routes and the channel's health op). A CLOSED list:
+# a name never changes meaning; STYD treats any name it does not know as absent
+# (docs/CAPABILITIES_0_12.md). Only what this branch really serves: on Odoo 15 not
+# read_group_order_v1 (Odoo 15's read_group refuses __count in its orderby, as 16's;
+# STYD's API-key path refuses that order on 15 and 16 too and ranks the groups itself).
+ORM_READ_CAPABILITIES = (
+    "read_group_paging_v1",     # read_group offset, done by Odoo
+    "groups_total_v1",          # read_group answers groups_total
+    "date_buckets_v1",          # group_by "field:day|week|month|quarter|year", context_tz
+    "date_minmax_v1",           # aggregates "field:min|max" on a stored date / datetime
+    "model_sale_report_v1",     # sale.report read without sudo (ORM_OWN_RIGHTS_MODELS)
+    "model_purchase_report_v1",
+    "model_supplierinfo_v1",
+    "model_pos_config_v1",      # pos.config readable, as before: id, name, active, company_id,
+                                # currency_id, picking_type_id at least (no access widened)
+)
+
+# 0.12: read_group's date buckets, exactly these (Odoo's other granularities stay refused).
+ORM_DATE_GRANULARITIES = ("day", "week", "month", "quarter", "year")
+# 0.12: Odoo's count of each group, the one order term that is not a field (refused
+# on Odoo 15, whose read_group cannot order by it; read_group_order_v1 is not served).
+ORM_COUNT_ORDER = "__count"
+# 0.12: a read_group offset is a whole number from 0 to this.
+ORM_MAX_GROUP_OFFSET = 10000
+# 0.12: groups_total counts at most this many groups; beyond: "more than 10000".
+ORM_GROUPS_COUNTED_MAX = 10000
+# 0.12: an IANA zone name as STYD sends it in context_tz (STYD's isOdooContextTimeZone).
+ORM_CONTEXT_TZ_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_+-]*(?:/[A-Za-z0-9_+-]+){0,2}$")
 
 # HR, exactly what STYD reads on an API key (its HR field
 # lists), with the same fields left out: a per-model field ALLOWLIST,
@@ -331,6 +382,17 @@ def _json_default(value):
     return str(value)
 
 
+def _orm_plain_group_value(value):
+    """Odoo 15's ``read_group`` names a many2one group ``(id, lazy name)``: the
+    name is read when first used. Read it now, while the read's cursor is open
+    (the token path and the channel serialize the result after closing it)."""
+    if isinstance(value, lazy):
+        return value._value
+    if isinstance(value, tuple):
+        return tuple(v._value if isinstance(v, lazy) else v for v in value)
+    return value
+
+
 class StydOrmError(Exception):
     def __init__(self, code, message):
         self.code = code
@@ -368,31 +430,74 @@ class StydOdooBridgeOrm(models.AbstractModel):
         """True when the outbound channel runs this read as the member (no sudo)."""
         return bool(self.env.context.get(ORM_MEMBER_RIGHTS_CTX))
 
-    def _orm_mode(self, member_rights=False, owner_uid=None):
+    def _orm_owner_rights(self):
+        """True when the token path reads every model as the reporting user (no sudo)."""
+        return bool(self.env.context.get(ORM_OWNER_RIGHTS_CTX))
+
+    def _orm_token_path(self):
+        """True for a read of the HTTP token path (HR stays refused there in every mode)."""
+        return bool(self.env.context.get(ORM_TOKEN_PATH_CTX))
+
+    def _orm_hr_open(self):
+        """HR and timesheet lines are read only as the asking member, over the channel."""
+        return self._orm_member_rights() and not self._orm_token_path()
+
+    def _orm_mode(self, member_rights=False, owner_uid=None, owner_rights=False, token_path=False):
         """This model for one read, from the entry point's explicit arguments:
-        whatever the caller's context said about member rights or the owner is
-        replaced."""
+        whatever the caller's context said about member rights, the owner, owner
+        rights or the token path is replaced."""
         ctx = {k: v for k, v in self.env.context.items() if k not in ORM_INTERNAL_CTX_KEYS}
         if member_rights:
             ctx[ORM_MEMBER_RIGHTS_CTX] = True
         if owner_uid:
             ctx[ORM_OWNER_CTX] = int(owner_uid)
+        if owner_rights and not member_rights:
+            ctx[ORM_OWNER_RIGHTS_CTX] = True
+        if token_path or owner_rights:
+            ctx[ORM_TOKEN_PATH_CTX] = True
         return self.with_context(ctx)
 
     def _orm_owner_uid(self):
         return self.env.context.get(ORM_OWNER_CTX) or None
 
     def _orm_base(self, model_name):
-        """The model to read: sudo for the HTTP routes, the member's own env for the channel."""
+        """The model to read: sudo for the HTTP routes, the member's own env for the channel.
+        0.12: a model of ORM_OWN_RIGHTS_MODELS is never sudo: on the HTTP routes it is
+        read as the connector owner's own Odoo user. With owner rights (the token
+        path's reporting_user mode) every model is read that way."""
         model = self.env[model_name]
-        return model if self._orm_member_rights() else model.sudo()
+        if self._orm_member_rights():
+            return model
+        if model_name in ORM_OWN_RIGHTS_MODELS or self._orm_owner_rights():
+            return model.with_user(self._orm_connector_owner())
+        return model.sudo()
+
+    def _orm_connector_owner(self):
+        """The connector owner (Settings: "Reporting user") the HTTP routes read as
+        without sudo: an active internal user, never the superuser (whose reads skip
+        every rule)."""
+        owner_id = self.env["styd.odoo.bridge.service"].sudo()._get_connector_owner_user_id()
+        owner = self.env["res.users"].sudo().with_context(active_test=False).browse(owner_id or [])
+        owner = owner.exists()
+        if not owner or owner.id == SUPERUSER_ID or not owner.active or owner.share:
+            raise StydOrmError(
+                "model_not_allowed",
+                "This model is read as the reporting user's own Odoo user: choose a reporting user "
+                "(an active internal user, not the superuser) in Settings > Speak To Your Database.")
+        return owner
+
+    def _orm_check_read_access(self, base):
+        """Odoo's access rights on a model read without sudo (the member's or the owner's)."""
+        if not base.env.su:
+            model_check_access(base, "read")
 
     def _orm_check_model(self, model_name):
         if not isinstance(model_name, str):
             raise StydOrmError("model_not_allowed", "Model is not allowed by this bridge.")
         if model_name in ORM_HR_MODELS:
-            # HR only as the asking member, over the outbound channel.
-            if not self._orm_member_rights():
+            # HR only as the asking member, over the outbound channel (never on the
+            # token path, whatever its read mode).
+            if not self._orm_hr_open():
                 raise StydOrmError(
                     "model_not_allowed",
                     "HR is read over the outbound channel only, as the asking member's own Odoo user.")
@@ -439,7 +544,7 @@ class StydOdooBridgeOrm(models.AbstractModel):
         return self.env["res.company"].sudo().search([])
 
     def _orm_company_domain(self, model_name, companies, timesheet=False):
-        model = self.env[model_name].sudo()
+        model = self.env[model_name]  # its fields only (no record is read here)
         if timesheet:
             return self._orm_timesheet_company_domain(companies)
         if model_name in ORM_HR_COMPANY_SCOPE:
@@ -485,7 +590,7 @@ class StydOdooBridgeOrm(models.AbstractModel):
         """True for a timesheet read (HR), which may go on; raise when refused."""
         if not self._orm_is_timesheet_read(model, domain):
             return False
-        if not self._orm_member_rights():
+        if not self._orm_hr_open():
             raise StydOrmError(
                 "model_not_allowed",
                 "Timesheet lines are read over the outbound channel only, as the asking member's own Odoo "
@@ -502,11 +607,15 @@ class StydOdooBridgeOrm(models.AbstractModel):
 
     def _orm_touched(self, fields=(), domain=(), order=None, group_by=(), agg_names=()):
         """Every field a VALIDATED read touches (returned, filtered, ordered, grouped, summed)."""
-        touched = list(fields or ()) + list(group_by or ()) + list(agg_names or ())
+        # (0.12: a date bucket "field:granularity" touches its field; the order term
+        #  __count is Odoo's count of each group, no field.)
+        touched = list(fields or ()) + [gb.split(":")[0] for gb in (group_by or ())] + list(agg_names or ())
         touched += [leaf[0] for leaf in (domain or ()) if not isinstance(leaf, str)]
         for term in (order or "").split(","):
             if term.strip():
-                touched.append(term.split()[0])
+                name = term.split()[0].split(":")[0]
+                if name != ORM_COUNT_ORDER:
+                    touched.append(name)
         return touched
 
     def _orm_journal_item_field(self, model):
@@ -712,6 +821,9 @@ class StydOdooBridgeOrm(models.AbstractModel):
             raise StydOrmError("field_not_allowed", "Too many group_by fields (max %d)." % self.MAX_GROUP_BY)
         out = []
         for gb in group_by:
+            if isinstance(gb, str) and "." not in gb and ":" in gb:
+                out.append(self._orm_validate_date_bucket(meta, gb))
+                continue
             if not isinstance(gb, str) or "." in gb or ":" in gb:
                 raise StydOrmError("field_not_allowed", "Invalid group_by field.")
             if gb not in meta or self._orm_is_forbidden_field(gb):
@@ -721,6 +833,20 @@ class StydOdooBridgeOrm(models.AbstractModel):
                 raise StydOrmError("field_not_allowed", "Field is not groupable: %s." % _short(gb))
             out.append(gb)
         return out
+
+    def _orm_validate_date_bucket(self, meta, spec):
+        """0.12: "field:granularity" on a stored date / datetime field, the granularity
+        one of ORM_DATE_GRANULARITIES exactly (no case folding, no spaces)."""
+        fname, _sep, granularity = spec.partition(":")
+        if fname not in meta or self._orm_is_forbidden_field(fname):
+            raise StydOrmError("field_not_allowed", "group_by field not allowed: %s." % _short(fname))
+        if granularity not in ORM_DATE_GRANULARITIES:
+            raise StydOrmError("field_not_allowed", "Date granularity not allowed: %s (%s)." % (
+                _short(granularity), ", ".join(ORM_DATE_GRANULARITIES)))
+        if not (meta[fname].get("store") and meta[fname].get("type") in ("date", "datetime")):
+            raise StydOrmError("field_not_allowed",
+                               "A granularity needs a stored date or datetime field: %s." % _short(fname))
+        return "%s:%s" % (fname, granularity)
 
     def _orm_validate_aggregates(self, meta, aggregates):
         if not aggregates:
@@ -739,7 +865,11 @@ class StydOdooBridgeOrm(models.AbstractModel):
                 raise StydOrmError("field_not_allowed", "Aggregate function not allowed: %s." % _short(func))
             if "." in fname or fname not in meta or self._orm_is_forbidden_field(fname):
                 raise StydOrmError("field_not_allowed", "Aggregate field not allowed: %s." % _short(fname))
-            if not (meta[fname].get("store") and meta[fname].get("type") in self.NUMERIC_FIELD_TYPES):
+            # (0.12: min / max of a stored date or datetime, e.g. the oldest due date.)
+            date_minmax = func in ("min", "max") and meta[fname].get("store") \
+                and meta[fname].get("type") in ("date", "datetime")
+            if not date_minmax and not (meta[fname].get("store")
+                                        and meta[fname].get("type") in self.NUMERIC_FIELD_TYPES):
                 raise StydOrmError("field_not_allowed", "Aggregate field is not numeric/stored: %s." % _short(fname))
             if fname in names:
                 raise StydOrmError("field_not_allowed", "Duplicate aggregate field: %s." % _short(fname))
@@ -747,11 +877,24 @@ class StydOdooBridgeOrm(models.AbstractModel):
             names.append(fname)
         return specs, names
 
+    def _orm_check_grouped_date_minmax(self, meta, group_by, agg_specs):
+        """0.12 on Odoo 15 (as on 16): min / max of a date whose field is also grouped is
+        refused. Odoo 15's read_group leaves out any aggregate of a grouped field (17
+        returns it), so the answer would be an empty value; Odoo 15's own answer stays
+        unchanged for the aggregates 0.11 already served (sum / avg of a number)."""
+        grouped = {gb.split(":")[0] for gb in group_by}
+        for spec in agg_specs:
+            fname, func = spec.split(":")
+            if fname in grouped and func in ("min", "max") and meta[fname].get("type") in ("date", "datetime"):
+                raise StydOrmError("field_not_allowed",
+                                   "min / max of a date that is also grouped needs Odoo 17: %s." % _short(fname))
+
     def _orm_validate_group_order(self, order, group_by, agg_names):
         if not order:
             return None
         if not isinstance(order, str):
             raise StydOrmError("order_invalid", "order must be a string.")
+        # (Not __count on Odoo 15: its read_group refuses it; read_group_order_v1 is not served.)
         allowed = set(group_by) | set(agg_names)
         terms = []
         for part in order.split(","):
@@ -769,6 +912,29 @@ class StydOdooBridgeOrm(models.AbstractModel):
                 raise StydOrmError("order_invalid", "Order must reference a group_by or aggregate field: %s." % _short(fname))
             terms.append("%s %s" % (fname, direction))
         return ", ".join(terms) or None
+
+    def _orm_resolve_group_offset(self, offset):
+        """0.12: read_group's offset, done by Odoo: a whole number from 0 to
+        ORM_MAX_GROUP_OFFSET (absent: 0); anything else is refused."""
+        if offset in (None, ""):
+            return 0
+        if not isinstance(offset, int) or isinstance(offset, bool) or not 0 <= offset <= ORM_MAX_GROUP_OFFSET:
+            raise StydOrmError("limit_exceeded", "offset must be an integer from 0 to %d." % ORM_MAX_GROUP_OFFSET)
+        return offset
+
+    def _orm_resolve_context_tz(self, context_tz=None, tz=None, tz_mode=None):
+        """0.12: the zone put in Odoo's context for a read_group, as STYD's API-key
+        path does (its company zone): it cuts datetime buckets and names them. It
+        never rewrites the domain or converts a value (``tz`` does). None: absent.
+        The name must be one Odoo itself cuts by (exactly, case included)."""
+        if context_tz in (None, ""):
+            return None
+        if tz not in (None, "") or tz_mode not in (None, ""):
+            raise StydOrmError("tz_invalid", "Send either context_tz or tz / tz_mode, not both.")
+        if not isinstance(context_tz, str) or len(context_tz) > 64 or not ORM_CONTEXT_TZ_RE.match(context_tz) \
+                or not bridge_tz.is_exact_tz_name(context_tz):
+            raise StydOrmError("tz_invalid", "context_tz must be a valid IANA time zone name.")
+        return context_tz
 
     # ------------------------------------------------------------------
     # Opt-in time zone (tz_aware_v1). Without "tz" / "tz_mode" in the request
@@ -897,14 +1063,15 @@ class StydOdooBridgeOrm(models.AbstractModel):
         ranges = {}
         raw_ranges = raw.get("__range") or {}
         for gb in group_by:
-            ftype = meta[gb].get("type")
+            ftype = meta[gb.split(":")[0]].get("type")
             if ftype not in ("date", "datetime"):
                 continue
-            bounds = None
-            for key, value in raw_ranges.items():
-                if key.split(":")[0] == gb:
-                    bounds = value
-                    break
+            # Odoo 15's read_group keys __range by the field name alone ("date" for a
+            # "date:month" bucket), one entry per field: with the same field grouped
+            # twice, the entry is the field's last bucket's, so only that one gets it.
+            fname = gb.split(":")[0]
+            last = [g for g in group_by if g.split(":")[0] == fname][-1]
+            bounds = raw_ranges.get(fname) if gb == last else None
             if not bounds:
                 ranges[gb] = False
                 continue
@@ -918,29 +1085,58 @@ class StydOdooBridgeOrm(models.AbstractModel):
             ranges[gb] = converted
         return ranges
 
-    def _orm_run_read_group(self, model, domain, group_by, agg_specs, limit=None, order=None):
+    def _orm_run_read_group(self, model, domain, group_by, agg_specs, limit=None, order=None, offset=0):
+        """Odoo's public read_group, the very call STYD's API-key path makes on Odoo 15
+        to 18 (JSON-RPC): 0.12's buckets "field:granularity" and ``offset`` are Odoo's
+        own, and so is every group's label."""
         return model.read_group(
             domain=domain,
             fields=agg_specs,
             groupby=group_by,
             lazy=False,
+            offset=offset or 0,
             limit=limit,
             orderby=order,
         )
 
-    def _orm_list_models(self, member_rights=False, owner_uid=None):
-        self = self._orm_mode(member_rights, owner_uid)  # this read's mode, from the arguments
+    def _orm_group_aggregate_value(self, value):
+        """0.12: min / max of a date or datetime as Odoo's JSON gives them on an API key
+        (server strings, UTC); any other aggregate value unchanged."""
+        if isinstance(value, datetime.datetime):
+            return value.strftime(bridge_tz.SERVER_DATETIME_FORMAT)
+        if isinstance(value, datetime.date):
+            return value.strftime("%Y-%m-%d")
+        return value
+
+    def _orm_groups_total(self, model, domain, group_by, page, limit, offset):
+        """0.12: how many groups exist (STYD's groups_total): a short page proves it,
+        else Odoo's groups are counted, the keys only, up to ORM_GROUPS_COUNTED_MAX
+        (beyond: "more than 10000")."""
+        if len(page) < limit and (page or not offset):
+            return offset + len(page)
+        cap = ORM_GROUPS_COUNTED_MAX
+        # (Odoo 15 has no read of the group keys alone and no _read_group: its
+        #  _read_group_raw is read_group without the labels of date buckets, and
+        #  "__count" asks for no aggregate.)
+        keys = model._read_group_raw(domain, ["__count"], group_by, limit=cap + 1, lazy=False)
+        return len(keys) if len(keys) <= cap else "more than %d" % cap
+
+    def _orm_list_models(self, member_rights=False, owner_uid=None, owner_rights=False, token_path=False):
+        self = self._orm_mode(member_rights, owner_uid, owner_rights, token_path)  # this read's mode
         out = []
         # HR models are listed only over the channel (as the member); the
-        # sudo routes never list or read them.
-        names = self.MODEL_ALLOWLIST | ORM_HR_MODELS if self._orm_member_rights() else self.MODEL_ALLOWLIST
+        # token path never lists or reads them.
+        names = self.MODEL_ALLOWLIST | ORM_HR_MODELS if self._orm_hr_open() else self.MODEL_ALLOWLIST
         for model_name in sorted(names):
             if model_name not in self.env:
                 continue
-            model = self._orm_base(model_name)
-            allowed = True
-            if self._orm_member_rights():
-                allowed = model_has_access(model, "read")
+            try:
+                model = self._orm_base(model_name)
+            except StydOrmError:  # 0.12: no connector owner to read it as (only its label is used)
+                model = self.env[model_name]
+                allowed = False
+            else:
+                allowed = model_has_access(model, "read") if not model.env.su else True
             out.append({
                 "model": model_name,
                 "name": model_name,
@@ -950,12 +1146,12 @@ class StydOdooBridgeOrm(models.AbstractModel):
             })
         return out
 
-    def _orm_model_fields(self, model_name, member_rights=False, owner_uid=None):
-        self = self._orm_mode(member_rights, owner_uid)  # this read's mode, from the arguments
+    def _orm_model_fields(self, model_name, member_rights=False, owner_uid=None, owner_rights=False,
+                          token_path=False):
+        self = self._orm_mode(member_rights, owner_uid, owner_rights, token_path)  # this read's mode
         self._orm_check_model(model_name)
         model = self._orm_base(model_name)
-        if self._orm_member_rights():
-            model_check_access(model, "read")
+        self._orm_check_read_access(model)
         meta = model.fields_get()
         hr_allowed = ORM_HR_FIELDS.get(model_name)
         out = []
@@ -983,12 +1179,12 @@ class StydOdooBridgeOrm(models.AbstractModel):
         return out
 
     def _orm_search_read(self, model, domain=None, fields=None, limit=None, offset=None, order=None,
-                         tz=None, tz_mode=None, lang=None, company_ids=None, member_rights=False, owner_uid=None):
-        self = self._orm_mode(member_rights, owner_uid)  # this read's mode, from the arguments
+                         tz=None, tz_mode=None, lang=None, company_ids=None, member_rights=False, owner_uid=None,
+                         owner_rights=False, token_path=False):
+        self = self._orm_mode(member_rights, owner_uid, owner_rights, token_path)  # this read's mode
         self._orm_check_model(model)
         base = self._orm_base(model)
-        if self._orm_member_rights():
-            model_check_access(base, "read")
+        self._orm_check_read_access(base)
         meta = base.fields_get()
 
         self._orm_hr_require_named(model, fields)
@@ -1031,30 +1227,34 @@ class StydOdooBridgeOrm(models.AbstractModel):
         return result
 
     def _orm_read_group(self, model, domain=None, group_by=None, aggregates=None, limit=None, order=None,
-                        tz=None, tz_mode=None, lang=None, company_ids=None, member_rights=False, owner_uid=None):
-        self = self._orm_mode(member_rights, owner_uid)  # this read's mode, from the arguments
+                        tz=None, tz_mode=None, lang=None, company_ids=None, member_rights=False, owner_uid=None,
+                        offset=None, context_tz=None, owner_rights=False, token_path=False):
+        self = self._orm_mode(member_rights, owner_uid, owner_rights, token_path)  # this read's mode
         self._orm_check_model(model)
         base = self._orm_base(model)
-        if self._orm_member_rights():
-            model_check_access(base, "read")
+        self._orm_check_read_access(base)
         meta = base.fields_get()
 
         self._orm_hr_require_named(model, group_by or aggregates)
         valid_group_by = self._orm_validate_group_by(meta, group_by, model=model)
         agg_specs, agg_names = self._orm_validate_aggregates(meta, aggregates)
+        self._orm_check_grouped_date_minmax(meta, valid_group_by, agg_specs)
         valid_domain = self._orm_validate_domain(meta, domain, model=model)
         timesheet = self._orm_check_timesheet(model, valid_domain, group_by or aggregates)
         resolved_limit = self._orm_resolve_limit(limit)
         valid_order = self._orm_validate_group_order(order, valid_group_by, agg_names)
         self._orm_check_walls(model, valid_domain, self._orm_touched(
             (), valid_domain, valid_order, valid_group_by, agg_names))
+        resolved_offset = self._orm_resolve_group_offset(offset)
+        resolved_context_tz = self._orm_resolve_context_tz(context_tz, tz, tz_mode)
         resolved_tz = self._orm_resolve_tz(tz, tz_mode)
         resolved_lang = self._orm_resolve_lang(lang)
         valid_domain = self._orm_localize_domain(meta, valid_domain, resolved_tz)
 
         companies = self._orm_resolve_companies(company_ids)
         final_domain = self._orm_company_domain(model, companies, timesheet) + valid_domain
-        scoped = self._orm_scoped(base, companies, resolved_tz, resolved_lang)
+        # (context_tz: Odoo's context tz only; the domain above is left as sent.)
+        scoped = self._orm_scoped(base, companies, resolved_tz or resolved_context_tz, resolved_lang)
 
         raw_groups = self._orm_run_read_group(
             scoped,
@@ -1063,13 +1263,14 @@ class StydOdooBridgeOrm(models.AbstractModel):
             agg_specs,
             limit=resolved_limit,
             order=valid_order,
+            offset=resolved_offset,
         )
 
         groups = []
         for raw in raw_groups:
-            clean = {gb: raw.get(gb) for gb in valid_group_by}
+            clean = {gb: _orm_plain_group_value(raw.get(gb)) for gb in valid_group_by}
             for name in agg_names:
-                clean[name] = raw.get(name)
+                clean[name] = self._orm_group_aggregate_value(raw.get(name))
             clean["count"] = raw.get("__count")
             if resolved_tz:
                 clean["ranges"] = self._orm_group_ranges(meta, raw, valid_group_by, resolved_tz)
@@ -1081,7 +1282,13 @@ class StydOdooBridgeOrm(models.AbstractModel):
             "aggregates": agg_specs,
             "returned_count": len(groups),
             "limit": resolved_limit,
+            "offset": resolved_offset,
         }
+        if valid_group_by:
+            result["groups_total"] = self._orm_groups_total(
+                scoped, final_domain, valid_group_by, raw_groups, resolved_limit, resolved_offset)
         if resolved_tz:
             result["tz"] = resolved_tz
+        if resolved_context_tz:
+            result["context_tz"] = resolved_context_tz
         return result

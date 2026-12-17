@@ -12,7 +12,7 @@ from .channel_common import ChannelCase
 from .fake_hub import FakeHub
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestChannelSettings(ChannelCase):
     # -- helpers ----------------------------------------------------------------------------
     def set_raw(self, key, value):
