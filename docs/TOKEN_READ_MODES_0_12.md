@@ -1,6 +1,6 @@
 # Bridge 0.12: token path read modes (contract)
 
-Status: contract for 0.12.0, built first on 18.0 (`18.0.0.12.0`). This branch (`15.0.0.12.4`, as 16.0 since `16.0.0.12.0`) serves it
+Status: contract for 0.12.0, built first on 18.0 (`18.0.0.12.0`). This branch (`15.0.0.12.5`, as 16.0 since `16.0.0.12.0`) serves it
 with the same behaviour: same routes, codes, `/health` keys and access-log rows.
 STYD builds against the names below: none of them may be renamed.
 

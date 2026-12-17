@@ -179,6 +179,7 @@ ORM_READ_CAPABILITIES = (
     "model_supplierinfo_v1",
     "model_pos_config_v1",      # pos.config readable, as before: id, name, active, company_id,
                                 # currency_id, picking_type_id at least (no access widened)
+    "agg_count_distinct_v1",    # 0.12.5: aggregates "field:count_distinct", Odoo's own distinct count
 )
 
 # 0.12: read_group's date buckets, exactly these (Odoo's other granularities stay refused).
@@ -340,7 +341,12 @@ ORM_RETURNED_M2M = {
 # At most this many companies in an ordered company_ids.
 ORM_MAX_COMPANY_IDS = 50
 
-ORM_ALLOWED_AGG_FUNCS = frozenset({"sum", "avg", "max", "min"})
+ORM_ALLOWED_AGG_FUNCS = frozenset({"sum", "avg", "max", "min", "count_distinct"})
+# 0.12.5: "field:count_distinct" (Odoo's COUNT(DISTINCT field)) only on a stored field of
+# these types: never an x2many, a binary, an html / text, a json / properties field.
+ORM_COUNT_DISTINCT_FIELD_TYPES = frozenset({
+    "many2one", "char", "selection", "integer", "date", "datetime", "boolean",
+})
 
 ORM_DEFAULT_LIMIT = 80
 ORM_MAX_LIMIT = 200
@@ -419,6 +425,7 @@ class StydOdooBridgeOrm(models.AbstractModel):
     GROUPABLE_FIELD_TYPES = ORM_GROUPABLE_FIELD_TYPES
     NUMERIC_FIELD_TYPES = ORM_NUMERIC_FIELD_TYPES
     ALLOWED_AGG_FUNCS = ORM_ALLOWED_AGG_FUNCS
+    COUNT_DISTINCT_FIELD_TYPES = ORM_COUNT_DISTINCT_FIELD_TYPES
     DEFAULT_LIMIT = ORM_DEFAULT_LIMIT
     MAX_LIMIT = ORM_MAX_LIMIT
     MAX_DOMAIN_CLAUSES = ORM_MAX_DOMAIN_CLAUSES
@@ -865,12 +872,21 @@ class StydOdooBridgeOrm(models.AbstractModel):
                 raise StydOrmError("field_not_allowed", "Aggregate function not allowed: %s." % _short(func))
             if "." in fname or fname not in meta or self._orm_is_forbidden_field(fname):
                 raise StydOrmError("field_not_allowed", "Aggregate field not allowed: %s." % _short(fname))
-            # (0.12: min / max of a stored date or datetime, e.g. the oldest due date.)
-            date_minmax = func in ("min", "max") and meta[fname].get("store") \
-                and meta[fname].get("type") in ("date", "datetime")
-            if not date_minmax and not (meta[fname].get("store")
-                                        and meta[fname].get("type") in self.NUMERIC_FIELD_TYPES):
-                raise StydOrmError("field_not_allowed", "Aggregate field is not numeric/stored: %s." % _short(fname))
+            if func == "count_distinct":
+                # (0.12.5: how many different values, e.g. how many customers bought:
+                #  counted by Odoo, on a stored field of an allowed type only.)
+                if not (meta[fname].get("store") and meta[fname].get("type") in self.COUNT_DISTINCT_FIELD_TYPES):
+                    raise StydOrmError("field_not_allowed",
+                                       "count_distinct needs a stored many2one, char, selection, integer, date, "
+                                       "datetime or boolean field: %s." % _short(fname))
+            else:
+                # (0.12: min / max of a stored date or datetime, e.g. the oldest due date.)
+                date_minmax = func in ("min", "max") and meta[fname].get("store") \
+                    and meta[fname].get("type") in ("date", "datetime")
+                if not date_minmax and not (meta[fname].get("store")
+                                            and meta[fname].get("type") in self.NUMERIC_FIELD_TYPES):
+                    raise StydOrmError("field_not_allowed",
+                                       "Aggregate field is not numeric/stored: %s." % _short(fname))
             if fname in names:
                 raise StydOrmError("field_not_allowed", "Duplicate aggregate field: %s." % _short(fname))
             specs.append("%s:%s" % (fname, func))
@@ -888,6 +904,17 @@ class StydOdooBridgeOrm(models.AbstractModel):
             if fname in grouped and func in ("min", "max") and meta[fname].get("type") in ("date", "datetime"):
                 raise StydOrmError("field_not_allowed",
                                    "min / max of a date that is also grouped needs Odoo 17: %s." % _short(fname))
+
+    def _orm_check_count_distinct_grouped(self, group_by, agg_specs):
+        """0.12.5: a count_distinct of a field that is also in group_by is refused, on
+        every series alike: within a group the field has one value (the count is 1),
+        the answer keys both by the field's name, and Odoo 15 / 16 leave the aggregate
+        of a grouped field out."""
+        grouped = {gb.split(":")[0] for gb in group_by}
+        for spec in agg_specs:
+            fname, _sep, func = spec.partition(":")
+            if func == "count_distinct" and fname in grouped:
+                raise StydOrmError("field_not_allowed", "count_distinct of a grouped field: %s." % _short(fname))
 
     def _orm_validate_group_order(self, order, group_by, agg_names):
         if not order:
@@ -1238,6 +1265,7 @@ class StydOdooBridgeOrm(models.AbstractModel):
         self._orm_hr_require_named(model, group_by or aggregates)
         valid_group_by = self._orm_validate_group_by(meta, group_by, model=model)
         agg_specs, agg_names = self._orm_validate_aggregates(meta, aggregates)
+        self._orm_check_count_distinct_grouped(valid_group_by, agg_specs)
         self._orm_check_grouped_date_minmax(meta, valid_group_by, agg_specs)
         valid_domain = self._orm_validate_domain(meta, domain, model=model)
         timesheet = self._orm_check_timesheet(model, valid_domain, group_by or aggregates)
