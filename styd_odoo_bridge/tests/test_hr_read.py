@@ -674,3 +674,96 @@ class TestHrOpen(HrCase):
             self.assertEqual(out["status"], 200, out["body"])
             for row in out["body"]["records"]:
                 self.assertEqual((row["smtp_user"], row["smtp_pass"]), ({"hidden": "secret"}, {"hidden": "secret"}))
+
+    # -- the fields route ("describe"), 0.13.1: as Odoo decides -----------------------------
+    SECRET_KINDS = ("secret", "last4", "code", "file")
+
+    def fields_of(self, member, model, **extra):
+        return self.run_op("orm.fields", dict({"model": model}, **OWNER_V1, **extra), member)
+
+    def odoo_fields(self, user, model):
+        return self.env[model].with_user(user).with_context(allowed_company_ids=user.company_ids.ids).fields_get()
+
+    def test_09_plain_user_describes_hr_employee(self):
+        """An ordinary user: 200, every field listed, the ones Odoo keeps from them marked
+        as Odoo's refusal; the public fields listed as is, and a read of them works."""
+        self.assertIsNotNone(self.odoo_shown(self.plain, "hr.employee", []), "Odoo lets every user search")
+        out = self.fields_of(self.plain, "hr.employee")
+        self.assertEqual(out["status"], 200, out["body"])
+        listed = {f["name"]: f for f in out["body"]["fields"]}
+        self.assertEqual(set(listed), set(self.env["hr.employee"]._fields))
+        self.assertEqual(listed["private_email"].get("hidden"), "odoo_access_denied")
+        visible = self.odoo_fields(self.plain, "hr.employee")
+        for fname, entry in listed.items():
+            if fname not in visible:  # Odoo's fields_get keeps it from this user
+                self.assertIn(entry.get("hidden"), ("odoo_access_denied",) + self.SECRET_KINDS, fname)
+        public = [f for f in ("name", "work_email", "department_id", "job_title", "work_phone") if f in listed]
+        for fname in public:
+            self.assertNotIn("hidden", listed[fname], fname)
+        # hr.employee was never in the 0.12 HR list: without the flag it is described the
+        # same way (an installed model).
+        plain = self.run_op("orm.fields", {"model": "hr.employee"}, self.plain)
+        self.assertEqual((plain["status"], plain["body"]["fields"]), (200, out["body"]["fields"]))
+        out = self.read(self.plain, "hr.employee", public, [["id", "=", self.emp_other.id]])
+        self.assertEqual(out["status"], 200, out["body"])
+        self.assertSameAsOdoo(self.plain, self.emp_other, public, out["body"])
+
+    def test_10_officer_describes_every_field(self):
+        """An HR officer: every field listed, none hidden but secrets."""
+        out = self.fields_of(self.officer, "hr.employee")
+        self.assertEqual(out["status"], 200, out["body"])
+        listed = {f["name"]: f for f in out["body"]["fields"]}
+        self.assertEqual(set(listed), set(self.env["hr.employee"]._fields))
+        visible = self.odoo_fields(self.officer, "hr.employee")
+        for fname in ("private_email", "name", "department_id"):
+            self.assertNotIn("hidden", listed[fname], fname)
+        record = self.emp_other.with_user(self.officer).with_context(
+            allowed_company_ids=self.officer.company_ids.ids)
+        for fname, entry in listed.items():
+            kind = entry.get("hidden")
+            if fname not in visible:  # a field of a group the officer is not in: never shown as is
+                self.assertIsNotNone(kind, fname)
+            elif kind == "odoo_access_denied":  # only where Odoo's own read refuses the officer
+                with self.assertRaises(AccessError, msg=fname):
+                    record.read([fname], load=None)
+            else:
+                self.assertIn(kind, (None,) + self.SECRET_KINDS, fname)
+
+    def test_11_a_model_odoo_refuses_is_403(self):
+        """A model Odoo itself refuses this user (its own search raises): 403."""
+        refused = [m for m in ("hr.version", "hr.contract", "hr.leave.allocation", "ir.cron", "res.users.log",
+                               "base.automation", "ir.actions.server")
+                   if m in self.env and self.odoo_shown(self.plain, m, []) is None]
+        self.assertTrue(refused, "a model Odoo refuses an ordinary user")
+        for model in refused:
+            out = self.fields_of(self.plain, model)
+            body = out["body"]
+            if body.get("error") == "model_not_allowed":  # closed by the secret rule: not ours to test here
+                continue
+            self.assertEqual((out["status"], body.get("error")), (403, "odoo_access_denied"), (model, body))
+        # The models list says the same as Odoo's own search.
+        out = self.run_op("orm.models", {"installed": True}, self.plain)
+        listed = {m["model"]: m["allowed"] for m in out["body"]["models"]}
+        self.assertTrue(listed.get("hr.employee"), "Odoo lets every user read an employee's public card")
+        for model in refused:
+            if model in listed:
+                self.assertFalse(listed[model], model)
+
+    def test_12_secret_models_still_refused_and_sudo_route(self):
+        for model in ("ir.config_parameter", "res.users.apikeys"):
+            out = self.fields_of(self.admin, model)
+            self.assertEqual((out["status"], out["body"]["error"]), (400, "model_not_allowed"), model)
+        out = self.fields_of(self.officer, "res.users")
+        listed = {f["name"]: f for f in out["body"]["fields"]}
+        self.assertEqual(listed["password"].get("hidden"), "secret")
+        # The HTTP routes, with the flag: as the reporting user (an ordinary one here).
+        self.env["styd.odoo.bridge.service"]._icp_set("styd_odoo_bridge.connector_owner_user_id",
+                                                      str(self.plain.id))
+        orm = self.env["styd.odoo.bridge.orm"].sudo()
+        listed = {f["name"]: f for f in orm._orm_model_fields("hr.employee", rules="owner_v1")}
+        self.assertEqual(listed["private_email"].get("hidden"), "odoo_access_denied")
+        self.assertNotIn("hidden", listed["name"])
+        # hr.employee was never in the 0.12 HR list: the same without the flag. A model of
+        # the 0.12 HR list keeps 0.12's rule on the HTTP routes without the flag.
+        self.assertEqual(orm._orm_model_fields("hr.employee"), orm._orm_model_fields("hr.employee", rules="owner_v1"))
+        self.assertRefused({"model_not_allowed"}, orm._orm_model_fields, "hr.leave")

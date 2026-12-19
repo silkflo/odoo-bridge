@@ -419,6 +419,35 @@ def orm_reads_as_user(model):
     return isinstance(model, str) and (model in ORM_OWN_RIGHTS_MODELS or orm_is_any_model(model))
 
 
+def odoo_can_search(model):
+    """0.13.1: Odoo's own answer to "may this user read this model": its own search as
+    that user (limit 1) does not raise AccessError. Not the access rights alone: Odoo
+    itself lets every internal user search hr.employee (each employee's public card)."""
+    try:
+        with model.env.cr.savepoint():
+            model.search([], limit=1)
+    except AccessError:
+        return False
+    return True
+
+
+def odoo_lists_as_readable(model):
+    """odoo_can_search for a models list: a model whose access rights already allow the
+    read is readable (no search needed); only the others ask Odoo's own search."""
+    if model.env.su or model_has_access(model, "read"):
+        return True
+    try:
+        return odoo_can_search(model)
+    except Exception:  # a model Odoo cannot even search: not readable
+        return False
+
+
+def odoo_searched(Model, ids):
+    """The ``ids`` Odoo's own search gives the env's user (record rules, and Odoo's own
+    fallbacks such as hr.employee's public card), archived records included."""
+    return Model.with_context(active_test=False).search([("id", "in", sorted(set(ids)))])
+
+
 def filtered_readable(records):
     """The records the env's user may read (record rules), Odoo 15 to 20."""
     if hasattr(records, "_filtered_access"):  # Odoo 18+
@@ -770,8 +799,7 @@ class StydOdooBridgeOrm(models.AbstractModel):
         if not base.env.su or not self._orm_is_timesheet_read(model, domain):
             return base, meta
         base = self.env[model].with_user(self._orm_connector_owner())
-        self._orm_check_read_access(base)
-        return base, base.fields_get()
+        return base, base.fields_get()  # (no access check of ours: Odoo's own search decides)
 
     def _orm_hr_require_named(self, model, named):
         if model in ORM_HR_MODELS and not named:
@@ -1332,16 +1360,18 @@ class StydOdooBridgeOrm(models.AbstractModel):
         every other installed model the bridge serves, each "allowed" when the reading
         user's own Odoo rights let them read it (never sudo)."""
         self = self._orm_mode(member_rights, owner_uid, owner_rights, token_path)  # this read's mode
-        out = self._orm_list_listed_models()
+        # 0.13.1: with ``installed``, HR models are listed like every installed model
+        # ("allowed" as Odoo's own search answers), not in the 0.12 part.
+        out = self._orm_list_listed_models(hr=installed is not True)
         if installed is True:
             out += self._orm_list_any_models()
         return out
 
-    def _orm_list_listed_models(self):
+    def _orm_list_listed_models(self, hr=True):
         out = []
         # HR models are listed only over the channel (as the member); the
-        # token path never lists or reads them.
-        names = self.MODEL_ALLOWLIST | ORM_HR_MODELS if self._orm_hr_open() else self.MODEL_ALLOWLIST
+        # token path never lists or reads them (0.12, without 'installed').
+        names = self.MODEL_ALLOWLIST | ORM_HR_MODELS if hr and self._orm_hr_open() else self.MODEL_ALLOWLIST
         for model_name in sorted(names):
             if model_name not in self.env:
                 continue
@@ -1368,10 +1398,10 @@ class StydOdooBridgeOrm(models.AbstractModel):
         if self._orm_as_any(model_name):
             return self._orm_any_model_fields(model_name)
         model = self._orm_base(model_name)
-        self._orm_check_read_access(model)
-        meta = model.fields_get()
         if self._orm_owner_rules(model_name):
-            return self._orm_describe_fields(model_name, meta)
+            return self._orm_describe_as_odoo(model_name, model)
+        self._orm_check_read_access(model)  # (0.12, without "rules": "owner_v1")
+        meta = model.fields_get()
         hr_allowed = ORM_HR_FIELDS.get(model_name)
         out = []
         for fname in sorted(meta):
@@ -1406,7 +1436,8 @@ class StydOdooBridgeOrm(models.AbstractModel):
             return self._orm_any_search_read(model, domain, fields, limit, offset, order, tz, tz_mode, lang,
                                              company_ids)
         base = self._orm_base(model)
-        self._orm_check_read_access(base)
+        if not self._orm_owner_rules(model):  # owner_v1: Odoo's own search decides
+            self._orm_check_read_access(base)
         meta = base.fields_get()
 
         self._orm_hr_require_named(model, fields)
@@ -1473,7 +1504,8 @@ class StydOdooBridgeOrm(models.AbstractModel):
             return self._orm_any_read_group(model, domain, group_by, aggregates, limit, order, tz, tz_mode, lang,
                                             company_ids, offset, context_tz)
         base = self._orm_base(model)
-        self._orm_check_read_access(base)
+        if not self._orm_owner_rules(model):  # owner_v1: Odoo's own read_group decides
+            self._orm_check_read_access(base)
         meta = base.fields_get()
 
         self._orm_hr_require_named(model, group_by or aggregates)
@@ -1609,9 +1641,10 @@ class StydOdooBridgeOrm(models.AbstractModel):
             return out
         Model = env[relation]
         try:
-            if not model_has_access(Model, "read"):
-                return out
-            records = filtered_readable(Model.browse(sorted(ids)).exists())
+            # (0.13.1: Odoo's own search, not the access rights alone: an employee's
+            #  public card names the employee for every user, as in Odoo.)
+            with env.cr.savepoint():
+                records = odoo_searched(Model, ids)
         except (AccessError, MissingError):
             return out
 
@@ -1756,7 +1789,7 @@ class StydOdooBridgeOrm(models.AbstractModel):
                             company_ids, offset, context_tz):
         base = self._orm_any_base(model)
         try:
-            self._orm_check_read_access(base)
+            # (0.13.1: no access check of ours first: Odoo's own read_group decides.)
             meta = base.fields_get()
             valid_group_by = self._orm_validate_group_by(meta, group_by, model=model)
             agg_specs, agg_names = self._orm_validate_aggregates(meta, aggregates, model=model)
@@ -1804,17 +1837,78 @@ class StydOdooBridgeOrm(models.AbstractModel):
         return result
 
     def _orm_any_model_fields(self, model_name):
-        base = self._orm_any_base(model_name)
+        return self._orm_describe_as_odoo(model_name, self._orm_any_base(model_name))
+
+    def _orm_describe_as_odoo(self, model_name, base):
+        """/fields, 0.13.1: as Odoo decides for the reading user. The model is readable when
+        Odoo's own search as that user does not refuse it (else odoo_access_denied, 403).
+        Every field is listed: the ones Odoo's fields_get gives that user, and the others
+        (field groups) plus any Odoo refuses at read, with {"hidden": "odoo_access_denied"}."""
         try:
-            self._orm_check_read_access(base)
+            if not odoo_can_search(base):
+                raise self._orm_any_denied()
             meta = base.fields_get()
         except AccessError:
             raise self._orm_any_denied()
-        return self._orm_describe_fields(model_name, meta)
+        denied = {fname for fname in base._fields if fname not in meta}
+        meta = dict(meta)
+        for fname in denied:
+            meta[fname] = self._orm_field_description(base._fields[fname])
+        denied |= self._orm_fields_refused_at_read(model_name, base, meta, denied)
+        return self._orm_describe_fields(model_name, meta, denied)
 
-    def _orm_describe_fields(self, model_name, meta):
-        """/fields with the 0.13 rules: every field, a hidden one with its "hidden" kind."""
+    @staticmethod
+    def _orm_field_description(field):
+        """A field the user's fields_get leaves out (its groups): its name, label and type
+        only, from the field's definition (never its values, never as the superuser)."""
+        return {
+            "string": field.string,
+            "help": None,
+            "type": field.type,
+            "relation": getattr(field, "comodel_name", None) or None,
+            "relation_field": getattr(field, "inverse_name", None) or None,
+            "required": bool(field.required),
+            "readonly": bool(field.readonly),
+            "store": bool(field.store),
+            "searchable": bool(field.store or field.search),
+        }
+
+    def _orm_fields_refused_at_read(self, model_name, base, meta, denied):
+        """The fields Odoo refuses when one record the user can see is read (e.g.
+        hr.employee's private fields, for a user who sees only the public card). Only
+        Odoo's refusal (AccessError) counts; nothing read here is returned."""
         hidden = self._orm_any_hidden(model_name, meta)
+        names = [f for f in meta if f not in denied and f != "id"
+                 and (f not in hidden or hidden[f] in anym.HIDDEN_READ)]
+        refused = set()
+        try:
+            with base.env.cr.savepoint():
+                record = base.with_context(active_test=False).search([], limit=1)
+                if not record or not names:
+                    return refused
+                try:
+                    record.with_context(bin_size=True).read(names, load=None)
+                    return refused
+                except AccessError:
+                    pass
+        except Exception:  # Odoo could not even give one record: nothing more to learn
+            return refused
+        for fname in names:
+            try:
+                with base.env.cr.savepoint():
+                    record.with_context(bin_size=True).read([fname], load=None)
+            except AccessError:
+                refused.add(fname)
+            except Exception:  # not a refusal (e.g. a compute that fails): listed as is
+                continue
+        return refused
+
+    def _orm_describe_fields(self, model_name, meta, denied=()):
+        """/fields with the 0.13 rules: every field, a hidden one with its "hidden" kind
+        (a secret kind first; else Odoo's refusal for the fields in ``denied``)."""
+        hidden = self._orm_any_hidden(model_name, meta)
+        for fname in denied:
+            hidden.setdefault(fname, anym.HIDDEN_DENIED)
         out = []
         for fname in sorted(meta):
             info = meta[fname]
@@ -1841,14 +1935,19 @@ class StydOdooBridgeOrm(models.AbstractModel):
     def _orm_list_any_models(self):
         out = []
         for model_name in sorted(self.env.registry):
-            if not orm_is_any_model(model_name) or self._orm_any_refusal(model_name):
+            if not (orm_is_any_model(model_name) or model_name in ORM_HR_MODELS) \
+                    or self._orm_any_refusal(model_name):
                 continue
             try:
-                model = self._orm_any_base(model_name)
+                if model_name in ORM_HR_MODELS and not self._orm_member_rights():
+                    # (HR on the HTTP routes: as the reporting user, as an owner_v1 read is.)
+                    model = self.env[model_name].with_user(self._orm_connector_owner())
+                else:
+                    model = self._orm_any_base(model_name)
             except StydOrmError:  # no reporting user to read it as
                 model, allowed = self.env[model_name], False
             else:
-                allowed = model_has_access(model, "read")
+                allowed = odoo_lists_as_readable(model)  # 0.13.1: as Odoo's own search answers
             out.append({
                 "model": model_name,
                 "name": model_name,
