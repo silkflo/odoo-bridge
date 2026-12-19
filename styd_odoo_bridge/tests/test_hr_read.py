@@ -56,7 +56,7 @@ class MemberOrm:
 
 
 NEVER = ("hr.employee", "hr.contract", "hr.job", "hr.payslip", "hr.expense", "hr.applicant", "hr.version",
-         "resource.calendar", "res.partner.bank")
+         "resource.calendar")
 
 
 @tagged("post_install", "-at_install")
@@ -72,6 +72,9 @@ class TestHrLists(TransactionCase):
             with self.assertRaises(StydOrmError) as ctx:
                 orm.with_context(**{ORM_MEMBER_RIGHTS_CTX: True})._orm_check_model(model)
             self.assertEqual(ctx.exception.code, "model_not_allowed", model)
+        # 0.13: bank accounts are read with the asker's own Odoo rights, numbers as their last 4.
+        self.assertNotIn("res.partner.bank", orm.MODEL_ALLOWLIST)
+        orm.with_context(**{ORM_MEMBER_RIGHTS_CTX: True})._orm_check_model("res.partner.bank")
 
 
 @tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
