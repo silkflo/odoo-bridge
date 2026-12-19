@@ -11,7 +11,8 @@ Branch 15.0 is still on 0.11.x; see [Porting to 15.0–19.0](#porting-to-150190)
 
 0.13.0 adds `any_installed_model_v1` on every branch: every installed model the reading Odoo user can
 read, never with sudo, secrets hidden; and `owner_rule_v1`: with `"rules": "owner_v1"` the allow-listed models
-answer with the same field and value rules. Their contract: [ANY_INSTALLED_MODEL_0_13.md](ANY_INSTALLED_MODEL_0_13.md).
+answer with the same field and value rules. 0.13.1 (same names): with `"rules": "owner_v1"`, HR and timesheet
+lines are read like every installed model, as the asking Odoo user; no HR wall. Their contract: [ANY_INSTALLED_MODEL_0_13.md](ANY_INSTALLED_MODEL_0_13.md).
 
 0.12 lets the Bridge serve, natively and read-only, what STYD's API-key path already reads for
 `odoo_find` / `odoo_read` (STYD `BPLUS_ROUND_4.md` items 1, 2, 4, 6, 7a), with the same results and the
@@ -191,7 +192,8 @@ The name promises what the Bridge already served; nothing in the read changes an
 ## 5. Unchanged
 
 The HTTP bearer token, `/models` listing mode, the channel protocol (still `discuss.v1` in hello), the
-write paths (none), HR (channel only), every other model's access mode.
+write paths (none), every other model's access mode. (HR: 0.12's channel-only list without
+`"rules": "owner_v1"`; read like every model with it, 0.13.1.)
 
 ## 6. Distinct counts (`agg_count_distinct_v1`, 0.12.5)
 
