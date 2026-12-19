@@ -24,7 +24,7 @@ when Odoo lists the addons folder, seen as random "post-migrate.py not found" or
 |---|---|---|
 | `a_demo` / `a_nodemo` | base only, with / without demo data | default + deep |
 | `b_demo` / `b_nodemo` | sale_management, account, stock, purchase, mrp, crm, project | default + deep |
-| `c_demo` / `c_nodemo` | (b) + hr, hr_holidays, hr_attendance, hr_timesheet, point_of_sale, maintenance | default + deep |
+| `c_demo` / `c_nodemo` | (b) + hr, hr_holidays, hr_attendance, hr_timesheet, point_of_sale, maintenance (+ hr_contract on 15 to 18) | default + deep |
 | `d_l10n_fr` | (b) + l10n_fr, French company and chart, fr_FR for every user and contact, a 2nd French company | default + deep |
 | `e_customer` | (b) with demo + a fake customer module that makes `res.partner.vat` and `product.template.default_code` required (NOT NULL), installed **before** this module | default only |
 | `w_widened` (with `--widened`) | (b) with demo + a fake module that gives Internal User full access to sales orders (every right), installed **before** this module | default + deep: the bridge must still return exactly what Odoo gives each user |
