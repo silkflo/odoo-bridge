@@ -18,8 +18,10 @@ from odoo.addons.styd_odoo_bridge.models.bridge_channel_executor import (
     readonly_cursor,
 )
 from odoo.addons.styd_odoo_bridge.models.bridge_service import DirectoryPageError
+from odoo.addons.styd_odoo_bridge.models.bridge_orm_any import OWNER_RULES
 from odoo.addons.styd_odoo_bridge.models.bridge_orm import (
     ORM_ACCESS_MODE,
+    ORM_HR_MODELS,
     ORM_INTERNAL_CTX_KEYS,
     ORM_MEMBER_ACCESS_MODE,
     ORM_OWNER_ACCESS_MODE,
@@ -60,13 +62,16 @@ class TokenReadPlan:
         self.user = user
         self.log_detail = log_detail
 
-    def access_mode(self, model=None):
+    def access_mode(self, model=None, rules=None):
         if self.kind == "member":
             return ORM_MEMBER_ACCESS_MODE
         if self.kind == "reporting_user":
             return ORM_OWNER_ACCESS_MODE
-        # (0.13: every model outside the allow-list is read as the reporting user too.)
-        return ORM_OWNER_ACCESS_MODE if orm_reads_as_user(model) else ORM_ACCESS_MODE
+        # (0.13: every model outside the allow-list is read as the reporting user too;
+        #  0.13.1: HR as well, with "rules": "owner_v1".)
+        if orm_reads_as_user(model) or (rules == OWNER_RULES and model in ORM_HR_MODELS):
+            return ORM_OWNER_ACCESS_MODE
+        return ORM_ACCESS_MODE
 
 
 class StydBridgeApi(http.Controller):
@@ -654,7 +659,7 @@ class StydBridgeApi(http.Controller):
 
         def describe(fields, plan):
             return "model=%s fields=%d" % (str(model)[:64], len(fields)), {
-                "ok": True, "access_mode": plan.access_mode(model), "model": model, "fields": fields}
+                "ok": True, "access_mode": plan.access_mode(model, rules), "model": model, "fields": fields}
 
         rules = kwargs.get("rules") or None  # 0.13: ?rules=owner_v1
         return self._run_read(endpoint, "orm.fields", model,
@@ -697,7 +702,7 @@ class StydBridgeApi(http.Controller):
             )
 
         def describe(result, plan):
-            payload = {"ok": True, "access_mode": plan.access_mode(model), "model": model}
+            payload = {"ok": True, "access_mode": plan.access_mode(model, body.get("rules")), "model": model}
             payload.update(result)
             return "model=%s rows=%s" % (str(model)[:64], result.get("returned_count")), payload
 
@@ -742,7 +747,7 @@ class StydBridgeApi(http.Controller):
             )
 
         def describe(result, plan):
-            payload = {"ok": True, "access_mode": plan.access_mode(model), "model": model}
+            payload = {"ok": True, "access_mode": plan.access_mode(model, body.get("rules")), "model": model}
             payload.update(result)
             return "model=%s groups=%s" % (str(model)[:64], result.get("returned_count")), payload
 

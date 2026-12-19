@@ -39,6 +39,8 @@ VERSIONS = ("15.0", "16.0", "17.0", "18.0", "19.0", "20.0")
 
 APPS_B = ["sale_management", "account", "stock", "purchase", "mrp", "crm", "project"]
 APPS_C_EXTRA = ["hr", "hr_holidays", "hr_attendance", "hr_timesheet", "point_of_sale", "maintenance"]
+# Contracts: hr_contract on Odoo 15 to 18 (from 19, hr.version is part of hr).
+APPS_C_EXTRA_UNTIL_18 = ["hr_contract"]
 
 # Default tests only: what a customer's build (Odoo.sh) runs. Default + deep: our gate.
 TAGS_DEFAULT = "/%s" % MODULE
@@ -427,7 +429,8 @@ class Gate:
             rc = self.odoo(db, ["-i", ",".join(APPS_B)] + self.demo_args(demo), tree, log)
         elif set_name == "c":
             self.clone("t_b_" + ("demo" if demo else "nodemo"), db, log)
-            rc = self.odoo(db, ["-i", ",".join(APPS_C_EXTRA)], tree, log)
+            apps = APPS_C_EXTRA + (APPS_C_EXTRA_UNTIL_18 if self.major <= 18 else [])
+            rc = self.odoo(db, ["-i", ",".join(apps)], tree, log)
         elif set_name == "d":
             rc = self.odoo(db, ["-i", "base", "--load-language=fr_FR"] + self.demo_args(demo), tree, log)
             rc = rc or self.shell(db, SHELL_D_BEFORE_APPS, log)
