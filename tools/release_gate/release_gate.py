@@ -8,10 +8,12 @@ Every container and volume it creates is removed at the end.
 
     python tools/release_gate/release_gate.py 18.0
     python tools/release_gate/release_gate.py 18 --only a_demo,b_demo --jobs 2
+    python tools/release_gate/release_gate.py 18 --widened --upgrade-from store --upgrade-from 0.12.4
 
 See README.md next to this file. The script lives outside ``styd_odoo_bridge/`` so
-it is never packaged; the fake customer module of run (e) is written to a temporary
-folder at run time and never exists in the repository.
+it is never packaged; the fake modules of runs (e) and (w) are written to a temporary
+folder at run time and never exist in the repository. The module trees are copied into
+Docker volumes and mounted from there, never shared from the host's folders.
 """
 
 import argparse
@@ -76,6 +78,46 @@ FAKE_CUSTOMER_FILES = {
         "    default_code = fields.Char(required=True)\n"
     ),
 }
+
+# (w), with --widened: a database where another module gives every internal user full
+# access to sales orders (an access line for Internal User with every right). The bridge
+# must still return exactly what Odoo gives each user.
+FAKE_WIDE_MODULE = "gate_widened_sale_access"
+
+
+def fake_wide_files(major):
+    if major >= 20:  # Odoo 20: ir.access (one row per operation set), no ir.model.access
+        record = ("  <record id='wide_sale_order' model='ir.access'>\n"
+                  "    <field name='name'>gate: sale.order for every internal user</field>\n"
+                  "    <field name='model_id' ref='sale.model_sale_order'/>\n"
+                  "    <field name='group_id' ref='base.group_user'/>\n"
+                  "    <field name='operation'>crud</field>\n"
+                  "  </record>\n")
+    else:
+        record = ("  <record id='wide_sale_order' model='ir.model.access'>\n"
+                  "    <field name='name'>gate: sale.order for every internal user</field>\n"
+                  "    <field name='model_id' ref='sale.model_sale_order'/>\n"
+                  "    <field name='group_id' ref='base.group_user'/>\n"
+                  "    <field name='perm_read' eval='True'/>\n"
+                  "    <field name='perm_write' eval='True'/>\n"
+                  "    <field name='perm_create' eval='True'/>\n"
+                  "    <field name='perm_unlink' eval='True'/>\n"
+                  "  </record>\n")
+    return {
+        "__init__.py": "",
+        "__manifest__.py": (
+            "{\n"
+            "    'name': 'Release gate: sales orders for every internal user (test only, never packaged)',\n"
+            "    'version': '1.0',\n"
+            "    'depends': ['sale'],\n"
+            "    'license': 'LGPL-3',\n"
+            "    'data': ['access.xml'],\n"
+            "    'installable': True,\n"
+            "}\n"
+        ),
+        "access.xml": "<odoo>\n" + record + "</odoo>\n",
+    }
+
 
 # (d): main company in France, French as the language of every user and partner,
 # and a second French company with its own chart of accounts.
@@ -201,6 +243,8 @@ class Gate:
         self.out.mkdir(parents=True, exist_ok=True)
         self.tmp = Path(tempfile.mkdtemp(prefix="styd-gate-trees-"))
         self.clone_lock = threading.Lock()
+        self.tree_lock = threading.Lock()
+        self.tree_vols = {}  # tree path -> Docker volume with its copy
         self.containers = set()
         self.lock = threading.Lock()
         self.rows = []  # (check, result, detail)
@@ -236,12 +280,13 @@ class Gate:
         if stdin is not None:
             cmd.append("-i")
         cmd += [
-            "--mount", "type=bind,source=%s,target=/mnt/extra-addons,readonly" % tree,
+            "--mount", "type=volume,source=%s,target=/mnt/extra-addons,readonly" % self.tree_volume(tree),
             "--mount", "type=volume,source=%s,target=/var/lib/odoo" % self.vol,
             "-e", "HOST=%s" % self.pg_host, "-e", "USER=odoo", "-e", "PASSWORD=odoo",
         ]
         if extra_addons:
-            cmd += ["--mount", "type=bind,source=%s,target=/mnt/gate-addons,readonly" % extra_addons]
+            cmd += ["--mount", "type=volume,source=%s,target=/mnt/gate-addons,readonly"
+                    % self.tree_volume(extra_addons)]
         cmd += [self.image, "odoo"]
         if shell:
             cmd += ["shell"]
@@ -255,6 +300,27 @@ class Gate:
         finally:
             with self.lock:
                 self.containers.discard(name)
+
+    def tree_volume(self, tree):
+        """A Docker volume holding a copy of ``tree`` (made once per tree). Odoo reads the
+        module from Docker's own disk: a folder shared from the host (Docker Desktop on
+        Windows) fails under load ("Cannot allocate memory" when Odoo lists it)."""
+        with self.tree_lock:
+            key = str(tree)
+            if key not in self.tree_vols:
+                vol = "%s-tree%d" % (self.prefix, len(self.tree_vols))
+                helper = vol + "-cp"
+                self.sh(["docker", "volume", "create", vol], check=True)
+                self.tree_vols[key] = vol
+                with self.lock:
+                    self.containers.add(helper)
+                self.sh(["docker", "create", "--name", helper,
+                         "--mount", "type=volume,source=%s,target=/t" % vol, self.image], check=True)
+                self.sh(["docker", "cp", str(tree) + "/.", helper + ":/t/"], check=True)
+                self.sh(["docker", "rm", "-f", helper], check=True)
+                with self.lock:
+                    self.containers.discard(helper)
+            return self.tree_vols[key]
 
     def demo_args(self, demo):
         if self.major >= 19:
@@ -299,6 +365,8 @@ class Gate:
         for name in list(self.containers):
             subprocess.run(["docker", "rm", "-f", name], capture_output=True)
         subprocess.run(["docker", "volume", "rm", "-f", self.vol], capture_output=True)
+        for vol in self.tree_vols.values():
+            subprocess.run(["docker", "volume", "rm", "-f", vol], capture_output=True)
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     # -- logs ---------------------------------------------------------------------
@@ -452,6 +520,11 @@ class Gate:
                 "e_customer", "t_b_demo", TAGS_DEFAULT, "(e) customer module (vat, default_code required), default tests",
                 pre_modules=[FAKE_CUSTOMER_MODULE])),
             "f_install_c": (("c_demo",), lambda: self.install_log_run("f_install_c", "t_c_demo", "(f) install log, (c) demo")),
+            **({"w_widened": (("b_demo",), lambda: self.test_run(
+                "w_widened", "t_b_demo", tags,
+                "(w) widened access: Internal User has full access to sales orders, default + deep tests",
+                pre_modules=[FAKE_WIDE_MODULE]))}
+               if self.args.widened or "w_widened" in (self.args.only or "") else {}),
             "f_install_d": (("d_demo",), lambda: self.install_log_run("f_install_d", "t_d_demo", "(f) install log, (d)")),
         }
         for spec in self.args.upgrade_from:
@@ -479,6 +552,10 @@ class Gate:
         mod_dir.mkdir(parents=True)
         for fname, body in FAKE_CUSTOMER_FILES.items():
             (mod_dir / fname).write_text(body, "utf-8")
+        wide_dir = self.fake_addons / FAKE_WIDE_MODULE
+        wide_dir.mkdir(parents=True)
+        for fname, body in fake_wide_files(self.major).items():
+            (wide_dir / fname).write_text(body, "utf-8")
 
         print("release gate: Odoo %s, image %s, module %s, logs in %s" % (self.version, self.image, new_version, self.out))
         # Version: the branch's own series, and above what the store serves.
@@ -539,7 +616,7 @@ class Gate:
     def report(self, elapsed):
         order = {name: i for i, name in enumerate(
             ["version", "a_demo", "a_nodemo", "b_demo", "b_nodemo", "c_demo", "c_nodemo", "d_l10n_fr",
-             "e_customer", "f_install_c", "f_install_d"])}
+             "e_customer", "w_widened", "f_install_c", "f_install_d"])}
         rows = sorted(self.rows, key=lambda r: (order.get(r[0], 50), r[0]))
         width = max(len(r[0]) for r in rows) if rows else 10
         print()
@@ -573,6 +650,9 @@ def main():
     parser.add_argument("--upgrade-from", action="append",
                         help="upgrade source: 'store' (origin/<version>), a module version such as 0.11.2, "
                              "or a git ref. Repeatable. Default: store and 0.11.2")
+    parser.add_argument("--widened", action="store_true",
+                        help="also run (w): (b) with demo where Internal User has full access to sales orders "
+                             "(a fake module installed before this one), default + deep tests")
     parser.add_argument("--out", help="log folder (default: a new temporary folder)")
     parser.add_argument("--keep", action="store_true", help="keep the containers and volume (debugging)")
     args = parser.parse_args()
