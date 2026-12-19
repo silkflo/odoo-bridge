@@ -341,7 +341,7 @@ def _run_member_op(env, op, args, owner_uid=None):
             models_list = orm._orm_list_models(installed=args.get("installed") is True, **mode)
             return 200, {"ok": True, "access_mode": ORM_MEMBER_ACCESS_MODE, "models": models_list}, len(models_list), None
         if op == "orm.fields":
-            fields_list = orm._orm_model_fields(model, **mode)
+            fields_list = orm._orm_model_fields(model, rules=args.get("rules"), **mode)
             body = {"ok": True, "access_mode": ORM_MEMBER_ACCESS_MODE, "model": model, "fields": fields_list}
             return 200, body, len(fields_list), detail
         if op == "orm.search_read":
@@ -356,6 +356,7 @@ def _run_member_op(env, op, args, owner_uid=None):
                 tz_mode=args.get("tz_mode"),
                 lang=args.get("lang"),
                 company_ids=args.get("company_ids"),
+                rules=args.get("rules"),  # 0.13: "owner_v1", or absent (0.12's rules)
                 **mode
             )
         else:
@@ -372,6 +373,7 @@ def _run_member_op(env, op, args, owner_uid=None):
                 company_ids=args.get("company_ids"),
                 offset=args.get("offset"),
                 context_tz=args.get("context_tz"),
+                rules=args.get("rules"),
                 **mode
             )
         body = {"ok": True, "access_mode": ORM_MEMBER_ACCESS_MODE, "model": model}

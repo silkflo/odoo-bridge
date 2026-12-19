@@ -34,7 +34,7 @@ OLD_FEATURES = [
 NEW_CAPABILITIES = [
     "read_group_order_v1", "read_group_paging_v1", "groups_total_v1", "date_buckets_v1", "date_minmax_v1",
     "model_sale_report_v1", "model_purchase_report_v1", "model_supplierinfo_v1", "model_pos_config_v1",
-    "agg_count_distinct_v1", "any_installed_model_v1",
+    "agg_count_distinct_v1", "any_installed_model_v1", "owner_rule_v1",
 ]
 # model_pos_config_v1's contract: the fields STYD reads on pos.config (docs/CAPABILITIES_0_12.md).
 POS_CONFIG_FIELDS = ["id", "name", "active", "company_id", "currency_id", "picking_type_id"]

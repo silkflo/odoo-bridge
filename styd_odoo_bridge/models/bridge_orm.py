@@ -29,7 +29,10 @@ ORM_OWNER_CTX = "styd_bridge_connector_owner_uid"
 # timesheet lines stay refused even when it runs as a member (per_member mode).
 ORM_OWNER_RIGHTS_CTX = "styd_bridge_owner_rights"
 ORM_TOKEN_PATH_CTX = "styd_bridge_token_path"
-ORM_INTERNAL_CTX_KEYS = (ORM_MEMBER_RIGHTS_CTX, ORM_OWNER_CTX, ORM_OWNER_RIGHTS_CTX, ORM_TOKEN_PATH_CTX)
+# 0.13: the read asked for the owner's rule ("rules": "owner_v1").
+ORM_OWNER_RULES_CTX = "styd_bridge_owner_rules"
+ORM_INTERNAL_CTX_KEYS = (ORM_MEMBER_RIGHTS_CTX, ORM_OWNER_CTX, ORM_OWNER_RIGHTS_CTX, ORM_TOKEN_PATH_CTX,
+                         ORM_OWNER_RULES_CTX)
 
 # Datetime values in search-read records, when a tz is applied (tz_aware_v1).
 ORM_TZ_DATETIME_FORMAT = "iso8601_offset"
@@ -182,6 +185,8 @@ ORM_READ_CAPABILITIES = (
     "agg_count_distinct_v1",    # 0.12.5: aggregates "field:count_distinct", Odoo's own distinct count
     anym.ANY_MODEL_CAPABILITY,  # 0.13: any installed model the reading Odoo user can read, never sudo
                                 # (docs/ANY_INSTALLED_MODEL_0_13.md)
+    anym.OWNER_RULE_CAPABILITY,  # 0.13: "rules": "owner_v1" applies the 0.13 field and value rules
+                                 # to the allow-listed models too (access mode unchanged)
 )
 
 # 0.12: read_group's date buckets, exactly these (Odoo's other granularities stay refused).
@@ -484,11 +489,16 @@ class StydOdooBridgeOrm(models.AbstractModel):
         """HR and timesheet lines are read only as the asking member, over the channel."""
         return self._orm_member_rights() and not self._orm_token_path()
 
-    def _orm_mode(self, member_rights=False, owner_uid=None, owner_rights=False, token_path=False):
+    def _orm_mode(self, member_rights=False, owner_uid=None, owner_rights=False, token_path=False, rules=None):
         """This model for one read, from the entry point's explicit arguments:
         whatever the caller's context said about member rights, the owner, owner
-        rights or the token path is replaced."""
+        rights, the token path or the rules is replaced. ``rules``: None (0.12's rules
+        on the allow-listed models) or "owner_v1" (0.13's, see _orm_new_rules)."""
+        if rules not in (None, anym.OWNER_RULES):
+            raise StydOrmError("rules_invalid", "rules must be \"%s\" or absent." % anym.OWNER_RULES)
         ctx = {k: v for k, v in self.env.context.items() if k not in ORM_INTERNAL_CTX_KEYS}
+        if rules == anym.OWNER_RULES:
+            ctx[ORM_OWNER_RULES_CTX] = True
         if member_rights:
             ctx[ORM_MEMBER_RIGHTS_CTX] = True
         if owner_uid:
@@ -501,6 +511,51 @@ class StydOdooBridgeOrm(models.AbstractModel):
 
     def _orm_owner_uid(self):
         return self.env.context.get(ORM_OWNER_CTX) or None
+
+    def _orm_owner_rules(self, model):
+        """0.13: an allow-listed model (not HR) read with "rules": "owner_v1": the 0.13 field
+        and value rules apply to it (secrets by whole word and by Odoo's Settings group,
+        hidden markers, bank numbers as their last 4, files as their size, one2many /
+        many2many as {"count", "records"}). Its access mode is unchanged."""
+        return bool(self.env.context.get(ORM_OWNER_RULES_CTX)) and isinstance(model, str) \
+            and model in self.MODEL_ALLOWLIST and model not in ORM_HR_MODELS
+
+    def _orm_new_rules(self, model):
+        """The 0.13 field and value rules apply: a model outside the allow-list, or an
+        allow-listed one read with "rules": "owner_v1"."""
+        return orm_is_any_model(model) or self._orm_owner_rules(model)
+
+    def _orm_settings_groups(self):
+        """The xmlids of base.group_system and of every group that implies it. Odoo's own
+        metadata, read with one SQL query (no model is read, with or without sudo)."""
+        if "res.groups" in self.env:
+            groups = self.env["res.groups"]
+            if hasattr(groups, "flush_model"):
+                groups.flush_model(["implied_ids"])
+                self.env["ir.model.data"].flush_model()
+            else:  # Odoo 15
+                groups.flush(["implied_ids"])
+                self.env["ir.model.data"].flush()
+        module, name = anym.SYSTEM_GROUP.split(".")
+        self.env.cr.execute("""
+            WITH RECURSIVE up(id) AS (
+                SELECT res_id FROM ir_model_data WHERE model = 'res.groups' AND module = %s AND name = %s
+                UNION
+                SELECT r.gid FROM res_groups_implied_rel r JOIN up ON r.hid = up.id
+            )
+            SELECT d.module || '.' || d.name FROM ir_model_data d JOIN up ON d.res_id = up.id
+             WHERE d.model = 'res.groups'
+        """, (module, name))
+        return frozenset(row[0] for row in self.env.cr.fetchall())
+
+    def _orm_is_settings_group(self, xmlid):
+        """True for base.group_system and every group that implies it."""
+        return xmlid in self._orm_settings_groups()
+
+    def _orm_hidden_kind(self, model, field, settings_groups=None):
+        if settings_groups is None:
+            settings_groups = self._orm_settings_groups()
+        return anym.hidden_kind(model, field, settings_groups.__contains__)
 
     def _orm_base(self, model_name):
         """The model to read: sudo for the HTTP routes, the member's own env for the channel.
@@ -605,10 +660,10 @@ class StydOdooBridgeOrm(models.AbstractModel):
         """A field a read may not filter, order, group or sum by: the 0.12 rule on the
         allow-listed models (unchanged), any hidden field (secret, code, bank number, file,
         HR) on the others."""
-        if not orm_is_any_model(model):
+        if not self._orm_new_rules(model):
             return self._orm_is_listed_forbidden_field(name)
         field = self.env[model]._fields.get(name) if model in self.env else None
-        return field is None or bool(anym.hidden_kind(model, field))
+        return field is None or bool(self._orm_hidden_kind(model, field))
 
     def _orm_is_listed_forbidden_field(self, name):
         """The 0.12 rule of the allow-listed models, kept as it was so their answers do
@@ -786,7 +841,7 @@ class StydOdooBridgeOrm(models.AbstractModel):
     def _orm_is_any_x2many_filter(self, model, info, operator, value):
         """0.13: on a model outside the allow-list, a one2many / many2many may be filtered
         by record ids ("in", "not in", "=", "!=" with ids, or false for "none")."""
-        if not orm_is_any_model(model) or info.get("type") not in ("one2many", "many2many"):
+        if not self._orm_new_rules(model) or info.get("type") not in ("one2many", "many2many"):
             return False
         if operator not in ("in", "not in", "=", "!="):
             return False
@@ -1275,14 +1330,16 @@ class StydOdooBridgeOrm(models.AbstractModel):
         return out
 
     def _orm_model_fields(self, model_name, member_rights=False, owner_uid=None, owner_rights=False,
-                          token_path=False):
-        self = self._orm_mode(member_rights, owner_uid, owner_rights, token_path)  # this read's mode
+                          token_path=False, rules=None):
+        self = self._orm_mode(member_rights, owner_uid, owner_rights, token_path, rules)  # this read's mode
         self._orm_check_model(model_name)
         if orm_is_any_model(model_name):
             return self._orm_any_model_fields(model_name)
         model = self._orm_base(model_name)
         self._orm_check_read_access(model)
         meta = model.fields_get()
+        if self._orm_owner_rules(model_name):
+            return self._orm_describe_fields(model_name, meta)
         hr_allowed = ORM_HR_FIELDS.get(model_name)
         out = []
         for fname in sorted(meta):
@@ -1310,8 +1367,8 @@ class StydOdooBridgeOrm(models.AbstractModel):
 
     def _orm_search_read(self, model, domain=None, fields=None, limit=None, offset=None, order=None,
                          tz=None, tz_mode=None, lang=None, company_ids=None, member_rights=False, owner_uid=None,
-                         owner_rights=False, token_path=False):
-        self = self._orm_mode(member_rights, owner_uid, owner_rights, token_path)  # this read's mode
+                         owner_rights=False, token_path=False, rules=None):
+        self = self._orm_mode(member_rights, owner_uid, owner_rights, token_path, rules)  # this read's mode
         self._orm_check_model(model)
         if orm_is_any_model(model):
             return self._orm_any_search_read(model, domain, fields, limit, offset, order, tz, tz_mode, lang,
@@ -1321,7 +1378,12 @@ class StydOdooBridgeOrm(models.AbstractModel):
         meta = base.fields_get()
 
         self._orm_hr_require_named(model, fields)
-        safe_fields = self._orm_validate_fields(meta, fields, model=model)
+        owner_rules = self._orm_owner_rules(model)
+        if owner_rules:  # 0.13 rules, this model's access mode (sudo or own rights) unchanged
+            hidden = self._orm_any_hidden(model, meta)
+            safe_fields = self._orm_any_fields(meta, fields)
+        else:
+            safe_fields = self._orm_validate_fields(meta, fields, model=model)
         valid_domain = self._orm_validate_domain(meta, domain, model=model)
         timesheet = self._orm_check_timesheet(model, valid_domain, fields)
         valid_order = self._orm_validate_order(meta, order, model=model)
@@ -1337,14 +1399,20 @@ class StydOdooBridgeOrm(models.AbstractModel):
         final_domain = self._orm_company_domain(model, companies, timesheet) + valid_domain
         scoped = self._orm_scoped(base, companies, resolved_tz, resolved_lang)
 
-        records = scoped.search_read(
-            domain=final_domain,
-            fields=safe_fields,
-            offset=resolved_offset,
-            limit=resolved_limit,
-            order=valid_order,
-        )
-        records = self._orm_localize_records(meta, records, safe_fields, resolved_tz)
+        if owner_rules:
+            found = scoped.search(final_domain, offset=resolved_offset, limit=resolved_limit, order=valid_order)
+            records = self._orm_any_rows(found, meta, safe_fields, hidden)
+            records = self._orm_localize_records(
+                meta, records, [f for f in safe_fields if f not in hidden], resolved_tz)
+        else:
+            records = scoped.search_read(
+                domain=final_domain,
+                fields=safe_fields,
+                offset=resolved_offset,
+                limit=resolved_limit,
+                order=valid_order,
+            )
+            records = self._orm_localize_records(meta, records, safe_fields, resolved_tz)
         total = scoped.search_count(final_domain)
         result = {
             "records": records,
@@ -1361,8 +1429,8 @@ class StydOdooBridgeOrm(models.AbstractModel):
 
     def _orm_read_group(self, model, domain=None, group_by=None, aggregates=None, limit=None, order=None,
                         tz=None, tz_mode=None, lang=None, company_ids=None, member_rights=False, owner_uid=None,
-                        offset=None, context_tz=None, owner_rights=False, token_path=False):
-        self = self._orm_mode(member_rights, owner_uid, owner_rights, token_path)  # this read's mode
+                        offset=None, context_tz=None, owner_rights=False, token_path=False, rules=None):
+        self = self._orm_mode(member_rights, owner_uid, owner_rights, token_path, rules)  # this read's mode
         self._orm_check_model(model)
         if orm_is_any_model(model):
             return self._orm_any_read_group(model, domain, group_by, aggregates, limit, order, tz, tz_mode, lang,
@@ -1411,6 +1479,9 @@ class StydOdooBridgeOrm(models.AbstractModel):
             if resolved_tz:
                 clean["ranges"] = self._orm_group_ranges(meta, raw, valid_group_by, resolved_tz)
             groups.append(clean)
+        if self._orm_owner_rules(model):
+            # 0.13 rules: groups named as the read's own env names them, bank accounts by their last 4.
+            self._orm_any_group_names(scoped, meta, valid_group_by, groups)
 
         result = {
             "groups": groups,
@@ -1448,10 +1519,12 @@ class StydOdooBridgeOrm(models.AbstractModel):
     def _orm_any_hidden(self, model_name, meta):
         """{field: why it is hidden} for the fields of ``meta`` that are not read as is."""
         fields = self.env[model_name]._fields
+        settings_groups = self._orm_settings_groups()  # once per read
         hidden = {}
         for fname in meta:
             field = fields.get(fname)
-            kind = anym.hidden_kind(model_name, field) if field is not None else anym.HIDDEN_SECRET
+            kind = self._orm_hidden_kind(model_name, field, settings_groups) if field is not None \
+                else anym.HIDDEN_SECRET
             if kind:
                 hidden[fname] = kind
         return hidden
@@ -1666,6 +1739,10 @@ class StydOdooBridgeOrm(models.AbstractModel):
             meta = base.fields_get()
         except AccessError:
             raise self._orm_any_denied()
+        return self._orm_describe_fields(model_name, meta)
+
+    def _orm_describe_fields(self, model_name, meta):
+        """/fields with the 0.13 rules: every field, a hidden one with its "hidden" kind."""
         hidden = self._orm_any_hidden(model_name, meta)
         out = []
         for fname in sorted(meta):
