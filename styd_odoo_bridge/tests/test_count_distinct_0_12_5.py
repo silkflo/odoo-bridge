@@ -105,10 +105,10 @@ class TestCountDistinctRequests(TransactionCase):
         self.assertEqual((ctx.exception.code, ctx.exception.message), ("field_not_allowed", message), kw)
 
     def test_01_capability_is_advertised(self):
-        self.assertEqual(ORM_READ_CAPABILITIES[-1], "agg_count_distinct_v1")
+        self.assertIn("agg_count_distinct_v1", ORM_READ_CAPABILITIES)
         payload = self.env["styd.odoo.bridge.service"]._build_health_payload()
         self.assertIn("agg_count_distinct_v1", payload["supported_features"])
-        self.assertEqual(payload["module_version"], "0.12.5")
+        self.assertEqual(payload["module_version"], "0.13.0")
         self.assertEqual(ORM_COUNT_DISTINCT_FIELD_TYPES, ALLOWED_TYPES)
 
     def test_02_allowed_on_a_stored_field_of_each_type(self):
@@ -151,13 +151,13 @@ class TestCountDistinctRequests(TransactionCase):
                          aggregates=["%s:count_distinct" % fname])
 
     def test_05_forbidden_fields_are_refused(self):
-        """A field whose name the read policy forbids (_orm_is_forbidden_field) is refused,
+        """A field whose name the read policy forbids (_orm_is_listed_forbidden_field) is refused,
         whatever its type, exactly as for sum / avg / min / max."""
         names = ("access_token", "signup_type", "signup_token", "password", "api_key_id", "oauth_uid",
                  "totp_secret", "reset_password_url", "x_private_key")
         meta = {name: {"type": "char", "store": True} for name in names}
         for name in names:
-            self.assertTrue(self.orm._orm_is_forbidden_field(name), name)
+            self.assertTrue(self.orm._orm_is_listed_forbidden_field(name), name)
             with self.assertRaises(StydOrmError) as ctx:
                 self.orm._orm_validate_aggregates(meta, ["%s:count_distinct" % name])
             self.assertEqual(ctx.exception.message, "Aggregate field not allowed: %s." % name)
