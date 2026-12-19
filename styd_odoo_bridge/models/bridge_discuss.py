@@ -47,7 +47,7 @@ from . import bridge_channel_executor as executor_mod
 from . import bridge_channel_protocol as proto
 from . import bridge_discuss_text as text_mod
 from . import bridge_discuss_v2 as v2_mod
-from .bridge_orm import ORM_HR_MODELS, ORM_MODEL_ALLOWLIST, model_check_access
+from .bridge_orm import ORM_HR_MODELS, model_check_access, orm_servable_models
 
 _logger = logging.getLogger(__name__)
 
@@ -688,7 +688,9 @@ class StydDiscussQuestion(models.Model):
         if answer.get("open_in_styd") and not self._v2_own_chat(channel):
             # The thread is the asker's: no button where others read the answer.
             answer = dict(answer, open_in_styd=None)
-        links = self._v2_readable(self.user_id, v2_mod.record_refs(answer, ORM_MODEL_ALLOWLIST, ORM_HR_MODELS))
+        # (0.13: a link may point to any model the bridge serves; the asker's own rights decide.)
+        links = self._v2_readable(self.user_id, v2_mod.record_refs(answer, orm_servable_models(self.env),
+                                                                   ORM_HR_MODELS))
         origin, workspace = self._v2_styd_target()
         try:
             body, files = v2_mod.render(answer, self.lang, secrets, links, origin, workspace)
@@ -725,7 +727,8 @@ class StydDiscussQuestion(models.Model):
             return out
         context = executor_mod.member_context(user)
         for model, ids in by_model.items():
-            if model not in self.env or not v2_mod.link_model_allowed(model, ORM_MODEL_ALLOWLIST, ORM_HR_MODELS):
+            if model not in self.env or not v2_mod.link_model_allowed(model, orm_servable_models(self.env),
+                                                                      ORM_HR_MODELS):
                 continue
             try:
                 Model = self.env[model].with_user(user).with_context(**context)
