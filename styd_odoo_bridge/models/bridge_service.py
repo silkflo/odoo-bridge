@@ -7,7 +7,7 @@ from odoo import models, release
 
 from .. import upgrade_guard
 from . import bridge_tz
-from .bridge_orm import ORM_READ_CAPABILITIES
+from .bridge_orm import ORM_READ_CAPABILITIES, odoo_lists_as_readable
 
 _logger = logging.getLogger(__name__)
 
@@ -636,7 +636,7 @@ class StydOdooBridgeService(models.AbstractModel):
 
         return {
             "model": model_name,
-            "read": self._model_has_access(model, "read"),
+            "read": odoo_lists_as_readable(model),  # 0.13.1: as Odoo's own search answers
             "write": self._model_has_access(model, "write"),
             "create": self._model_has_access(model, "create"),
             "unlink": self._model_has_access(model, "unlink"),
