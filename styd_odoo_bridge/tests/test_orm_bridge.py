@@ -7,7 +7,7 @@ from odoo.tests.common import TransactionCase
 
 from odoo.addons.styd_odoo_bridge.models.bridge_orm import ORM_OWN_RIGHTS_MODELS, StydOrmError
 
-EXPECTED_MANIFEST_VERSION = "20.0.0.12.5"
+EXPECTED_MANIFEST_VERSION = "20.0.0.13.0"
 
 
 @tagged("post_install", "-at_install")
@@ -70,28 +70,30 @@ class TestStydOrmBridge(TransactionCase):
         for key in ("name", "string", "type", "store", "searchable", "groupable"):
             self.assertIn(key, by_name["name"])
 
-    # 3. forbidden field names are stripped
+    # 3. forbidden field names are stripped (the 0.12 rule of the allow-listed models,
+    #    unchanged in 0.13: _orm_is_listed_forbidden_field)
     def test_03_forbidden_fields_stripped(self):
-        self.assertTrue(self.orm._orm_is_forbidden_field("password"))
-        self.assertTrue(self.orm._orm_is_forbidden_field("oauth_access_token"))
-        self.assertTrue(self.orm._orm_is_forbidden_field("api_key"))
-        self.assertFalse(self.orm._orm_is_forbidden_field("name"))
+        forbidden = self.orm._orm_is_listed_forbidden_field
+        self.assertTrue(forbidden("password"))
+        self.assertTrue(forbidden("oauth_access_token"))
+        self.assertTrue(forbidden("api_key"))
+        self.assertFalse(forbidden("name"))
         # "auth" refinement: credential-style auth blocked, benign words allowed
-        self.assertTrue(self.orm._orm_is_forbidden_field("auth"))
-        self.assertTrue(self.orm._orm_is_forbidden_field("auth_token"))
-        self.assertFalse(self.orm._orm_is_forbidden_field("author_id"))
-        self.assertFalse(self.orm._orm_is_forbidden_field("authorized_transaction_ids"))
-        self.assertFalse(self.orm._orm_is_forbidden_field("authority_id"))
+        self.assertTrue(forbidden("auth"))
+        self.assertTrue(forbidden("auth_token"))
+        self.assertFalse(forbidden("author_id"))
+        self.assertFalse(forbidden("authorized_transaction_ids"))
+        self.assertFalse(forbidden("authority_id"))
         for f in self.orm._orm_model_fields("res.partner"):
             low = f["name"].lower()
             for bad in self.orm.FORBIDDEN_FIELD_SUBSTRINGS:
                 self.assertNotIn(bad, low)
 
-    # 4. blocked (non-allowlisted, sensitive) models return model_not_allowed.
-    #    These models DO exist in a base-only DB, so this proves the allowlist --
-    #    not mere absence -- is what blocks them.
+    # 4. 0.13: models that only hold secrets stay refused (model_not_allowed); they
+    #    DO exist in a base-only DB, so this proves the rule -- not mere absence --
+    #    is what blocks them. Other installed models are served with the reader's rights.
     def test_04_blocked_model(self):
-        for blocked in ("ir.config_parameter", "res.groups", "ir.model.access"):
+        for blocked in ("ir.config_parameter", "res.users.apikeys"):
             with self.assertRaises(StydOrmError) as cm:
                 self.orm._orm_model_fields(blocked)
             self.assertEqual(cm.exception.code, "model_not_allowed")
@@ -99,8 +101,11 @@ class TestStydOrmBridge(TransactionCase):
             self.orm._orm_search_read("ir.config_parameter", fields=["key"])
         self.assertEqual(cm2.exception.code, "model_not_allowed")
         with self.assertRaises(StydOrmError) as cm3:
-            self.orm._orm_read_group("res.groups", group_by=[], aggregates=[])
+            self.orm._orm_read_group("ir.config_parameter", group_by=[], aggregates=[])
         self.assertEqual(cm3.exception.code, "model_not_allowed")
+        for served in ("res.groups", "res.users", "ir.module.module"):
+            self.orm._orm_check_model(served)  # served (as the reader's own Odoo user)
+            self.assertIsNone(self.orm._orm_any_refusal(served), served)
 
     # 5. search-read works for res.partner with safe fields
     def test_05_search_read_partner_safe(self):
@@ -299,13 +304,10 @@ class TestStydOrmBridge(TransactionCase):
                     self.assertNotIn(bad, low)
             result = self.orm._orm_search_read(model_name, fields=fnames, limit=1)
             self.assertIn("records", result)
-        # res.users is not readable through the generic ORM endpoints.
-        with self.assertRaises(StydOrmError) as cm:
-            self.orm._orm_model_fields("res.users")
-        self.assertEqual(cm.exception.code, "model_not_allowed")
-        with self.assertRaises(StydOrmError) as cm2:
-            self.orm._orm_search_read("res.users", fields=["login"], limit=1)
-        self.assertEqual(cm2.exception.code, "model_not_allowed")
+        # 0.13: res.users is served, never with sudo (the reader's own rights), its
+        # secrets hidden (tests/test_any_model_0_13.py); still not on the allow-list.
+        self.assertNotIn("res.users", self.orm.MODEL_ALLOWLIST)
+        self.orm._orm_check_model("res.users")
 
     # 17. (req #3) a model that is allowlisted but whose Odoo app is NOT installed
     #     fails gracefully with `model_not_installed` (never a crash / 500), and
