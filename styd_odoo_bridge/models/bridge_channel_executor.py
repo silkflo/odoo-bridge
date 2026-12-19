@@ -337,7 +337,8 @@ def _run_member_op(env, op, args, owner_uid=None):
     detail = "model=%s" % str(model)[:64]
     try:
         if op == "orm.models":
-            models_list = orm._orm_list_models(**mode)
+            # 0.13: "installed": true adds every other installed model the bridge serves.
+            models_list = orm._orm_list_models(installed=args.get("installed") is True, **mode)
             return 200, {"ok": True, "access_mode": ORM_MEMBER_ACCESS_MODE, "models": models_list}, len(models_list), None
         if op == "orm.fields":
             fields_list = orm._orm_model_fields(model, **mode)
@@ -377,7 +378,8 @@ def _run_member_op(env, op, args, owner_uid=None):
         body.update(result)
         return 200, body, result.get("returned_count"), detail
     except StydOrmError as exc:
-        return _err(400, exc.code, exc.message) + (None, detail)
+        # (0.13: odoo_access_denied answers 403; every other refusal 400, as before.)
+        return _err(getattr(exc, "status", 400), exc.code, exc.message) + (None, detail)
     except AccessError:
         return _err(403, "access_denied", ACCESS_DENIED_DETAIL) + (None, detail)
     except Exception as exc:

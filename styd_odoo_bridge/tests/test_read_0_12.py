@@ -33,7 +33,7 @@ OLD_FEATURES = [
 NEW_CAPABILITIES = [
     "read_group_order_v1", "read_group_paging_v1", "groups_total_v1", "date_buckets_v1", "date_minmax_v1",
     "model_sale_report_v1", "model_purchase_report_v1", "model_supplierinfo_v1", "model_pos_config_v1",
-    "agg_count_distinct_v1",
+    "agg_count_distinct_v1", "any_installed_model_v1",
 ]
 # model_pos_config_v1's contract: the fields STYD reads on pos.config (docs/CAPABILITIES_0_12.md).
 POS_CONFIG_FIELDS = ["id", "name", "active", "company_id", "currency_id", "picking_type_id"]
@@ -125,7 +125,7 @@ class TestCapabilities(TransactionCase):
         payload = self.env["styd.odoo.bridge.service"]._build_health_payload()
         self.assertEqual(payload["supported_features"], OLD_FEATURES + NEW_CAPABILITIES)
         self.assertEqual(list(ORM_READ_CAPABILITIES), NEW_CAPABILITIES)
-        self.assertEqual(payload["module_version"], "0.12.5")
+        self.assertEqual(payload["module_version"], "0.13.0")
         for name in payload["supported_features"]:
             self.assertRegex(name, r"^[a-z0-9_]+_v\d+$")
         self.assertEqual(len(set(payload["supported_features"])), len(payload["supported_features"]))
