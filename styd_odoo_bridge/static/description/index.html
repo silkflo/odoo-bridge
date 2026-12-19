@@ -236,14 +236,14 @@
         <div style="font-size: 13px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px;">This module, recommended on Odoo.sh</div>
         <ul style="color: #475569; padding-left: 20px; margin: 0 0 12px;">
           <li>STYD calls your Odoo, so it must be reachable over https from the internet.</li>
-          <li>Only allow-listed models and fields.</li>
+          <li>Every model your Odoo users can read, custom ones included. Secrets (passwords, API keys, tokens, system parameters) are never sent.</li>
           <li>A token you can rotate or revoke, stored only as a hash. No Odoo password or API key is stored.</li>
         </ul>
         <h3 style="font-size: 17px; font-weight: 800; color: #0b1b4d; margin: 20px 0 6px;">The three security modes</h3>
         <ul style="color: #475569; padding-left: 20px; margin: 0;">
           <li><strong>Reporting user</strong> (new installs): every read runs as one Odoo user you choose; Odoo&rsquo;s access rights and record rules decide. Until one is chosen, bridge token reads are refused.</li>
           <li><strong>Per member</strong>: each read is signed for the person who asks and runs as their own Odoo user.</li>
-          <li><strong>Legacy, not recommended</strong> (kept on upgrade from 0.11 until you choose another mode): every allowed model is read in the reporting user&rsquo;s companies, and STYD applies its own copy of your team&rsquo;s rights (members linked to an Odoo user, their Sales, Accounting, Purchase and Inventory rights, their companies and the &ldquo;own documents&rdquo; rule of Sales). Odoo&rsquo;s access rights and record rules are not applied, except to Sales Analysis, Purchase Analysis and vendor prices.</li>
+          <li><strong>Legacy, not recommended</strong> (kept on upgrade from 0.11 until you choose another mode): every allowed model is read in the reporting user&rsquo;s companies, and STYD applies its own copy of your team&rsquo;s rights (members linked to an Odoo user, their Sales, Accounting, Purchase and Inventory rights, their companies and the &ldquo;own documents&rdquo; rule of Sales). Odoo&rsquo;s access rights and record rules are not applied, except to Sales Analysis, Purchase Analysis, vendor prices and every model outside the usual business list (custom models included), always read as the reporting user.</li>
         </ul>
         <div class="text-center" style="margin-top: 20px;">
           <img src="images/token-read-modes.png" alt="Odoo Settings, Speak To Your Database: the Reporting user field, the Token path reads choice with its three modes and their help text, the Member signing key, and Only members of the STYD group switched on" class="img-fluid shadow-sm" style="border-radius: 12px; border: 1px solid #e2e8f0;" />
@@ -298,6 +298,11 @@
   <section id="styd-changelog" style="padding: 44px 12px 8px;">
     <h2 style="font-size: 28px; font-weight: 800; color: #0b1b4d; margin: 0 0 14px;">Changelog</h2>
     <div style="padding: 18px 22px; border-radius: 14px; background-color: #f6f8fc;">
+      <h3 style="font-size: 16px; font-weight: 800; color: #0b1b4d; margin: 0;">0.13.0</h3>
+      <ul style="color: #475569; padding-left: 18px; margin: 4px 0 14px; font-size: 15px;">
+        <li>Reads every model your Odoo user can read, custom modules included; secrets stay hidden. Optional update.</li>
+        <li>One rule for every model when STYD asks for it: what you can see in Odoo is read; secrets, and every field Odoo keeps for Settings, stay hidden; bank numbers show their last 4.</li>
+      </ul>
       <h3 style="font-size: 16px; font-weight: 800; color: #0b1b4d; margin: 0;">0.12.5</h3>
       <ul style="color: #475569; padding-left: 18px; margin: 4px 0 14px; font-size: 15px;">
         <li>Distinct counts (for example: how many different customers bought this month), computed by Odoo.</li>
@@ -369,7 +374,7 @@
       </div>
     </div>
     <p class="text-center" style="color: #94a3b8; font-size: 13px; margin: 16px 0 0;">
-      Module: styd_odoo_bridge &middot; Version: 17.0.0.12.5 &middot; Odoo: 17.0 &middot; License: LGPL-3
+      Module: styd_odoo_bridge &middot; Version: 17.0.0.13.0 &middot; Odoo: 17.0 &middot; License: LGPL-3
     </p>
   </section>
 
