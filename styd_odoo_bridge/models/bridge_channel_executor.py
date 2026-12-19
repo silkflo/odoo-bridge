@@ -29,6 +29,7 @@ from odoo.modules.registry import Registry
 
 from . import bridge_channel_protocol as proto
 from .bridge_service import DirectoryPageError
+from . import bridge_orm_any as anym
 from .bridge_orm import ORM_HR_MODELS, ORM_MEMBER_ACCESS_MODE, ORM_TIMESHEET_MODEL, StydOrmError, _json_default
 
 _logger = logging.getLogger(__name__)
@@ -416,7 +417,9 @@ def discuss_read_guard(su_env, pairing_id, user, args):
     hr = model in ORM_HR_MODELS or (
         model == ORM_TIMESHEET_MODEL
         and not su_env["styd.odoo.bridge.orm"]._orm_journal_items_only(args.get("domain"), model))
-    if question.shared and hr:
+    # (0.13.1: with "rules": "owner_v1" HR is read like every model, in any conversation:
+    #  what the asker may see in Odoo, the asker may ask.)
+    if question.shared and hr and args.get("rules") != anym.OWNER_RULES:
         return _err(400, "model_not_allowed", DISCUSS_HR_SHARED_DETAIL) + (None, "model=%s" % str(model)[:64])
     return None
 

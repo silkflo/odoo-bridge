@@ -38,9 +38,9 @@ NEVER_READ_MODELS = frozenset({
 # This module's own models (pairing keys, member signing key, access log).
 NEVER_READ_PREFIXES = ("styd.",)
 
-# HR is unchanged in 0.13: its own walled list (bridge_orm.ORM_HR_FIELDS), member-only.
-# Any other HR model stays refused, as in 0.12.
-HR_PREFIXES = ("hr.", "resource.")
+# 0.13.1: HR models are read like every installed model, as the asking Odoo user (its
+# own rights and field groups decide). Without "rules": "owner_v1" the 0.12 HR list
+# (bridge_orm.ORM_HR_FIELDS) keeps its 0.12 answers.
 
 # A field whose name holds one of these as whole words (split on "_") is a secret.
 # A SHORT list: no broad name guessing (require_signature, signature, share, keys of
@@ -100,7 +100,9 @@ HIDDEN_SECRET = "secret"
 HIDDEN_CODE = "code"
 HIDDEN_FILE = "file"
 HIDDEN_LAST4 = "last4"
-HIDDEN_HR = "hr"
+# 0.13.1: a field the reading Odoo user may not read (its field groups, or Odoo's refusal
+# when it is read): Odoo's own refusal, for that field only, never a failed read.
+HIDDEN_DENIED = "odoo_access_denied"
 # Read (then masked or sized) rather than skipped.
 HIDDEN_READ = frozenset({HIDDEN_LAST4, HIDDEN_FILE})
 
@@ -130,21 +132,8 @@ def never_read_model(model):
     return isinstance(model, str) and (model in NEVER_READ_MODELS or model.startswith(NEVER_READ_PREFIXES))
 
 
-def hr_model(model):
-    return isinstance(model, str) and model.startswith(HR_PREFIXES)
-
-
 def field_groups(field):
     return [g.strip() for g in (getattr(field, "groups", None) or "").split(",") if g.strip()]
-
-
-def hr_group_field(field):
-    """A field Odoo keeps for HR officers (an hr / hr_* group): HR is unchanged in 0.13."""
-    for xmlid in field_groups(field):
-        module = xmlid.split(".", 1)[0]
-        if module == "hr" or module.startswith("hr_"):
-            return True
-    return False
 
 
 def payment_credential(model, field):
@@ -206,8 +195,6 @@ def hidden_kind(model, field, is_settings_group=None):
             return inner
     if name in CODE_FIELDS.get(model, ()):
         return HIDDEN_CODE
-    if hr_group_field(field):
-        return HIDDEN_HR
     if model == BANK_MODEL and name in BANK_FIELDS or is_bank_field(model, field):
         return HIDDEN_LAST4
     if field.type == "binary":

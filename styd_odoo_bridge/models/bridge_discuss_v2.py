@@ -106,10 +106,8 @@ RECORD_LINK = Markup('<a style="text-decoration:underline" '
 BUTTON = Markup('<p><a class="btn btn-sm btn-primary" href="%s" target="_blank" '
                 'rel="noopener noreferrer">%s \u2197\ufe0e</a></p>')
 
-# Models a record link may point to: the read allow-list, never HR (as the
-# shared-conversation rule of section 5: HR is not shown where others read).
-HR_PREFIXES = ("hr.", "resource.")
-TIMESHEET_MODEL = "account.analytic.line"
+# Models a record link may point to: every model the bridge serves (0.13.1: HR and
+# timesheet lines included); the asker's own rights decide which records are linked.
 
 
 class V2Error(ValueError):
@@ -450,11 +448,9 @@ def validate(args):
 # ---------------------------------------------------------------------------
 # what the caller checks: record links
 # ---------------------------------------------------------------------------
-def link_model_allowed(model, allowlist, hr_models=()):
-    """A model a record link may point to: in the read allow-list, never HR."""
-    if not isinstance(model, str) or model not in allowlist or model in hr_models:
-        return False
-    return model != TIMESHEET_MODEL and not model.startswith(HR_PREFIXES)
+def link_model_allowed(model, allowlist):
+    """A model a record link may point to: one the bridge serves (``allowlist``)."""
+    return isinstance(model, str) and model in allowlist
 
 
 def _walk_records(answer):
@@ -483,13 +479,13 @@ def _block_spans(block):
         yield from block["paragraphs"]
 
 
-def record_refs(answer, allowlist, hr_models=()):
+def record_refs(answer, allowlist):
     """The (model, id) pairs worth checking: allowed model, valid id. At most
     RECORD_LINKS_MAX, in the order they appear (the rest show as text)."""
     out = []
     for record in _walk_records(answer):
         ref = (record.get("model"), record.get("id"))
-        if ref[1] and link_model_allowed(ref[0], allowlist, hr_models) and ref not in out:
+        if ref[1] and link_model_allowed(ref[0], allowlist) and ref not in out:
             out.append(ref)
             if len(out) >= RECORD_LINKS_MAX:
                 break

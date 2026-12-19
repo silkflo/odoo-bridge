@@ -19,7 +19,7 @@ from odoo.addons.styd_odoo_bridge.models import bridge_channel_protocol as proto
 from odoo.addons.styd_odoo_bridge.models import bridge_discuss as discuss
 from odoo.addons.styd_odoo_bridge.models import bridge_discuss_text as text_mod
 from odoo.addons.styd_odoo_bridge.models import bridge_discuss_v2 as v2
-from odoo.addons.styd_odoo_bridge.models.bridge_orm import ORM_HR_MODELS, ORM_MODEL_ALLOWLIST
+from odoo.addons.styd_odoo_bridge.models.bridge_orm import ORM_MODEL_ALLOWLIST
 
 from .channel_common import GROUPS
 from .test_discuss import CHANNEL, DiscussCase
@@ -83,8 +83,7 @@ class V2Case(DiscussCase):
         answer = v2.validate(args)
         if not question._v2_own_chat(question.channel_id):
             answer = dict(answer, open_in_styd=None)  # as _post_v2: the button only in the asker's own chat
-        links = self.Question._v2_readable(question.user_id, v2.record_refs(answer, ORM_MODEL_ALLOWLIST,
-                                                                             ORM_HR_MODELS))
+        links = self.Question._v2_readable(question.user_id, v2.record_refs(answer, ORM_MODEL_ALLOWLIST))
         origin, workspace = question._v2_styd_target()
         built, files = v2.render(answer, question.lang, self.Question._known_secrets(), links, origin, workspace)
         self.run_job()
@@ -143,8 +142,7 @@ class TestDiscussV2Render(V2Case):
         for block, expected in cases:
             with self.subTest(block=block["type"]):
                 answer = v2.validate(self.v2_args(q, [block]))
-                links = self.Question._v2_readable(self.asker, v2.record_refs(answer, ORM_MODEL_ALLOWLIST,
-                                                                             ORM_HR_MODELS))
+                links = self.Question._v2_readable(self.asker, v2.record_refs(answer, ORM_MODEL_ALLOWLIST))
                 body, files = v2.render(answer, "en_US", links=links)
                 self.assertEqual(str(body), expected)
                 self.assertEqual(files, [])
@@ -310,8 +308,7 @@ class TestDiscussV2Render(V2Case):
 class TestDiscussV2Links(V2Case):
     def record_html(self, question, record):
         answer = v2.validate(self.v2_args(question, [{"type": "records", "items": [record]}]))
-        links = self.Question._v2_readable(question.user_id, v2.record_refs(answer, ORM_MODEL_ALLOWLIST,
-                                                                            ORM_HR_MODELS))
+        links = self.Question._v2_readable(question.user_id, v2.record_refs(answer, ORM_MODEL_ALLOWLIST))
         return str(v2.render(answer, "en_US", links=links)[0])
 
     def test_10_record_links(self):
@@ -332,8 +329,7 @@ class TestDiscussV2Links(V2Case):
             {"model": "Res.Partner", "id": self.p1.id, "label": "X"},
             {"model": "res.partner\" onclick=\"x", "id": self.p1.id, "label": "X"},
             {"model": "ir.config_parameter", "id": 1, "label": "X"},
-            {"model": "hr.employee.public", "id": 1, "label": "X"},
-            {"model": "hr.employee", "id": 1, "label": "X"},
+            {"model": "hr.employee.public", "id": 2 ** 31 - 2, "label": "X"},           # missing
             {"id": self.p1.id, "label": "X"},
         ):
             with self.subTest(record=record):
@@ -345,17 +341,23 @@ class TestDiscussV2Links(V2Case):
         self.assertEqual(self.record_html(q_admin, {"model": "res.partner", "id": self.hidden.id, "label": "X"}),
                          link.replace("X", "X") % self.hidden.id)
 
-    def test_11_never_hr_even_if_allowed(self):
+    def test_11_hr_links_like_every_model(self):
+        """0.13.1: a link may point to HR and timesheet lines like every served model; the
+        asker's own rights decide."""
         for model in ("hr.employee.public", "hr.leave", "hr.department", "account.analytic.line",
                       "resource.calendar.leaves", "hr.anything"):
-            self.assertFalse(v2.link_model_allowed(model, ORM_MODEL_ALLOWLIST | {model}, ORM_HR_MODELS), model)
-        self.assertTrue(v2.link_model_allowed("res.partner", ORM_MODEL_ALLOWLIST, ORM_HR_MODELS))
-        if "account.analytic.line" in self.env:
-            self.assertEqual(self.Question._v2_readable(self.admin, [("account.analytic.line", 1)]), set())
+            self.assertTrue(v2.link_model_allowed(model, ORM_MODEL_ALLOWLIST | {model}), model)
+        self.assertTrue(v2.link_model_allowed("res.partner", ORM_MODEL_ALLOWLIST))
+        self.assertFalse(v2.link_model_allowed("ir.config_parameter", ORM_MODEL_ALLOWLIST))
+        if "hr.employee.public" in self.env:
+            mine = self.env["hr.employee.public"].with_user(self.asker).search([], limit=1)
+            if mine:
+                self.assertEqual(self.Question._v2_readable(self.asker, [("hr.employee.public", mine.id)]),
+                                 {("hr.employee.public", mine.id)})
 
     def test_12_shared_channel(self):
         """Answer in the channel (admin setting): links checked against the asker's
-        rights, read by everyone there; HR and unreadable records stay text."""
+        rights, read by everyone there; missing and unreadable records stay text."""
         self.icp.set_param(discuss.ICP_ANSWER_IN_CHANNEL, "True")
         room = self.env["mail.channel"].sudo().create({"name": "STYD v2 room", "channel_type": "channel"})
         self.join(room, self.asker.partner_id | self.outsider.partner_id)
@@ -366,7 +368,7 @@ class TestDiscussV2Links(V2Case):
         message, built, _files = self.post_v2(q, self.v2_args(q, [{"type": "records", "items": [
             {"model": "res.partner", "id": self.p1.id, "label": "Alpine"},
             {"model": "res.partner", "id": self.hidden.id, "label": "Hidden"},
-            {"model": "hr.employee.public", "id": 1, "label": "Someone"}]}], open_in_styd={"thread_id": THREAD}))
+            {"model": "hr.employee.public", "id": 2 ** 31 - 2, "label": "Someone"}]}], open_in_styd={"thread_id": THREAD}))
         self.assertEqual(message.res_id, room.id)
         self.assertStoredAsBuilt(message, built)
         self.assertEqual(str(message.body), '<ul><li><a style="text-decoration:underline" href="/web#model=res.partner&amp;id=%d&amp;view_type=form">'
