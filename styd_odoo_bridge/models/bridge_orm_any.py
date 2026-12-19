@@ -15,6 +15,12 @@ import re
 # The capability STYD reads in /health's supported_features (a closed list, as 0.12's).
 ANY_MODEL_CAPABILITY = "any_installed_model_v1"
 
+# 0.13: the owner's rule on the allow-listed models too, when STYD asks for it with
+# "rules": "owner_v1" (channel args, HTTP body, ?rules= on the fields route). Without
+# it the allow-listed models answer as in 0.12, byte for byte (an older STYD).
+OWNER_RULE_CAPABILITY = "owner_rule_v1"
+OWNER_RULES = "owner_v1"
+
 # Odoo refused the asking user this read (access rights, record rules, field groups).
 # Distinct from 0.12's access_denied (sale.report and the other own-rights models,
 # unchanged) so STYD can say plainly that Odoo, not STYD, refused it.
@@ -68,6 +74,12 @@ SECRET_ANY_MODEL = frozenset({"access_token"})
 PAYMENT_PROVIDER_MODELS = frozenset({"payment.provider", "payment.acquirer"})
 PAYMENT_BASE_MODULES = frozenset({"payment"})
 SYSTEM_GROUP = "base.group_system"
+
+# A text, char or file field Odoo restricts to Settings (base.group_system, or a group
+# that implies it) is a secret: Odoo's own boundary, not a list of names. On the labs
+# (Odoo 15 to 20, every installed module) all such fields are credentials or technical
+# setup (passwords, OAuth tokens, API keys, page passwords, server code, callbacks).
+SETTINGS_ONLY_TYPES = frozenset({"char", "text", "html", "binary"})
 
 # The Python code of automations, server actions and scheduled actions.
 CODE_FIELDS = {
@@ -161,11 +173,27 @@ def is_bank_field(model, field):
     return any(w in words for w in BANK_WORDS)
 
 
-def hidden_kind(model, field):
-    """Why ``field`` of ``model`` is hidden (HIDDEN_*), or None when it is read as is."""
+def settings_only(field, is_settings_group):
+    """True when Odoo restricts this text, char or file field to Settings: every group
+    of its ``groups`` is base.group_system or implies it (``is_settings_group(xmlid)``)."""
+    if field.type not in SETTINGS_ONLY_TYPES or is_settings_group is None:
+        return False
+    groups = field_groups(field)
+    if not groups or any(g.startswith("!") for g in groups):
+        return False
+    return all(is_settings_group(g) for g in groups)
+
+
+def hidden_kind(model, field, is_settings_group=None):
+    """Why ``field`` of ``model`` is hidden (HIDDEN_*), or None when it is read as is.
+    ``is_settings_group(xmlid)``: True for base.group_system and the groups implying it
+    (bridge_orm gives it; without it the Settings rule is not applied)."""
     name = field.name
     if name in SECRET_ANY_MODEL or name in SECRET_FIELDS.get(model, ()) or is_secret_name(name):
         return HIDDEN_SECRET
+    if settings_only(field, is_settings_group):
+        # (server code is Settings-only too: it keeps its own marker)
+        return HIDDEN_CODE if name in CODE_FIELDS.get(model, ()) else HIDDEN_SECRET
     if payment_credential(model, field):
         return HIDDEN_SECRET
     relation = getattr(field, "comodel_name", None)
@@ -173,7 +201,7 @@ def hidden_kind(model, field):
         return HIDDEN_SECRET
     related = getattr(field, "related_field", None) if getattr(field, "related", None) else None
     if related is not None and related is not field and related.model_name != model:
-        inner = hidden_kind(related.model_name, related)
+        inner = hidden_kind(related.model_name, related, is_settings_group)
         if inner:
             return inner
     if name in CODE_FIELDS.get(model, ()):
