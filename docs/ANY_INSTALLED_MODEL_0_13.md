@@ -16,7 +16,8 @@ Odoo can be asked through STYD; only secrets stay hidden. 0.13.1 applies it to H
 | Still refused (`model_not_allowed`) | models that only hold secrets (`ir.config_parameter`, `res.users.apikeys`, `auth_totp.device`, `certificate.key`), this module's own models (`styd.*`), abstract models and wizards (transient). |
 | Not installed | `model_not_installed` (also for a name that is no model at all). |
 
-When Odoo refuses the reading user the model (no read right on it): HTTP **403**,
+When Odoo refuses the reading user the model (Odoo's own search as that user raises; the bridge checks no access
+right of its own first, 0.13.1): HTTP **403**,
 `{"ok": false, "error": "odoo_access_denied", "detail": ...}`; over the channel the same body with status 403.
 A **field** the reading user may not read (its field groups, or Odoo's refusal when it is read) never fails the
 read (0.13.1): named, it comes back as `{"hidden": "odoo_access_denied"}`, the other fields as Odoo reads them.
@@ -64,8 +65,20 @@ channel, the reporting user on the HTTP routes, never sudo), with every field an
 
 ## 2. Fields of those models
 
-`/fields` describes every field the reading user may see (Odoo's field groups), with the 0.12 keys, plus
-`"hidden": "<kind>"` on a field that is not returned as is (below).
+`/fields` (`GET /models/<model>/fields`, channel `orm.fields`) lets Odoo decide, as the reads do (0.13.1):
+
+- the model is described when Odoo's own search as the reading user (limit 1) does not raise; else **403**
+  `odoo_access_denied`. No access-rights check of the bridge's own first: Odoo itself lets every internal user
+  search `hr.employee` (each employee's public card), so an ordinary user gets its fields;
+- **every** field of the model is listed, with the 0.12 keys: the ones Odoo's `fields_get` gives that user as
+  Odoo describes them, and the others (field groups the user is not in), plus any field Odoo refuses when one
+  record that user sees is read, with `"hidden": "odoo_access_denied"`: never dropped, never a failure. Such a
+  field is described from its definition only (label, type, relation), never from its values;
+- a secret keeps its own marker (`secret`, `last4`, `code`, `file`, below), before `odoo_access_denied`.
+
+This applies to every installed model, and to the allow-listed and HR models with `"rules": "owner_v1"`;
+without the flag those keep their 0.12 description. `GET /models?installed=true` (`orm.models` with
+`"installed": true`) marks each model `"allowed"` as Odoo's own search answers, HR models included.
 
 `search_read`:
 
