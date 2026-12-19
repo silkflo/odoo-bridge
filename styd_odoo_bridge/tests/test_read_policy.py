@@ -21,11 +21,12 @@ R2_MODELS = (
     "mrp.workcenter", "mrp.workcenter.productivity", "mrp.workcenter.productivity.loss",
     "mrp.routing.workcenter", "mrp.unbuild", "res.currency.rate",
 )
-STILL_REFUSED = (
-    "hr.employee", "hr.contract", "hr.leave", "hr.attendance", "ir.config_parameter", "res.users.apikeys",
-)
-# 0.13: outside the allow-list, served with the reader's own Odoo rights where installed.
-NOW_SERVED = ("res.users", "payment.transaction", "res.groups", "ir.attachment", "stock.production.lot")
+# hr.leave, hr.attendance: the 0.12 HR list, refused on the sudo routes without "rules": "owner_v1".
+STILL_REFUSED = ("hr.leave", "hr.attendance", "ir.config_parameter", "res.users.apikeys")
+# 0.13: outside the allow-list, served with the reader's own Odoo rights where installed
+# (0.13.1: HR models outside the 0.12 list too).
+NOW_SERVED = ("res.users", "payment.transaction", "res.groups", "ir.attachment", "stock.production.lot",
+              "hr.employee", "hr.contract", "resource.calendar")
 
 M2M = {"type": "many2many", "store": True}
 

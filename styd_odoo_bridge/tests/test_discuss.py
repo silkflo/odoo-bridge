@@ -517,13 +517,13 @@ class TestDiscussRules(DiscussCase):
                                   "shared": False})
         pairing = {"pairing_id": self.row.pairing_id, "owner_uid": self.admin.id}
 
-        def read(model, member, qid, fields_=("name",)):
+        def read(model, member, qid, fields_=("name",), **extra):
             self.sync()
             env_fields = {"v": 1, "id": str(uuid.uuid4()), "ts": 0, "op": "orm.search_read",
                           "member_uid": member.id, "pairing_id": self.row.pairing_id, "args_json": "{}"}
             out = ex.execute_request(self.dbname, pairing, env_fields,
-                                     {"model": model, "fields": list(fields_), "limit": 1,
-                                      "discuss_question_id": qid}, registry=self.registry)
+                                     dict({"model": model, "fields": list(fields_), "limit": 1,
+                                           "discuss_question_id": qid}, **extra), registry=self.registry)
             self.reload()
             return out
 
@@ -538,6 +538,8 @@ class TestDiscussRules(DiscussCase):
             out = read("hr.employee.public", self.asker, q.question_id)
             self.assertEqual((out["status"], out["body"]["error"], out["body"]["detail"]),
                              (400, "model_not_allowed", ex.DISCUSS_HR_SHARED_DETAIL))
+            # 0.13.1: with "rules": "owner_v1" HR is read like every model, in any conversation.
+            self.assertEqual(read("hr.employee.public", self.asker, q.question_id, rules="owner_v1")["status"], 200)
             self.assertEqual(read("res.partner", self.asker, q.question_id)["status"], 200)
         q.state = "done"
         self.assertEqual(read("res.partner", self.asker, q.question_id)["error"]["code"],
