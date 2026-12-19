@@ -108,7 +108,7 @@ class TestCountDistinctRequests(TransactionCase):
         self.assertIn("agg_count_distinct_v1", ORM_READ_CAPABILITIES)
         payload = self.env["styd.odoo.bridge.service"]._build_health_payload()
         self.assertIn("agg_count_distinct_v1", payload["supported_features"])
-        self.assertEqual(payload["module_version"], "0.13.0")
+        self.assertEqual(payload["module_version"], "0.13.1")
         self.assertEqual(ORM_COUNT_DISTINCT_FIELD_TYPES, ALLOWED_TYPES)
 
     def test_02_allowed_on_a_stored_field_of_each_type(self):
