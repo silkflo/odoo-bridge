@@ -88,10 +88,19 @@ class TestAnyModelRules(TransactionCase):
 
     def test_04_closed_models(self):
         for model in ("ir.config_parameter", "res.users.apikeys", "styd.odoo.bridge.pairing",
-                      "styd.odoo.bridge.member.key", "hr.employee", "hr.contract", "resource.calendar"):
+                      "styd.odoo.bridge.member.key"):
             with self.assertRaises(StydOrmError) as ctx:
                 self.orm._orm_check_model(model)
             self.assertEqual(ctx.exception.code, "model_not_allowed", model)
+        # 0.13.1: HR models are served like every installed model (the reader's rights decide).
+        for model in ("hr.employee", "hr.contract", "hr.version", "resource.calendar", "hr.anything"):
+            self.assertIsNone(self.orm._orm_any_closed(model), model)
+            if model in self.env:
+                self.orm._orm_check_model(model)
+            else:
+                with self.assertRaises(StydOrmError) as ctx:
+                    self.orm._orm_check_model(model)
+                self.assertEqual(ctx.exception.code, "model_not_installed", model)
         for model in ("res.users.identitycheck", "base.module.update"):  # wizards
             if model in self.env:
                 with self.assertRaises(StydOrmError) as ctx:
@@ -144,11 +153,12 @@ class TestAnyModelRules(TransactionCase):
 
     def test_07_discuss_links_follow_the_rule(self):
         servable = orm_servable_models(self.env)
-        for model in ("res.partner", "res.users", "ir.module.module"):
-            self.assertTrue(v2.link_model_allowed(model, servable, ORM_HR_MODELS), model)
-        for model in ("ir.config_parameter", "res.users.apikeys", "hr.employee", "hr.employee.public",
-                      "styd.discuss.question", "account.analytic.line", 42, None):
-            self.assertFalse(v2.link_model_allowed(model, servable, ORM_HR_MODELS), model)
+        for model in ("res.partner", "res.users", "ir.module.module", "hr.employee", "hr.employee.public",
+                      "hr.leave", "resource.calendar", "account.analytic.line"):
+            if model in self.env:
+                self.assertTrue(v2.link_model_allowed(model, servable), model)
+        for model in ("ir.config_parameter", "res.users.apikeys", "styd.discuss.question", 42, None):
+            self.assertFalse(v2.link_model_allowed(model, servable), model)
 
     def test_08_file_size_is_only_a_size(self):
         """A file comes back as its size only ("22.00 bytes"), never its content, even if
@@ -209,14 +219,18 @@ class TestAnyModelRules(TransactionCase):
                                   (anym.HIDDEN_SECRET, anym.HIDDEN_CODE), (model_name, field.name))
 
     def test_11_owner_rules_switch(self):
-        """"rules": "owner_v1" switches the allow-listed models (not HR) to the 0.13 rules."""
+        """"rules": "owner_v1" switches the allow-listed models to the 0.13 rules, and the
+        0.12 HR models to the path of every installed model (0.13.1)."""
         orm = self.orm.with_context(**{ORM_OWNER_RULES_CTX: True})
         self.assertTrue(orm._orm_owner_rules("res.partner"))
         self.assertTrue(orm._orm_new_rules("res.partner"))
         self.assertFalse(self.orm._orm_owner_rules("res.partner"), "without the flag: 0.12's rules")
         self.assertFalse(self.orm._orm_new_rules("res.partner"))
         for model in sorted(ORM_HR_MODELS):
-            self.assertFalse(orm._orm_owner_rules(model), "HR is unchanged: %s" % model)
+            self.assertTrue(orm._orm_as_any(model), "0.13.1: HR like every model: %s" % model)
+            self.assertTrue(orm._orm_new_rules(model), model)
+            self.assertFalse(self.orm._orm_as_any(model), "without the flag: the 0.12 HR wall: %s" % model)
+            self.assertFalse(self.orm._orm_new_rules(model), model)
         self.assertFalse(orm._orm_owner_rules("x_styd_not_listed"))
         self.assertTrue(orm._orm_new_rules("x_styd_not_listed"), "outside the list: the 0.13 rules, always")
         # The flag only comes from the entry point's argument, never from the caller's context.
@@ -446,8 +460,10 @@ class TestAnyModel(AnyModelCase, TransactionCase):
         listed = {m["model"]: m["allowed"] for m in body["models"]}
         self.assertTrue(listed["x_styd_widget"])
         self.assertLessEqual(old, set(listed))
-        for closed in ("ir.config_parameter", "res.users.apikeys", "styd.odoo.bridge.pairing", "hr.employee"):
+        for closed in ("ir.config_parameter", "res.users.apikeys", "styd.odoo.bridge.pairing"):
             self.assertNotIn(closed, listed)
+        if "hr.employee" in self.env:  # 0.13.1: listed like every model
+            self.assertIn("hr.employee", listed)
         status, body = self.member(self.outsider, "orm.models", {"installed": True})
         self.assertFalse({m["model"]: m["allowed"] for m in body["models"]}["x_styd_widget"])
 
@@ -457,11 +473,15 @@ class TestAnyModel(AnyModelCase, TransactionCase):
         self.assertEqual(Question._v2_readable(self.reader, refs), {("x_styd_widget", self.w1.id)})
         self.assertEqual(Question._v2_readable(self.outsider, refs), set())
 
-    def test_08_hr_unchanged(self):
-        for model in ("hr.employee", "hr.contract"):
+    def test_08_hr_like_every_model(self):
+        """0.13.1: HR models outside the 0.12 list are read like every installed model."""
+        for model in ("hr.employee", "hr.contract", "resource.calendar"):
             status, body = self.member(self.env.ref("base.user_admin"), "orm.search_read",
-                                       {"model": model, "fields": ["id"]})
-            self.assertEqual((status, body["error"]), (400, "model_not_allowed"), model)
+                                       {"model": model, "fields": ["id"], "rules": "owner_v1"})
+            if model in self.env:
+                self.assertEqual(status, 200, (model, body))
+            else:
+                self.assertEqual((status, body["error"]), (400, "model_not_installed"), model)
 
 
 @tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
