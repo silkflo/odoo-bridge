@@ -674,8 +674,9 @@ class StydBridgeApi(http.Controller):
             return "model=%s fields=%d" % (str(model)[:64], len(fields)), {
                 "ok": True, "access_mode": plan.access_mode(model), "model": model, "fields": fields}
 
+        rules = kwargs.get("rules") or None  # 0.13: ?rules=owner_v1
         return self._run_read(endpoint, "orm.fields", model,
-                              lambda orm, mode: orm._orm_model_fields(model, **mode), describe)
+                              lambda orm, mode: orm._orm_model_fields(model, rules=rules, **mode), describe)
 
     # Odoo 15 compatibility: the POST ORM routes are type="http" (same as 16.0+).
     # Odoo 15's legacy HTTP framework routes any request whose Content-Type is
@@ -718,6 +719,7 @@ class StydBridgeApi(http.Controller):
                 tz_mode=body.get("tz_mode"),
                 lang=body.get("lang"),
                 company_ids=body.get("company_ids"),
+                rules=body.get("rules"),  # 0.13: "owner_v1", or absent (0.12's rules)
                 **mode
             )
 
@@ -763,6 +765,7 @@ class StydBridgeApi(http.Controller):
                 company_ids=body.get("company_ids"),
                 offset=body.get("offset"),
                 context_tz=body.get("context_tz"),
+                rules=body.get("rules"),
                 **mode
             )
 

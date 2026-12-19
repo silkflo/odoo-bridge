@@ -7,12 +7,16 @@ upgrades in place from earlier releases, prints one table and exits non-zero on 
 ```
 python tools/release_gate/release_gate.py 18          # the version of the branch you are on
 python tools/release_gate/release_gate.py 18 --only a_demo,e_customer --jobs 2
+python tools/release_gate/release_gate.py 18 --widened --upgrade-from store --upgrade-from 0.12.4 --upgrade-from 0.11.2
 ```
 
 Needs Docker, git and Python 3.8+. Uses the official `odoo:<version>` image (`--image` to pin a
 build) and `postgres:16`. Everything it starts is removed at the end, even when it fails
 (`--keep` keeps it for debugging). Logs go to a temporary folder printed at the start (`--out` to
-choose). It tests a copy of the working tree taken at start, so you can keep editing.
+choose). It tests a copy of the working tree taken at start, so you can keep editing. Each module
+tree (that copy, each older release, the fake modules) is copied into a Docker volume and mounted
+from there: Docker Desktop's sharing of Windows folders fails under load ("Cannot allocate memory"
+when Odoo lists the addons folder, seen as random "post-migrate.py not found" or template failures).
 
 ## What it runs
 
@@ -23,6 +27,7 @@ choose). It tests a copy of the working tree taken at start, so you can keep edi
 | `c_demo` / `c_nodemo` | (b) + hr, hr_holidays, hr_attendance, hr_timesheet, point_of_sale, maintenance | default + deep |
 | `d_l10n_fr` | (b) + l10n_fr, French company and chart, fr_FR for every user and contact, a 2nd French company | default + deep |
 | `e_customer` | (b) with demo + a fake customer module that makes `res.partner.vat` and `product.template.default_code` required (NOT NULL), installed **before** this module | default only |
+| `w_widened` (with `--widened`) | (b) with demo + a fake module that gives Internal User full access to sales orders (every right), installed **before** this module | default + deep: the bridge must still return exactly what Odoo gives each user |
 | `f_install_c`, `f_install_d` | (c) and (d): install without tests | none: the log must hold no ERROR / WARNING line from this module |
 | `upgrade_store` | (b) with demo: install the version on the store (`origin/<version>`), then `-u` to this tree | default, after the upgrade; the upgrade log as in (f) |
 | `upgrade_0_11_2` | same, from the last commit of `origin/<version>` whose manifest says `<version>.0.11.2` | same |
@@ -33,8 +38,9 @@ ERROR / WARNING lines found in the (f) logs are listed apart, under the table: t
 and do not fail the gate. `--upgrade-from` takes `store`, a module version (`0.11.2`) or any git
 ref, and can be repeated.
 
-The fake customer module is written to a temporary folder at run time. It is never in the
-repository, so neither the Odoo Apps store nor Odoo.sh can ever see it.
+The fake customer module and the fake widened-access module are written to a temporary folder at
+run time. They are never in the repository, so neither the Odoo Apps store nor Odoo.sh can ever
+see them.
 
 ## Default tests and deep tests
 
