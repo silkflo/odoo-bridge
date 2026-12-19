@@ -22,10 +22,10 @@ from odoo.addons.styd_odoo_bridge.models.bridge_orm import (
     ORM_ACCESS_MODE,
     ORM_INTERNAL_CTX_KEYS,
     ORM_MEMBER_ACCESS_MODE,
-    ORM_OWN_RIGHTS_MODELS,
     ORM_OWNER_ACCESS_MODE,
     StydOrmError,
     _json_default,
+    orm_reads_as_user,
 )
 
 _logger = logging.getLogger(__name__)
@@ -65,7 +65,8 @@ class TokenReadPlan:
             return ORM_MEMBER_ACCESS_MODE
         if self.kind == "reporting_user":
             return ORM_OWNER_ACCESS_MODE
-        return ORM_OWNER_ACCESS_MODE if model in ORM_OWN_RIGHTS_MODELS else ORM_ACCESS_MODE
+        # (0.13: every model outside the allow-list is read as the reporting user too.)
+        return ORM_OWNER_ACCESS_MODE if orm_reads_as_user(model) else ORM_ACCESS_MODE
 
 
 class StydBridgeApi(http.Controller):
@@ -415,8 +416,8 @@ class StydBridgeApi(http.Controller):
 
     def _access_mode(self, model):
         """How the route read ``model`` in sudo mode: sudo and company-scoped, or
-        (0.12) as the connector owner's own Odoo user."""
-        return ORM_OWNER_ACCESS_MODE if model in ORM_OWN_RIGHTS_MODELS else ORM_ACCESS_MODE
+        (0.12) as the connector owner's own Odoo user (0.13: also any model outside the allow-list)."""
+        return ORM_OWNER_ACCESS_MODE if orm_reads_as_user(model) else ORM_ACCESS_MODE
 
     def _access_denied(self, endpoint, model, plan=None):
         member = plan is not None and plan.kind == "member"
@@ -573,9 +574,11 @@ class StydBridgeApi(http.Controller):
                 orm, mode_kwargs = self._plan_orm(cr, plan)
                 result = call(orm, mode_kwargs)
         except StydOrmError as exc:
-            self._audit_log(endpoint, "denied", exc.code, 400, self._plan_detail(plan, model_detail),
+            # (0.13: odoo_access_denied answers 403; every other refusal 400, as before.)
+            status = getattr(exc, "status", 400)
+            self._audit_log(endpoint, "denied", exc.code, status, self._plan_detail(plan, model_detail),
                             member_uid=plan.uid)
-            return self._error_response(exc.code, exc.message, status=400)
+            return self._error_response(exc.code, exc.message, status=status)
         except AccessError:
             return self._access_denied(endpoint, model, plan)
         except psycopg2.errors.QueryCanceled:
@@ -629,8 +632,10 @@ class StydBridgeApi(http.Controller):
             access_mode = ORM_ACCESS_MODE if plan.kind == "sudo" else plan.access_mode()
             return "models=%d" % len(models), {"ok": True, "access_mode": access_mode, "models": models}
 
+        # 0.13: ?installed=1 adds every other installed model the bridge serves.
+        installed = str(kwargs.get("installed") or "").strip().lower() in ("1", "true", "yes")
         return self._run_read(endpoint, "orm.models", None,
-                              lambda orm, mode: orm._orm_list_models(**mode), describe)
+                              lambda orm, mode: orm._orm_list_models(installed=installed, **mode), describe)
 
     @http.route(
         "/styd_bridge/v1/models/<model>/fields",

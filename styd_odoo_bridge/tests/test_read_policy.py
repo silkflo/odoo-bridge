@@ -22,9 +22,10 @@ R2_MODELS = (
     "mrp.routing.workcenter", "mrp.unbuild", "res.currency.rate",
 )
 STILL_REFUSED = (
-    "hr.employee", "hr.contract", "hr.leave", "hr.attendance", "res.users", "ir.config_parameter",
-    "payment.transaction", "res.groups", "ir.attachment", "stock.production.lot",
+    "hr.employee", "hr.contract", "hr.leave", "hr.attendance", "ir.config_parameter", "res.users.apikeys",
 )
+# 0.13: outside the allow-list, served with the reader's own Odoo rights where installed.
+NOW_SERVED = ("res.users", "payment.transaction", "res.groups", "ir.attachment", "stock.production.lot")
 
 M2M = {"type": "many2many", "store": True}
 
@@ -56,14 +57,20 @@ class TestReadPolicy(TransactionCase):
         for model in STILL_REFUSED:
             self.assertNotIn(model, self.orm.MODEL_ALLOWLIST, model)
             self.assertCode("model_not_allowed", self.orm._orm_check_model, model)
+        for model in NOW_SERVED:
+            self.assertNotIn(model, self.orm.MODEL_ALLOWLIST, model)
+            if model in self.env:
+                self.orm._orm_check_model(model)
+            else:
+                self.assertCode("model_not_installed", self.orm._orm_check_model, model)
         self.assertFalse([m for m in self.orm.MODEL_ALLOWLIST if m.startswith("hr.")])
 
     def test_r2_lots_of_this_version(self):
         """Lots: stock.lot (Odoo 16 and later). Odoo 15's stock.production.lot is not read."""
         self.assertIn("stock.lot", self.orm.MODEL_ALLOWLIST)
         self.assertNotIn("stock.production.lot", self.orm.MODEL_ALLOWLIST)
-        if "stock.production.lot" in self.env:
-            self.assertCode("model_not_allowed", self.orm._orm_check_model, "stock.production.lot")
+        if "stock.production.lot" in self.env:  # 0.13: served with the reader's own rights
+            self.orm._orm_check_model("stock.production.lot")
 
     def test_r2_restaurant_tables(self):
         """restaurant.table (POS restaurant) is readable where pos_restaurant is installed."""

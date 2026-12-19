@@ -9,6 +9,9 @@ Branch 15.0 is still on 0.11.x; see [Porting to 15.0–19.0](#porting-to-150190)
 0.12.5 adds a tenth name on every branch (15.0 to 20.0), `agg_count_distinct_v1`: distinct counts,
 [section 6](#6-distinct-counts-agg_count_distinct_v1-0125). The name counts below are those of 0.12.0.
 
+0.13.0 adds `any_installed_model_v1` on every branch: every installed model the reading Odoo user can
+read, never with sudo, secrets hidden. Its contract: [ANY_INSTALLED_MODEL_0_13.md](ANY_INSTALLED_MODEL_0_13.md).
+
 0.12 lets the Bridge serve, natively and read-only, what STYD's API-key path already reads for
 `odoo_find` / `odoo_read` (STYD `BPLUS_ROUND_4.md` items 1, 2, 4, 6, 7a), with the same results and the
 same group shape as STYD's JSON-2 transport (`json2Transport.toBridgeGroup`). It adds no write ability
@@ -32,6 +35,7 @@ is `"0.12.0"`.
 | `model_purchase_report_v1` | `purchase.report` is readable, never with sudo (section 4). |
 | `model_supplierinfo_v1` | `product.supplierinfo` is readable, never with sudo (section 4). |
 | `model_pos_config_v1` | `pos.config` is readable with at least the fields STYD reads today (section 4b). Served by 16.0, 17.0, 18.0, 19.0 and 20.0. |
+| `any_installed_model_v1` | 0.13.0: any installed model outside this list is readable with the reading Odoo user's own rights (never sudo), secrets hidden as markers ([ANY_INSTALLED_MODEL_0_13.md](ANY_INSTALLED_MODEL_0_13.md)). Served by 15.0 to 20.0. |
 | `agg_count_distinct_v1` | aggregates `field:count_distinct`: how many different values the field has (Odoo's own `COUNT(DISTINCT ...)`), on a stored many2one, char, selection, integer, date, datetime or boolean field ([section 6](#6-distinct-counts-agg_count_distinct_v1-0125)). 0.12.5, served by 15.0 to 20.0. |
 
 On 16.0 to 20.0 the HTTP `/health` route also adds `token_owner_rights_v1` and `token_member_rights_v1` (and a key
