@@ -184,8 +184,10 @@ may run this read.`: STYD maps both by code, never by these words.
   false), and only members of `Speak To Your Database: member` when "Only members of the STYD group" is on.
   The outbound channel's `users.directory` and `users.search` ops list exactly the same users
   (`bridge_service._directory_domain`, one rule for both): portal users are never listed, on either path.
-- **HR stays refused** on the token path in every mode, also when the read runs as a member: HR models and
-  timesheet lines answer 400 `model_not_allowed`, and `/models` never lists them (`bridge_orm.ORM_TOKEN_PATH_CTX`).
+- **HR on the token path.** In 0.12 and 0.13.0, and for a caller that does not send `"rules": "owner_v1"`,
+  HR models and timesheet lines answer 400 `model_not_allowed` (`bridge_orm.ORM_TOKEN_PATH_CTX`). 0.13.1, with
+  `"rules": "owner_v1"`: HR is read like every installed model, as the reporting user (or the signed member),
+  and Odoo's own rights decide.
 - **A neutralized copy** (`neutralize.sql`, Odoo 16 and later; not on 15.0, Odoo 15 has no neutralization) never answers the production token:
   `styd_odoo_bridge.enabled` is set to `False` and `styd_odoo_bridge.token_hash` and `styd_odoo_bridge.token`
   are deleted, besides the member key and the channel pairings. Turned back on by hand, the copy answers

@@ -24,7 +24,7 @@
       </div>
     </div>
     <!-- 15.0: hero-line -->
-    <div class="text-center" style="color: #64748b; font-size: 13px; margin-top: 22px;">Read-only &middot; This module: Odoo 15.0 &middot; Version 0.12 for Odoo 15 to 20 &middot; Community and Enterprise</div>
+    <div class="text-center" style="color: #64748b; font-size: 13px; margin-top: 22px;">Read-only &middot; This module: Odoo 15.0 &middot; Version 0.13 for Odoo 15 to 20 &middot; Community and Enterprise</div>
     <!-- end 15.0: hero-line -->
   </section>
 
@@ -72,7 +72,7 @@
       <div class="col-md-4"><div class="h-100" style="padding: 10px 14px; border-radius: 10px; background-color: #f6f8fc; border: 1px solid #e2e8f0; color: #334155; font-size: 15px;">&ldquo;Who is off this week?&rdquo;</div></div>
       <div class="col-md-4"><div class="h-100" style="padding: 10px 14px; border-radius: 10px; background-color: #f6f8fc; border: 1px solid #e2e8f0; color: #334155; font-size: 15px;">&laquo;&nbsp;Notre chiffre d&rsquo;affaires par mois cette ann&eacute;e&nbsp;?&nbsp;&raquo;</div></div>
     </div>
-    <p style="color: #64748b; font-size: 14px; margin: 10px 0 0;">Ask in English, French, Spanish, Arabic and more: the answer comes in your language. What it can read depends on the Odoo apps you have: sales, invoices and payments, stock, purchases, CRM, projects, Point of Sale, manufacturing, analytic accounting, and HR (time off, attendance, directory) over the outbound connection.</p>
+    <p style="color: #64748b; font-size: 14px; margin: 10px 0 0;">Ask in English, French, Spanish, Arabic and more: the answer comes in your language. What it can read depends on the Odoo apps you have: sales, invoices and payments, stock, purchases, CRM, projects, Point of Sale, manufacturing, analytic accounting, and HR, as your Odoo rights allow.</p>
     <p style="text-align: right; margin: 12px 0 0; font-size: 13px;"><a href="#styd-menu" style="color: #64748b;">Back to the menu &uarr;</a></p>
   </section>
 
@@ -140,7 +140,7 @@
   <section id="styd-where" style="padding: 44px 12px 8px;">
     <h2 class="text-center" style="font-size: 28px; font-weight: 800; color: #0b1b4d; margin: 0 0 8px;">Where it works</h2>
     <!-- 15.0: where-intro -->
-    <p class="text-center" style="color: #64748b; margin: 0 auto 20px; max-width: 760px;">Version 0.12 runs on Odoo 15, 16, 17, 18, 19 and 20, Community and Enterprise. This page is the Odoo 15.0 module.</p>
+    <p class="text-center" style="color: #64748b; margin: 0 auto 20px; max-width: 760px;">Version 0.13 runs on Odoo 15, 16, 17, 18, 19 and 20, Community and Enterprise. This page is the Odoo 15.0 module.</p>
     <!-- end 15.0: where-intro -->
     <div class="row g-3">
       <div class="col-md-6">
@@ -199,7 +199,7 @@
     <!-- end 15.0: faq-change -->
     <h3 style="font-size: 17px; font-weight: 700; color: #0b1b4d; margin: 16px 0 4px;">Who sees what?</h3>
     <!-- 15.0: faq-who -->
-    <p style="color: #475569; margin: 0;">On the outbound connection and in Discuss, Odoo&rsquo;s own rights decide: each answer is read as the person who asks. On the standard connection (bridge token), the security mode chosen in Settings decides; new installs read with the rights of one <strong>Reporting user</strong>. HR is never read over the bridge token. <a href="https://speaktoyourdatabase.com/docs/odoo/bridge-security-modes?utm_source=odoo-apps&amp;utm_content=faq-modes" target="_blank" rel="noopener" style="color: #1d4ed8; font-weight: 600;">The security modes, explained</a>.</p>
+    <p style="color: #475569; margin: 0;">On the outbound connection and in Discuss, Odoo&rsquo;s own rights decide: each answer is read as the person who asks. On the standard connection (bridge token), the security mode chosen in Settings decides; new installs read with the rights of one <strong>Reporting user</strong>. <a href="https://speaktoyourdatabase.com/docs/odoo/bridge-security-modes?utm_source=odoo-apps&amp;utm_content=faq-modes" target="_blank" rel="noopener" style="color: #1d4ed8; font-weight: 600;">The security modes, explained</a>.</p>
     <!-- end 15.0: faq-who -->
     <h3 style="font-size: 17px; font-weight: 700; color: #0b1b4d; margin: 16px 0 4px;">Can a staging copy answer?</h3>
     <!-- 15.0: faq-copy -->
@@ -227,7 +227,7 @@
         <ul style="color: #475569; padding-left: 20px; margin: 0 0 12px;">
           <li>Odoo connects out to STYD. Nothing to open or expose.</li>
           <li>Each question is read as the person&rsquo;s own Odoo user, once their STYD account is linked to it.</li>
-          <li>Needed for the Discuss assistant and for HR questions.</li>
+          <li>Needed for the Discuss assistant.</li>
         </ul>
         <p style="color: #64748b; font-size: 14px; margin: 0;">Guide: <a href="https://speaktoyourdatabase.com/docs/odoo/bridge-module?utm_source=odoo-apps&amp;utm_content=tab-outbound" target="_blank" rel="noopener" style="color: #1d4ed8; font-weight: 600;">Bridge module, install and connect</a>.</p>
       </div>
@@ -243,7 +243,7 @@
         <ul style="color: #475569; padding-left: 20px; margin: 0;">
           <li><strong>Reporting user</strong> (new installs): every read runs as one Odoo user you choose; Odoo&rsquo;s access rights and record rules decide. Until one is chosen, bridge token reads are refused.</li>
           <li><strong>Per member</strong>: each read is signed for the person who asks and runs as their own Odoo user.</li>
-          <li><strong>Legacy, not recommended</strong> (kept on upgrade from 0.11 until you choose another mode): every allowed model is read in the reporting user&rsquo;s companies, and STYD applies its own copy of your team&rsquo;s rights (members linked to an Odoo user, their Sales, Accounting, Purchase and Inventory rights, their companies and the &ldquo;own documents&rdquo; rule of Sales). Odoo&rsquo;s access rights and record rules are not applied, except to Sales Analysis, Purchase Analysis, vendor prices and every model outside the usual business list (custom models included), always read as the reporting user.</li>
+          <li><strong>Legacy, not recommended</strong> (kept on upgrade from 0.11 until you choose another mode): every allowed model is read in the reporting user&rsquo;s companies, and STYD applies its own copy of your team&rsquo;s rights (members linked to an Odoo user, their Sales, Accounting, Purchase and Inventory rights, their companies and the &ldquo;own documents&rdquo; rule of Sales). Odoo&rsquo;s access rights and record rules are not applied, except to Sales Analysis, Purchase Analysis, vendor prices, HR and every model outside the usual business list (custom models included), always read as the reporting user.</li>
         </ul>
         <div class="text-center" style="margin-top: 20px;">
           <img src="images/token-read-modes.png" alt="Odoo Settings, Speak To Your Database: the Reporting user field, the Token path reads choice with its three modes and their help text, the Member signing key, and Only members of the STYD group switched on" class="img-fluid shadow-sm" style="border-radius: 12px; border: 1px solid #e2e8f0;" />
@@ -267,10 +267,10 @@
     <!-- 15.0: it-enforces -->
     <ul style="color: #475569; padding-left: 20px; margin: 0;">
       <li>Read-only: no write path. Every bridge token read runs in a read-only database transaction, stopped after 19 seconds.</li>
-      <li>HR is read only over the outbound connection, as the person who asks; private details and pay are never read.</li>
+      <li>HR follows your Odoo rights like every app. Secrets (passwords, API keys, tokens, system parameters) are never sent.</li>
       <li>Bridge token reads are limited to the companies of the reporting user, or per member to those of the person who asks.</li>
       <li>Every request is recorded in an access log you can review in Odoo, kept 90 days.</li>
-      <li>Discuss links only to records the asker may read, never to HR records. A CSV file is never public: Odoo protects it like any file shared in that conversation.</li>
+      <li>Discuss links only to records the asker may read in Odoo. A CSV file is never public: Odoo protects it like any file shared in that conversation.</li>
       <li>A copy of the database never takes over the outbound connection: it stays unpaired until you pair it again. Uninstalling removes the module&rsquo;s settings.</li>
     </ul>
     <!-- end 15.0: it-enforces -->
@@ -288,7 +288,6 @@
       <ul style="color: #7c2d12; padding-left: 18px; margin: 0; font-size: 15px;">
         <li>Installing this module on Odoo Online: use an Odoo API key there.</li>
         <li>Creating, changing or deleting your business records. Raw SQL.</li>
-        <li>HR questions over the bridge token: use the outbound connection for HR.</li>
       </ul>
     </div>
     <p style="text-align: right; margin: 12px 0 0; font-size: 13px;"><a href="#styd-menu" style="color: #64748b;">Back to the menu &uarr;</a></p>
@@ -298,6 +297,10 @@
   <section id="styd-changelog" style="padding: 44px 12px 8px;">
     <h2 style="font-size: 28px; font-weight: 800; color: #0b1b4d; margin: 0 0 14px;">Changelog</h2>
     <div style="padding: 18px 22px; border-radius: 14px; background-color: #f6f8fc;">
+      <h3 style="font-size: 16px; font-weight: 800; color: #0b1b4d; margin: 0;">0.13.2</h3>
+      <ul style="color: #475569; padding-left: 18px; margin: 4px 0 14px; font-size: 15px;">
+        <li>Texts updated to the rules of 0.13.1.</li>
+      </ul>
       <h3 style="font-size: 16px; font-weight: 800; color: #0b1b4d; margin: 0;">0.13.1</h3>
       <ul style="color: #475569; padding-left: 18px; margin: 4px 0 14px; font-size: 15px;">
         <li>HR: read as your Odoo user, like every app.</li>
@@ -369,7 +372,7 @@
       </div>
     </div>
     <p class="text-center" style="color: #94a3b8; font-size: 13px; margin: 16px 0 0;">
-      Module: styd_odoo_bridge &middot; Version: 15.0.0.13.1 &middot; Odoo: 15.0 &middot; License: LGPL-3
+      Module: styd_odoo_bridge &middot; Version: 15.0.0.13.2 &middot; Odoo: 15.0 &middot; License: LGPL-3
     </p>
   </section>
 

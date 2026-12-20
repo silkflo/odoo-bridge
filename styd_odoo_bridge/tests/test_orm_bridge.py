@@ -7,7 +7,7 @@ from odoo.tests.common import TransactionCase
 
 from odoo.addons.styd_odoo_bridge.models.bridge_orm import ORM_OWN_RIGHTS_MODELS, StydOrmError
 
-EXPECTED_MANIFEST_VERSION = "15.0.0.13.1"
+EXPECTED_MANIFEST_VERSION = "15.0.0.13.2"
 
 
 @tagged("post_install", "-at_install")
