@@ -77,7 +77,7 @@
                                     user's companies, and STYD applies its own copy of your team's rights: members linked to an
                                     Odoo user, their Sales, Accounting, Purchase and Inventory rights, their companies and the
                                     "own documents" rule of Sales. Odoo's access rights and record rules are not applied, except
-                                    to Sales Analysis, Purchase Analysis and vendor prices. An upgrade keeps this mode until you
+                                    to Sales Analysis, Purchase Analysis, vendor prices, HR and every model outside the usual business list (custom models included), which are always read as the reporting user. An upgrade keeps this mode until you
                                     choose one of the two modes below.</div>
                                 <div><strong>With the reporting user's own Odoo rights:</strong> every read runs as
                                     the reporting user; Odoo's access rights and record rules, yours included,
@@ -86,7 +86,6 @@
                                     the person who asks and runs as that person's Odoo user (an administrator's
                                     reads run as the reporting user). Reads that name nobody run as the reporting
                                     user. Needs "Only members of the STYD group".</div>
-                                <div>HR is never read over the bridge token, in any mode.</div>
                             </div>
                             <div class="alert alert-warning mt-2 mb-0" role="alert"
                                  id="styd_bridge_per_member_needs_group"
@@ -193,7 +192,7 @@
                         </setting>
                         <setting
                             string="Answer mentions in the channel"
-                            help="Off (default): a mention in a channel or group is answered in a direct message to the asker, with one line in the channel saying so. On: the answer is posted in the channel, readable by everyone in it; HR questions are then refused."
+                            help="Off (default): a mention in a channel or group is answered in a direct message to the asker, with one line in the channel saying so. On: the answer is posted in the channel, readable by everyone in it."
                             id="styd_discuss_answer_in_channel_setting"
                             invisible="not styd_discuss_enabled"
                         >

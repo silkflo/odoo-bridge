@@ -40,7 +40,7 @@ class ResConfigSettings(models.TransientModel):
         config_parameter=ICP_TOKEN_READ_MODE,
         help="Legacy (not recommended): answers read every allowed model in the reporting user's companies, and "
              "Speak To Your Database applies its own copy of your team's rights. Odoo's access rights and record "
-             "rules are not applied, except to Sales Analysis, Purchase Analysis and vendor prices. An upgrade keeps "
+             "rules are not applied, except to Sales Analysis, Purchase Analysis, vendor prices, HR and every model outside the usual business list (custom models included), which are always read as the reporting user. An upgrade keeps "
              "this mode until you choose another. "
              "With the reporting user's own Odoo rights: every read runs as the reporting user, so Odoo's "
              "access rights and record rules (your own rules included) decide what it may see. "
@@ -144,7 +144,7 @@ class ResConfigSettings(models.TransientModel):
         help="Off (default): a mention in a channel or group is answered in a direct message to the "
              "asker, and one line in the channel says so. On: the answer and its CSV files are posted in the "
              "channel and are visible to everyone who can open the channel (in a public channel, every "
-             "internal user), external members included (HR questions are then refused). When the "
+             "internal user), external members included. When the "
              "channel has a portal user, a guest or anyone who is not an internal user at answer time, "
              "the answer goes to the asker's direct message instead.",
     )
