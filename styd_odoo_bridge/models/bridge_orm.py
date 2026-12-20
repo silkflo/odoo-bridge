@@ -457,7 +457,7 @@ def filtered_readable(records):
 
 class _ServableModels:
     """0.13: ``model in servable`` for Discuss record links: the 0.12 allow-list, or any
-    installed model the bridge serves with the reader's own rights (never HR, never a
+    installed model the bridge serves with the reader's own rights (HR included since 0.13.1; never a
     model that holds secrets). The asker's own rights are checked afterwards."""
 
     def __init__(self, env):
@@ -512,7 +512,7 @@ class StydOdooBridgeOrm(models.AbstractModel):
         return bool(self.env.context.get(ORM_OWNER_RIGHTS_CTX))
 
     def _orm_token_path(self):
-        """True for a read of the HTTP token path (HR stays refused there in every mode)."""
+        """True for a read of the HTTP token path (0.12: HR stays refused there in every mode; 0.13.1: not when STYD reads with owner_v1)."""
         return bool(self.env.context.get(ORM_TOKEN_PATH_CTX))
 
     def _orm_hr_open(self):
