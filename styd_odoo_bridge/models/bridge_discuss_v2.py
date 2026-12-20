@@ -13,7 +13,7 @@ sanitizer keeps on 16 to 20), and builds the CSV files.
     ``&nbsp;``, ``style="width:42%"``, quotes left as text), so the stored
     message equals what was built.
   * Record links: ``/web#model=<m>&id=<id>&view_type=form``, only for a model of
-    the read allow-list (never HR), an id > 0, and a record the asker can read
+    a model the bridge serves (HR included since 0.13.1), an id > 0, and a record the asker can read
     (checked by the caller); anything else is its label as plain text.
   * "Open in STYD": the module's own hub origin + STYD's fixed web chat path +
     the pairing's workspace id + a thread id that matches STYD's id pattern.

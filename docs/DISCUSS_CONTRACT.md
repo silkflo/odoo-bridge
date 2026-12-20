@@ -564,10 +564,10 @@ the column that shows its value** (typically a `percent` column). Its header lab
 A record (a `records` item, a `{record}` span, a `record` cell) becomes a link **only if all of these hold**.
 Otherwise it is its `label` as plain text, with no error and no sign of which check failed.
 
-1. `model` is in the module's read allow-list (`ORM_MODEL_ALLOWLIST` in `models/bridge_orm.py`: the
-   models the read ops accept).
-2. `model` is **never HR**: none of `ORM_HR_MODELS`, not `account.analytic.line` (timesheets), nothing
-   starting with `hr.` or `resource.`. This holds in every conversation, direct messages included.
+1. `model` is a model the bridge serves: the read allow-list (`ORM_MODEL_ALLOWLIST` in `models/bridge_orm.py`)
+   or any other installed model that holds data and not only secrets (`_orm_any_refusal`). Since 0.13.1 that
+   includes HR and timesheet lines: what the asker may read in Odoo, the asker may be linked to (check 4).
+2. (No further model rule: there is no HR exception, in any conversation.)
 3. `id` is a JSON integer, 1 … 2³¹−1. `"8"`, `8.5`, `true` and `0` all fail.
 4. The record **exists**, and **the asker can read it**. The module checks this as the asker's own Odoo
    user, with their access rights, their record rules and all their companies: the same rights the reads
@@ -783,7 +783,7 @@ Screenshots of a sample answer on Odoo 16 and 18: `docs/discuss_v2_sample/`.
 2. Colour: build the description from the answer: the figure as a `headline`, the filter and period as a
    `muted` block (or `understood_as`), tables with `kind`s and at most 4 shown columns, ranking bars as a
    `bar` column (0 … 100) next to its `percent` column, records as `{model, id, label}` from the rows that
-   were read (never HR), `open_in_styd` with the conversation's thread id (the module shows it only in the
+   were read, `open_in_styd` with the conversation's thread id (the module shows it only in the
    asker's own chat with the assistant, §12.7), an optional `csv` export.
 3. Keep producing the v1 answer (§4) for modules without `discuss.v2`. A simple way is to keep a v1
    renderer of the same description: paragraphs as `text`, tables as `tables`.
