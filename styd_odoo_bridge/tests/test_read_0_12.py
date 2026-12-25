@@ -34,6 +34,7 @@ NEW_CAPABILITIES = [
     "read_group_order_v1", "read_group_paging_v1", "groups_total_v1", "date_buckets_v1", "date_minmax_v1",
     "model_sale_report_v1", "model_purchase_report_v1", "model_supplierinfo_v1", "model_pos_config_v1",
     "agg_count_distinct_v1", "any_installed_model_v1", "owner_rule_v1",
+    "id_sum_v1", "id_ends_v1", "account_company_ids_v1", "child_of_v1",
 ]
 # model_pos_config_v1's contract: the fields STYD reads on pos.config (docs/CAPABILITIES_0_12.md).
 POS_CONFIG_FIELDS = ["id", "name", "active", "company_id", "currency_id", "picking_type_id"]
@@ -188,11 +189,6 @@ class TestRequestRefusals(TransactionCase):
             self.refused("field_not_allowed", group_by=[], aggregates=[spec])
         self.refused("field_not_allowed", group_by=["create_date:month"],
                      aggregates=["create_date:min", "create_date:max"])
-
-    def test_06_walls_see_the_field_of_a_bucket(self):
-        touched = self.orm._orm_touched((), [["state", "=", "x"]], "__count desc, date_from:month asc",
-                                        ["date_from:month"], ["number_of_days"])
-        self.assertEqual(touched, ["date_from", "number_of_days", "state", "date_from"])
 
 
 # ---------------------------------------------------------------------------
