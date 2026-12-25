@@ -138,18 +138,20 @@ class TestAnyModelRules(TransactionCase):
                     if anym.SYSTEM_GROUP in anym.field_groups(field):
                         self.assertEqual(anym.hidden_kind(model, field), anym.HIDDEN_SECRET, fname)
 
-    def test_06_listed_models_keep_the_0_12_rule(self):
-        """The allow-listed models keep their 0.12 field rule: a read naming no field
-        returns exactly the 0.12 set, and no hidden marker ever appears there."""
+    def test_06_listed_models_without_rules(self):
+        """0.14: the allow-listed models follow the one list of secrets too. A read naming no
+        field returns every field of the 0.12 types but the secrets; a secret that is named
+        never refuses the read (it comes back as its marker)."""
         orm = self.orm
         meta = self.env["res.partner"].fields_get()
+        hidden = orm._orm_any_hidden("res.partner", meta)
         expected = [f for f, info in meta.items()
-                    if not orm._orm_is_listed_forbidden_field(f) and info.get("type") in ORM_RETURNABLE_FIELD_TYPES]
+                    if hidden.get(f) in (None, anym.HIDDEN_LAST4) and info.get("type") in ORM_RETURNABLE_FIELD_TYPES]
         self.assertEqual(orm._orm_validate_fields(meta, None, model="res.partner"), expected)
-        for name in ("signup_token", "access_token", "oauth_uid"):
+        for name in ("signup_token", "access_token"):
             if name in meta:
-                with self.assertRaises(StydOrmError):
-                    orm._orm_validate_fields(meta, [name], model="res.partner")
+                self.assertNotIn(name, expected)
+                self.assertEqual(orm._orm_validate_fields(meta, [name], model="res.partner"), [name])
 
     def test_07_discuss_links_follow_the_rule(self):
         servable = orm_servable_models(self.env)
@@ -577,7 +579,8 @@ class TestAnyModelSecrets(TransactionCase):
 @tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestOwnerRules(AnyModelCase, TransactionCase):
     """"rules": "owner_v1" on an allow-listed model (res.partner, with three custom fields):
-    the 0.13 field and value rules, the model's access mode unchanged. Without it: 0.12."""
+    the 0.13 field and value rules, the model's access mode unchanged. Without it: 0.12's
+    shapes, and since 0.14 the same secrets."""
 
     def setUp(self):
         super().setUp()
@@ -599,26 +602,29 @@ class TestOwnerRules(AnyModelCase, TransactionCase):
             args["rules"] = rules
         return self.member(self.reader, op, args)
 
-    def odoo_bank_name(self, user=None):
-        partner = self.partner.with_user(user) if user else self.partner.sudo()
-        return list(partner.read(["x_styd_bank_id"])[0]["x_styd_bank_id"])
-
     def no_leak(self, body):
         text = json.dumps(body)
         for leak in ("0961 2345", "fictional partner file", "ZmljdGlvbmFsIHBhcnRuZXI"):
             self.assertNotIn(leak, text)
 
-    def test_01_without_the_flag_0_12_rules(self):
-        """An older STYD sends no "rules": the allow-listed model answers as in 0.12."""
-        for fields in (["name", "x_styd_reset_note"], ["x_styd_file"], ["bank_ids"]):
-            status, body = self.read(fields)
-            self.assertEqual((status, body["error"]), (400, "field_not_allowed"), fields)
+    def test_01_without_the_flag(self):
+        """No "rules" sent: 0.12's shapes (a list of links is still not given), and 0.14's one
+        list of secrets: a name such as "reset" never refuses a read."""
+        status, body = self.read(["bank_ids"])
+        self.assertEqual((status, body["error"]), (400, "field_not_allowed"))
+        status, body = self.read(["name", "x_styd_reset_note", "x_styd_file"])
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["records"][0]["x_styd_reset_note"], "STYD reset note")
+        self.assertEqual(body["records"][0]["x_styd_file"]["hidden"], "file")
+        self.no_leak(body)
         status, body = self.read(["name", "x_styd_bank_id"])
         self.assertEqual(status, 200, body)
-        self.assertEqual(body["records"][0]["x_styd_bank_id"], self.odoo_bank_name(self.reader), "Odoo's own name")
+        self.assertEqual(body["records"][0]["x_styd_bank_id"], [self.bank.id, "****6769"], "by its last 4")
         # A read naming no field (sudo path: a plain user may not read every field of a contact).
         default = _as_json(self.http_orm()._orm_search_read("res.partner", domain=self.domain))
-        self.assertNotIn("x_styd_reset_note", default["records"][0], "0.12: the old name rule")
+        self.assertEqual(default["records"][0]["x_styd_reset_note"], "STYD reset note")
+        self.assertNotIn("x_styd_file", default["records"][0])
+        self.assertNotIn("signup_token", default["records"][0])
         # "rules": null is no flag at all: the same answer, byte for byte.
         args = {"model": "res.partner", "fields": ["name", "x_styd_bank_id"], "domain": self.domain}
         status, plain = self.member(self.reader, "orm.search_read", args)
@@ -650,7 +656,7 @@ class TestOwnerRules(AnyModelCase, TransactionCase):
                                  domain=self.domain + [["x_styd_reset_note", "=", "STYD reset note"]])
         self.assertEqual((status, body["count"]), (200, 1), body)
         status, body = self.read(["name"], domain=[["x_styd_reset_note", "=", "STYD reset note"]])
-        self.assertEqual((status, body["error"]), (400, "field_not_allowed"))
+        self.assertEqual((status, body["count"]), (200, 1), body)
 
     def test_03_owner_rules_on_the_sudo_path_keep_sudo(self):
         """The HTTP routes' sudo read stays sudo on an allow-listed model; only the field
@@ -663,29 +669,29 @@ class TestOwnerRules(AnyModelCase, TransactionCase):
         self.assertEqual(rows["records"][0]["x_styd_bank_id"], [self.bank.id, "****6769"])
         self.no_leak(rows)
         rows = _as_json(orm._orm_search_read("res.partner", fields=["name", "x_styd_bank_id"], domain=self.domain))
-        self.assertEqual(rows["records"][0]["x_styd_bank_id"], self.odoo_bank_name(), "0.12: Odoo's own name")
-        with self.assertRaises(StydOrmError):
-            orm._orm_search_read("res.partner", **args)
+        self.assertEqual(rows["records"][0]["x_styd_bank_id"], [self.bank.id, "****6769"])
+        rows = _as_json(orm._orm_search_read("res.partner", **args))
+        self.assertEqual(rows["records"][0]["x_styd_reset_note"], "STYD reset note")
 
     def test_04_read_group_names(self):
         group_args = {"group_by": ["x_styd_bank_id"]}
         status, body = self.read(None, op="orm.read_group", **group_args)
         self.assertEqual(status, 200, body)
-        self.assertEqual(body["groups"][0]["x_styd_bank_id"], self.odoo_bank_name(self.reader))
+        self.assertEqual(body["groups"][0]["x_styd_bank_id"], [self.bank.id, "****6769"])
         status, body = self.read(None, op="orm.read_group", rules="owner_v1", **group_args)
         self.assertEqual(status, 200, body)
         self.assertEqual(body["groups"][0]["x_styd_bank_id"], [self.bank.id, "****6769"])
         self.no_leak(body)
         status, body = self.read(None, op="orm.read_group", group_by=["x_styd_reset_note"])
-        self.assertEqual((status, body["error"]), (400, "field_not_allowed"))
+        self.assertEqual((status, body["groups"][0]["x_styd_reset_note"]), (200, "STYD reset note"))
         status, body = self.read(None, op="orm.read_group", rules="owner_v1", group_by=["x_styd_reset_note"])
         self.assertEqual((status, body["groups"][0]["x_styd_reset_note"]), (200, "STYD reset note"))
 
     def test_05_fields(self):
         status, body = self.member(self.reader, "orm.fields", {"model": "res.partner"})
-        names = {f["name"] for f in body["fields"]}
-        self.assertNotIn("x_styd_reset_note", names)
-        self.assertFalse(any("hidden" in f for f in body["fields"]), "0.12's description, unchanged")
+        described = {f["name"]: f for f in body["fields"]}
+        self.assertNotIn("hidden", described["x_styd_reset_note"])
+        self.assertEqual(described["x_styd_file"]["hidden"], "file", "0.14: listed, and said")
         status, body = self.member(self.reader, "orm.fields", {"model": "res.partner", "rules": "owner_v1"})
         self.assertEqual(status, 200, body)
         described = {f["name"]: f for f in body["fields"]}
@@ -759,7 +765,8 @@ class TestAnyModelHttp(HttpCase):
         partner = self.env.ref("base.user_admin").partner_id
         args = {"model": "res.partner", "fields": ["name", "avatar_128"], "domain": [["id", "=", partner.id]]}
         status, body = self.call("/styd_bridge/v1/search-read", args)
-        self.assertEqual((status, body["error"]), (400, "field_not_allowed"))
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["records"][0]["avatar_128"]["hidden"], "file", "0.14: said, never a refusal")
         status, body = self.call("/styd_bridge/v1/search-read", dict(args, rules="owner_v1"))
         self.assertEqual((status, body["access_mode"]), (200, "sudo_company_scoped"), body)
         self.assertEqual(body["records"][0]["avatar_128"]["hidden"], "file")
