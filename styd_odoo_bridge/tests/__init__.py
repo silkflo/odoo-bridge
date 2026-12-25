@@ -35,4 +35,5 @@ from . import test_steady_channel_0_12_4
 from . import test_count_distinct_0_12_5
 from . import test_any_model_0_13
 from . import test_field_names_0_14
+from . import test_odoo_decides_0_14
 from . import test_scene_0_14

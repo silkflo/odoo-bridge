@@ -237,20 +237,24 @@ class TestTokenModesOrm(TokenModesCase, TransactionCase):
         sudo_rows = orm._orm_search_read("sale.order", domain=self.sale_domain_json, fields=["user_id"])
         self.assertEqual(sudo_rows["count"], 3, "sudo mode: unchanged")
 
-    def test_02_hr_stays_refused_on_the_token_path(self):
+    def test_02_hr_as_the_reporting_user_on_the_token_path(self):
+        """0.14: with or without "rules", never as the superuser; the 0.12 models list
+        (without "installed") still names no HR model on these routes."""
         self.set_owner(self.manager)
         orm = self.orm()
-        for kwargs in ({}, {"owner_rights": True}, {"member_rights": True, "token_path": True}):
-            for model in sorted(ORM_HR_MODELS):
-                with self.assertRaises(StydOrmError, msg=(model, kwargs)) as ctx:
-                    orm._orm_search_read(model, fields=["id"], **kwargs)
-                self.assertEqual(ctx.exception.code, "model_not_allowed")
+        for kwargs in ({}, {"owner_rights": True}):
+            for model in sorted(ORM_HR_MODELS | {"account.analytic.line"}):
+                if model not in self.env:
+                    continue
+                shown = self.odoo_ids(self.manager, model, [])
+                try:
+                    count = orm._orm_search_read(model, fields=["id"], **kwargs)["count"]
+                except (AccessError, StydOrmError) as exc:
+                    self.assertIsNone(shown, (model, kwargs, exc))
+                    continue
+                self.assertEqual(count, len(shown or ()), (model, kwargs))
             listed = {m["model"] for m in orm._orm_list_models(**kwargs)}
             self.assertFalse(listed & ORM_HR_MODELS, kwargs)
-        if "account.analytic.line" in self.env:
-            with self.assertRaises(StydOrmError) as ctx:
-                orm._orm_search_read("account.analytic.line", fields=["id"], member_rights=True, token_path=True)
-            self.assertEqual(ctx.exception.code, "model_not_allowed", "timesheet lines too")
 
     def test_03_member_rights_on_the_token_path(self):
         env = api.Environment(self.cr, self.rep_a.id, ex.member_context(self.rep_a))
@@ -467,9 +471,10 @@ class TestTokenModesHttp(TokenModesCase, HttpCase):
         self.assertRefused(self.call(SEARCH_READ, {"model": "sale.order", "fields": ["name"],
                                                    "company_ids": [self.other_company.id]}),
                            400, "company_invalid")
-        for model in ("hr.employee.public", "hr.leave"):
-            self.assertRefused(self.call(SEARCH_READ, {"model": model, "fields": ["id"]}), 400, "model_not_allowed")
-        self.assertRefused(self.call("/styd_bridge/v1/models/hr.employee.public/fields"), 400, "model_not_allowed")
+        if "hr.employee.public" in self.env:  # 0.14: read as the reporting user, like every model
+            status, body = self.call(SEARCH_READ, {"model": "hr.employee.public", "fields": ["id"]})
+            self.assertEqual((status, body["access_mode"]), (200, "owner_rights"), body)
+            self.assertEqual(self.call("/styd_bridge/v1/models/hr.employee.public/fields")[0], 200)
 
     def test_13_unusable_reporting_users(self):
         archived = self.new_user("archived", [self.env.ref("base.group_user")])
@@ -587,8 +592,9 @@ class TestTokenModesHttp(TokenModesCase, HttpCase):
         status, body = self.call("/styd_bridge/v1/models", member=self.rep_a)
         self.assertEqual((status, body["access_mode"]), (200, "member_rights"))
         self.assertFalse({m["model"] for m in body["models"]} & ORM_HR_MODELS, "HR is never listed here")
-        self.assertRefused(self.call(SEARCH_READ, {"model": "hr.employee.public", "fields": ["id"]},
-                                     member=self.rep_a), 400, "model_not_allowed")
+        if "hr.employee.public" in self.env:
+            status, body = self.call(SEARCH_READ, {"model": "hr.employee.public", "fields": ["id"]}, member=self.rep_a)
+            self.assertEqual((status, body["access_mode"]), (200, "member_rights"), body)
         self.assertRefused(self.call(SEARCH_READ, {"model": "sale.order", "fields": ["name"],
                                                    "company_ids": [self.other_company.id]}, member=self.rep_a),
                            400, "company_invalid")

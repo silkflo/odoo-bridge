@@ -365,12 +365,17 @@ class StydOdooBridgePairing(models.Model):
         self._wake_neutralized_jobs()
 
     def _wake_neutralized_jobs(self):
-        """0.14: Odoo switches every scheduled job off in a neutralized copy. Somebody has just
-        paired this copy: the Bridge's own two jobs (the channel's keeper, the Discuss assistant)
-        are switched on again, and only those two. Only here, after a person's action: a copy
-        that nobody pairs never speaks to STYD by itself. On an ordinary database a job an
-        administrator switched off stays off. Never raises. Returns the jobs switched on."""
+        """0.14: Odoo switches every scheduled job off in a neutralized copy, and they stay off,
+        as on Odoo 16 to 19. One reason to do otherwise, on Odoo 20 only: the job simulation, whose
+        class works on such a copy and needs the line to stay up. Where it is installed and
+        somebody has just paired the copy, the Bridge's own two jobs (the channel's keeper, the
+        Discuss assistant) are switched on again, and only those two. Never without a person's
+        action. On an ordinary database a job an administrator switched off stays off. Never
+        raises. Returns the jobs switched on."""
+        from . import bridge_scene as scene_mod
         woken = self.env["ir.cron"].sudo()
+        if scene_mod.CARRIER not in self.env:
+            return woken
         icp = self.env["ir.config_parameter"].sudo()
         # (``get_bool`` since Odoo 20.)
         neutralized = icp.get_bool("database.is_neutralized") if hasattr(icp, "get_bool") \

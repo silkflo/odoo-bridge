@@ -418,10 +418,12 @@ class TestSceneAnswer(SceneCase):
 
 @tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestNeutralizedJobs(SceneCase):
-    """B7: a neutralized copy that somebody pairs wakes the Bridge's own two jobs, and only those two."""
+    """B7: with the simulation installed, a neutralized copy that somebody pairs wakes the
+    Bridge's own two jobs, and only those two. Without it, as on Odoo 16 to 19: nothing wakes."""
 
     def setUp(self):
         super().setUp()
+        self.simulation()
         self.jobs = self.env["ir.cron"].sudo()
         for xmlid in ("ir_cron_styd_bridge_channel_keeper", "ir_cron_styd_discuss"):
             self.jobs |= self.env.ref("styd_odoo_bridge." + xmlid)
@@ -460,3 +462,10 @@ class TestNeutralizedJobs(SceneCase):
             self.neutral(value)
             self.make_pairing(state="waiting_approval", label=str(value)).sudo()._approve(self.admin.id, "page")
             self.assertEqual(self.awake(), (self.jobs.browse(), self.others.browse()))
+
+    def test_04_without_the_simulation_as_on_16_to_19(self):
+        self.neutral("True")
+        self.patch(scene_mod, "CARRIER", "styd_training.not_installed")
+        for how in ("page", "discuss", "auto"):
+            self.make_pairing(state="waiting_approval", label=how).sudo()._approve(self.admin.id, how)
+            self.assertEqual(self.awake(), (self.jobs.browse(), self.others.browse()), how)
