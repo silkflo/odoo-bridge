@@ -447,8 +447,8 @@ class TestTokenModesHttp(TokenModesCase, HttpCase):
                         set(self.env["res.partner"].with_user(self.rep_a).fields_get()))
         hidden = [f for f in hidden if self.env["res.partner"]._fields[f].type in ("monetary", "float", "char",
                                                                                      "integer", "boolean")]
-        # Odoo 15 hides the signup fields too: the read refuses those in every mode.
-        hidden = [f for f in hidden if not any(s in f for s in bridge_orm.ORM_FORBIDDEN_FIELD_SUBSTRINGS)]
+        # Odoo 15 hides the signup fields too: those are secrets, a marker in every mode.
+        hidden = [f for f in hidden if not self.env["styd.odoo.bridge.orm"]._orm_refused_name("res.partner", f)]
         if hidden:
             self.assertRefused(self.call(SEARCH_READ, {"model": "res.partner", "fields": ["name", hidden[0]]}),
                                400, "field_not_allowed")

@@ -296,17 +296,6 @@ ORM_TIMESHEET_FIELDS = (
 )
 # Same shape as ORM_HR_COMPANY_SCOPE: the employees of the companies, and the line's company.
 ORM_TIMESHEET_COMPANY_SCOPE = ("employees", "company_id")
-# A field is forbidden if its lowercased name CONTAINS any of these substrings.
-ORM_FORBIDDEN_FIELD_SUBSTRINGS = (
-    "password", "passwd", "token", "api_key", "secret", "oauth",
-    "reset", "signup", "private_key", "access_token", "refresh_token",
-)
-
-# "auth" is treated as a credential hint (see _orm_is_listed_forbidden_field) EXCEPT
-# when it appears only inside these benign English word stems -- so genuinely
-# useful fields such as author_id / authorized_transaction_ids / authority_id
-# are NOT blocked, while auth / auth_token / reauth_* still are.
-ORM_AUTH_SAFE_WORD_STEMS = ("author", "authoriz", "authentic", "authority")
 
 # Domain leaf operators allowed for the MVP. Anything else is rejected.
 ORM_ALLOWED_DOMAIN_OPERATORS = frozenset({
@@ -500,8 +489,6 @@ class StydOdooBridgeOrm(models.AbstractModel):
 
     ACCESS_MODE = ORM_ACCESS_MODE
     MODEL_ALLOWLIST = ORM_MODEL_ALLOWLIST
-    FORBIDDEN_FIELD_SUBSTRINGS = ORM_FORBIDDEN_FIELD_SUBSTRINGS
-    AUTH_SAFE_WORD_STEMS = ORM_AUTH_SAFE_WORD_STEMS
     ALLOWED_DOMAIN_OPERATORS = ORM_ALLOWED_DOMAIN_OPERATORS
     RETURNABLE_FIELD_TYPES = ORM_RETURNABLE_FIELD_TYPES
     GROUPABLE_FIELD_TYPES = ORM_GROUPABLE_FIELD_TYPES
@@ -707,28 +694,21 @@ class StydOdooBridgeOrm(models.AbstractModel):
         return anym.is_secret_name(name)
 
     def _orm_refused_name(self, model, name):
-        """A field a read may not filter, order, group or sum by: the 0.12 rule on the
-        allow-listed models (unchanged), any hidden field (secret, code, bank number, file,
-        HR) on the others."""
-        if not self._orm_new_rules(model):
-            return self._orm_is_listed_forbidden_field(name)
-        field = self.env[model]._fields.get(name) if model in self.env else None
-        return field is None or bool(self._orm_hidden_kind(model, field))
+        """A field a read may not filter, order, group or sum by: any hidden field (secret,
+        code, bank number, file), whoever asks, with or without "rules" (0.14: one list,
+        bridge_orm_any.hidden_kind; before, a word such as "reset" or "token" in the name
+        refused the whole read)."""
+        field = self.env[model]._fields.get(name) if model and model in self.env else None
+        if field is None:  # (a name of no field here: only the lists can speak)
+            return anym.is_listed_secret(model, name)
+        return bool(self._orm_hidden_kind(model, field))
 
-    def _orm_is_listed_forbidden_field(self, name):
-        """The 0.12 rule of the allow-listed models, kept as it was so their answers do
-        not move: a name CONTAINING any of FORBIDDEN_FIELD_SUBSTRINGS, or "auth" outside
-        the benign stems."""
-        low = (name or "").lower()
-        if any(bad in low for bad in self.FORBIDDEN_FIELD_SUBSTRINGS):
-            return True
-        if "auth" in low:
-            residue = low
-            for stem in self.AUTH_SAFE_WORD_STEMS:
-                residue = residue.replace(stem, "")
-            if "auth" in residue:
-                return True
-        return False
+    def _orm_is_bank_text_filter(self, info, value):
+        """A bank account link filtered by text: Odoo would look the text up in the account
+        numbers, so it would tell a number that is shown by its last 4 only."""
+        if info.get("relation") != anym.BANK_MODEL:
+            return False
+        return any(isinstance(v, str) for v in (value if isinstance(value, (list, tuple)) else [value]))
 
     def _orm_scope_companies(self):
         if self._orm_member_rights():
@@ -913,11 +893,17 @@ class StydOdooBridgeOrm(models.AbstractModel):
     def _orm_is_returned_m2m(self, model, field, info):
         return bool(model) and ORM_RETURNED_M2M.get(model) == field and info.get("type") == "many2many"
 
-    def _orm_validate_fields(self, meta, fields, model=None):
+    def _orm_validate_fields(self, meta, fields, model=None, hidden=None):
+        """The fields of a read without "rules": "owner_v1". ``hidden`` ({field: why}, see
+        _orm_any_hidden): a hidden field that is named comes back as its marker and never
+        refuses the read; none named, only the ones shown by their last 4 are given."""
+        if hidden is None:
+            hidden = {f: anym.HIDDEN_SECRET for f in (fields if isinstance(fields, list) and fields else meta)
+                      if isinstance(f, str) and f in meta and self._orm_refused_name(model, f)}
         if not fields:
             return [
                 fname for fname, info in meta.items()
-                if not self._orm_refused_name(model, fname)
+                if hidden.get(fname) in (None, anym.HIDDEN_LAST4)
                 and info.get("type") in self.RETURNABLE_FIELD_TYPES
             ]
         if not isinstance(fields, list):
@@ -926,9 +912,9 @@ class StydOdooBridgeOrm(models.AbstractModel):
         for fname in fields:
             if not isinstance(fname, str) or "." in fname:
                 raise StydOrmError("field_not_allowed", "Invalid field name.")
-            if fname not in meta or self._orm_refused_name(model, fname):
+            if fname not in meta:
                 raise StydOrmError("field_not_allowed", "Field not allowed: %s." % _short(fname))
-            if meta[fname].get("type") not in self.RETURNABLE_FIELD_TYPES \
+            if not hidden.get(fname) and meta[fname].get("type") not in self.RETURNABLE_FIELD_TYPES \
                     and not self._orm_is_returned_m2m(model, fname, meta[fname]):
                 raise StydOrmError("field_not_allowed", "Field type not returnable: %s." % _short(fname))
             safe.append(fname)
@@ -970,7 +956,8 @@ class StydOdooBridgeOrm(models.AbstractModel):
                 raise StydOrmError("domain_invalid", "Too many domain clauses.")
             if not isinstance(field, str) or "." in field:
                 raise StydOrmError("field_not_allowed", "Invalid or relational domain field.")
-            if field not in meta or self._orm_refused_name(model, field):
+            if field not in meta or self._orm_refused_name(model, field) \
+                    or self._orm_is_bank_text_filter(meta[field], value):
                 raise StydOrmError("field_not_allowed", "Domain field not allowed: %s." % _short(field))
             if meta[field].get("type") not in self.RETURNABLE_FIELD_TYPES \
                     and not self._orm_is_assignee_filter(model, field, meta[field], operator, value) \
@@ -1416,15 +1403,14 @@ class StydOdooBridgeOrm(models.AbstractModel):
         self._orm_check_read_access(model)  # (0.12, without "rules": "owner_v1")
         meta = model.fields_get()
         hr_allowed = ORM_HR_FIELDS.get(model_name)
+        hidden = self._orm_any_hidden(model_name, meta)
         out = []
         for fname in sorted(meta):
-            if self._orm_is_listed_forbidden_field(fname):
-                continue
             if hr_allowed is not None and fname not in hr_allowed:
                 continue  # only the wall's fields are described
             info = meta[fname]
             ftype = info.get("type")
-            out.append({
+            entry = {
                 "name": fname,
                 "string": info.get("string"),
                 "help": info.get("help") or None,
@@ -1435,9 +1421,12 @@ class StydOdooBridgeOrm(models.AbstractModel):
                 "readonly": bool(info.get("readonly")),
                 "store": bool(info.get("store")),
                 "searchable": bool(info.get("searchable")),
-                "groupable": bool(info.get("store")) and ftype in self.GROUPABLE_FIELD_TYPES,
+                "groupable": bool(info.get("store")) and ftype in self.GROUPABLE_FIELD_TYPES and fname not in hidden,
                 "selection": info.get("selection") if ftype == "selection" else None,
-            })
+            }
+            if fname in hidden:  # 0.14: listed and said, never silently missing
+                entry["hidden"] = hidden[fname]
+            out.append(entry)
         return out
 
     def _orm_search_read(self, model, domain=None, fields=None, limit=None, offset=None, order=None,
@@ -1455,11 +1444,11 @@ class StydOdooBridgeOrm(models.AbstractModel):
 
         self._orm_hr_require_named(model, fields)
         owner_rules = self._orm_owner_rules(model)
+        hidden = self._orm_any_hidden(model, meta)
         if owner_rules:  # 0.13 rules, this model's access mode (sudo or own rights) unchanged
-            hidden = self._orm_any_hidden(model, meta)
             safe_fields = self._orm_any_fields(meta, fields, hidden, base._fields)
         else:
-            safe_fields = self._orm_validate_fields(meta, fields, model=model)
+            safe_fields = self._orm_validate_fields(meta, fields, model=model, hidden=hidden)
         valid_domain = self._orm_validate_domain(meta, domain, model=model)
         if owner_rules:  # 0.13.1: no wall; a timesheet read as the asking Odoo user
             timesheet = False
@@ -1486,14 +1475,16 @@ class StydOdooBridgeOrm(models.AbstractModel):
             records = self._orm_localize_records(
                 meta, records, [f for f in safe_fields if f not in hidden], resolved_tz)
         else:
+            plain_fields = [f for f in safe_fields if f not in hidden]
             records = scoped.search_read(
                 domain=final_domain,
-                fields=safe_fields,
+                fields=plain_fields or ["id"],  # (none left: never "every field")
                 offset=resolved_offset,
                 limit=resolved_limit,
                 order=valid_order,
             )
-            records = self._orm_localize_records(meta, records, safe_fields, resolved_tz)
+            records = self._orm_localize_records(meta, records, plain_fields, resolved_tz)
+            self._orm_mark_hidden(scoped, meta, records, safe_fields, hidden)
         total = scoped.search_count(final_domain)
         result = {
             "records": records,
@@ -1567,7 +1558,12 @@ class StydOdooBridgeOrm(models.AbstractModel):
             if resolved_tz:
                 clean["ranges"] = self._orm_group_ranges(meta, raw, valid_group_by, resolved_tz)
             groups.append(clean)
-        if self._orm_owner_rules(model):
+        if not self._orm_owner_rules(model):
+            # (0.14: a bank account is named by its last 4 here too.)
+            self._orm_any_group_names(
+                scoped, meta, [gb for gb in valid_group_by
+                               if (meta.get(gb) or {}).get("relation") == anym.BANK_MODEL], groups)
+        else:
             # 0.13 rules: groups named as the read's own env names them, bank accounts by their last 4.
             self._orm_any_group_names(scoped, meta, valid_group_by, groups)
 
@@ -1700,6 +1696,8 @@ class StydOdooBridgeOrm(models.AbstractModel):
                 else:
                     ids.update((value or [])[:anym.X2MANY_MAX])
         names = {rel: self._orm_any_names(records.env, rel, ids) for rel, ids in wanted.items()}
+        bank_names = self._orm_any_names(records.env, anym.BANK_MODEL, records.ids) \
+            if hidden.get("display_name") == anym.HIDDEN_LAST4 and "display_name" in read_fields else {}
         out = []
         for row in rows:
             record = {"id": row["id"]}
@@ -1708,7 +1706,7 @@ class StydOdooBridgeOrm(models.AbstractModel):
                 kind = hidden.get(fname)
                 value = row.get(fname)
                 if kind == anym.HIDDEN_LAST4:
-                    record[fname] = anym.last4(value)
+                    record[fname] = bank_names.get(row["id"]) if fname == "display_name" else anym.last4(value)
                 elif kind == anym.HIDDEN_FILE:
                     record[fname] = anym.marker(anym.HIDDEN_FILE, size=anym.file_size(value)) if value else False
                 elif kind:
@@ -1724,6 +1722,26 @@ class StydOdooBridgeOrm(models.AbstractModel):
                     record[fname] = value
             out.append(record)
         return out
+
+    def _orm_mark_hidden(self, scoped, meta, rows, out_fields, hidden):
+        """0.14, a read without "rules": the hidden fields it named, put in its rows as in any
+        other read (a marker, the last 4 of a bank number, a file's size), and the bank
+        accounts it links to named by their last 4. Never the value."""
+        ids = [row["id"] for row in rows]
+        masked = [f for f in out_fields if f in hidden]
+        if ids and masked:
+            marked = {r["id"]: r for r in self._orm_any_rows(scoped.browse(ids), meta, masked, hidden)}
+            for row in rows:
+                for fname in masked:
+                    row[fname] = marked.get(row["id"], {}).get(fname, anym.marker(hidden[fname]))
+        for fname in out_fields:
+            if fname in hidden or meta[fname].get("type") != "many2one" \
+                    or meta[fname].get("relation") != anym.BANK_MODEL:
+                continue
+            names = self._orm_any_names(scoped.env, anym.BANK_MODEL, {r[fname][0] for r in rows if r.get(fname)})
+            for row in rows:
+                if row.get(fname):
+                    row[fname] = (row[fname][0], names.get(row[fname][0]))
 
     def _orm_any_read(self, reader, read_fields, hidden):
         """``reader.read(read_fields)``. 0.13.1: when Odoo refuses a field (AccessError), the
