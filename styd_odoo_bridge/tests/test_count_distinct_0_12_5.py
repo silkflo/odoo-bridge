@@ -108,7 +108,7 @@ class TestCountDistinctRequests(TransactionCase):
         self.assertIn("agg_count_distinct_v1", ORM_READ_CAPABILITIES)
         payload = self.env["styd.odoo.bridge.service"]._build_health_payload()
         self.assertIn("agg_count_distinct_v1", payload["supported_features"])
-        self.assertEqual(payload["module_version"], "0.13.2")
+        self.assertEqual(payload["module_version"], "0.14.0")
         self.assertEqual(ORM_COUNT_DISTINCT_FIELD_TYPES, ALLOWED_TYPES)
 
     def test_02_allowed_on_a_stored_field_of_each_type(self):
@@ -143,7 +143,9 @@ class TestCountDistinctRequests(TransactionCase):
         for fname, ftypes in (("child_ids", ("one2many",)), ("category_id", ("many2many",)),
                               ("image_1920", ("binary",)), ("comment", ("html", "text")), ("tz_offset", ("char",))):
             self.assertIn(meta[fname]["type"], ftypes, fname)
-            self.refused(NOT_STORED_OR_TYPE % fname, group_by=[], aggregates=["%s:count_distinct" % fname])
+            # (0.14: a file is answered as an Odoo link, so it is refused before its type is looked at)
+            message = "Aggregate field not allowed: %s." if fname == "image_1920" else NOT_STORED_OR_TYPE
+            self.refused(message % fname, group_by=[], aggregates=["%s:count_distinct" % fname])
         self.assertFalse(meta["tz_offset"].get("store"), "a computed field that is not stored")
         # Related paths, unknown fields: refused as every other aggregate.
         for fname in ("parent_id.name", "parent_id.city", "no_such_field"):
@@ -151,13 +153,13 @@ class TestCountDistinctRequests(TransactionCase):
                          aggregates=["%s:count_distinct" % fname])
 
     def test_05_forbidden_fields_are_refused(self):
-        """A field whose name the read policy forbids (_orm_is_listed_forbidden_field) is refused,
-        whatever its type, exactly as for sum / avg / min / max."""
-        names = ("access_token", "signup_type", "signup_token", "password", "api_key_id", "oauth_uid",
+        """A secret (bridge_orm_any's list, 0.14) is refused, whatever its type, exactly as for
+        sum / avg / min / max."""
+        names = ("access_token", "signup_token", "password", "api_key_id", "oauth_access_token",
                  "totp_secret", "reset_password_url", "x_private_key")
         meta = {name: {"type": "char", "store": True} for name in names}
         for name in names:
-            self.assertTrue(self.orm._orm_is_listed_forbidden_field(name), name)
+            self.assertTrue(self.orm._orm_refused_name(None, name), name)
             with self.assertRaises(StydOrmError) as ctx:
                 self.orm._orm_validate_aggregates(meta, ["%s:count_distinct" % name])
             self.assertEqual(ctx.exception.message, "Aggregate field not allowed: %s." % name)
@@ -415,7 +417,7 @@ class TestCountDistinctSales(ApiKeyReference, TransactionCase):
         meta = self.env["sale.order"].fields_get()
         for fname, ftype, message in (
                 ("order_line", "one2many", NOT_STORED_OR_TYPE % "order_line"),
-                ("signature", "binary", NOT_STORED_OR_TYPE % "signature"),
+                ("signature", "binary", "Aggregate field not allowed: signature."),
                 ("access_token", "char", "Aggregate field not allowed: access_token.")):
             self.assertEqual(meta[fname]["type"], ftype, fname)
             args = {"domain": self.domain, "group_by": [], "aggregates": ["%s:count_distinct" % fname]}

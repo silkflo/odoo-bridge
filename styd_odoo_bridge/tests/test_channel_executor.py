@@ -128,7 +128,7 @@ class TestChannelExecutor(ChannelCase):
         self.assertEqual(set(out["body"]), {"ok", "error", "detail"})
         out = self.run_op("orm.fields", args={"model": ["res.partner"]})
         self.assertEqual((out["status"], out["body"]["error"]), (400, "model_not_allowed"))
-        out = self.run_op("orm.search_read", args={"model": "res.partner", "fields": ["signup_token"]})
+        out = self.run_op("orm.search_read", args={"model": "res.partner", "fields": ["no_such_field"]})
         self.assertEqual((out["status"], out["body"]["error"]), (400, "field_not_allowed"))
         out = self.run_op("orm.search_read", args={"model": "res.partner", "limit": 999})
         self.assertEqual((out["status"], out["body"]["error"]), (400, "limit_exceeded"))
