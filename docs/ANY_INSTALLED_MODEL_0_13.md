@@ -11,7 +11,7 @@ Odoo can be asked through STYD; only secrets stay hidden. 0.13.1 applies it to H
 | Model | 0.13 |
 |---|---|
 | The 0.12 allow-list (`ORM_MODEL_ALLOWLIST`) | same access as 0.12 (sudo on the token path's legacy mode, the member over the channel, the read modes of 0.12). Field rules: **without** `"rules": "owner_v1"`, 0.12's, but for the field names (0.14, section 5; an older STYD); **with** it, the 0.13 rules of sections 2 and 3 ([section 1b](#1b-the-owners-rule-on-the-allow-listed-models-owner_rule_v1)). |
-| The 0.12 HR list (`ORM_HR_FIELDS`) and timesheet lines | **with** `"rules": "owner_v1"` (0.13.1): read like any installed model, as the asking Odoo user, every field Odoo lets that user read ([section 1c](#1c-hr-0131)). **Without** it: 0.12's answers (member-only over the channel, its field list). |
+| The 0.12 HR list (`ORM_HR_MODELS`) and timesheet lines | read like any installed model, as the asking Odoo user, every field Odoo lets that user read ([section 1c](#1c-hr-0131)). 0.14: with or without `"rules": "owner_v1"` (0.13.1: only with it). |
 | Any other installed model (custom modules, Studio `x_` models, any Odoo app; 0.13.1: HR too, `hr.employee`, `hr.contract`, `hr.version`, `resource.calendar`...) | readable, **never with sudo**: as the asking member over the channel; as the reporting user on the HTTP token path, whatever its read mode. Odoo's access rights, record rules and field groups decide. |
 | Still refused (`model_not_allowed`) | models that only hold secrets (`ir.config_parameter`, `res.users.apikeys`, `auth_totp.device`, `certificate.key`), this module's own models (`styd.*`), abstract models and wizards (transient). |
 | Not installed | `model_not_installed` (also for a name that is no model at all). |
@@ -39,14 +39,14 @@ last 4 (bank account names in relations too), files as `{"hidden": "file", "size
 `oauth`, `auth`...) and its refusal of text, file and relation fields are gone for that request.
 
 What does not change with it: who reads (sudo where 0.12 reads with sudo, the member's or the reporting user's
-own rights elsewhere, the read mode of the token), the company scoping, and 0.12's `access_denied`. 0.13.1: no
+own rights elsewhere, the read mode of the token), the companies (0.14: section 6), and 0.12's `access_denied`. 0.13.1: no
 wall either (section 1c): timesheet lines and their amounts are read as the asking Odoo user, never sudo. Another value of `rules`:
 `rules_invalid` (400). No `rules`, or `null`: 0.12's answer, but for the field names (0.14, section 5). Models outside the allow-list always
 get the 0.13 rules, with or without it.
 
 ## 1c. HR (0.13.1)
 
-With `"rules": "owner_v1"`, HR is read like every installed app: as the asking Odoo user (the member over the
+With `"rules": "owner_v1"`, and since 0.14 without it too, HR is read like every installed app: as the asking Odoo user (the member over the
 channel, the reporting user on the HTTP routes, never sudo), with every field and record Odoo gives that user.
 
 - The 0.12 HR models (`hr.employee.public`, `hr.leave`, `hr.attendance`, ...) leave their walled field lists;
@@ -58,7 +58,8 @@ channel, the reporting user on the HTTP routes, never sudo), with every field an
 - Timesheet lines: no field list and no "journal items only" rule for the amount; read as the asking user.
 - Discuss: HR is answered in any conversation, and record links may point to HR records (the asker's rights
   decide which are linked).
-- Secrets stay hidden as everywhere (section 3). Without the flag, the 0.12 HR list answers as in 0.12.
+- Secrets stay hidden as everywhere (section 3).
+- `orm.models` / `GET /models` without `"installed": true`: the list of 0.12, unchanged (no HR model on the token path).
 
 `orm.models` / `GET /models` answer the 0.12 list as before. With `installed: true` (channel args) or
 `?installed=1` (HTTP), every other model above follows, each `allowed` when the reading user may read it.
@@ -141,7 +142,8 @@ name held a word such as `reset`, `token`, `oauth` or `auth`. That name rule is 
   fields as Odoo reads them. No field named: the hidden ones are not in the answer. `/fields` and `orm.fields` list a
   hidden field with `"hidden": "<why>"` and `"groupable": false`, without `rules` too.
 - **A secret is still refused** (`field_not_allowed`) as a filter, a sort, a group or a sum: its value could be guessed
-  that way. A link to a bank account may not be filtered by text (Odoo would look in the full numbers); by id it may.
+  that way. A link to a bank account may not be filtered by text (Odoo would look in the full numbers), nor, on Odoo 19
+  and 20, by `like` / `ilike` with a number (Odoo turns it into text there); by id it may.
 - **By a linked record**: a field that copies a secret, also of the same model under another name
   (`parent_id.signup_token`), is that secret. A relation to a model that only holds secrets is one too.
 - **Bank accounts** are named by their last 4 everywhere, also `display_name` and the groups of a read without `rules`.
@@ -153,5 +155,34 @@ name held a word such as `reset`, `token`, `oauth` or `auth`. That name rule is 
   decide.
 
 What moves for an old STYD (no `rules`): a read that was refused now answers; a hidden field is described and marked
-instead of missing. The allow-list, the 0.12 HR list and who reads are unchanged for it. The names are checked on every
+instead of missing; HR and timesheets are read as the asking Odoo user (section 1c). The allow-list is unchanged for it. The names are checked on every
 version by `tests/test_field_names_0_14.py` with `tests/data/odoo_field_names.json`.
+
+### A customer's own text field that holds a key
+
+A char or text field that Odoo does not know (added in Studio or by a custom module) is hidden value by value
+(`models/bridge_orm_keys.py`, the same words and limits as STYD's own server): its **name** ends like a key's
+(`x_token`, `x_secret`, `x_api_token`, `x_webhook_secret`...) **and** the **value** looks like a made-up key. A queue
+number in a field called `x_token` is read.
+
+- In a row: `{"hidden": "secret"}` for that value only. As a group: `hidden: secret (key 1a2b3c4d)`, the count unchanged.
+- In a filter: `=`, `!=`, `in`, `not in` with whole values that do not look like a key, or `false`. A part of the value
+  (`like`, `ilike`, `>`...) answers `field_not_allowed`.
+- Limits: a short key, a key made of plain words, or one in a field with an ordinary name is not recognised.
+
+### Added to the list after the audit of 0.14
+
+`base.automation` `webhook_uuid`, `url`; `ir.actions.server` `webhook_url`; `discuss.channel` and `mail.channel` `uuid`,
+`invitation_url`; `im_livechat.report.channel` `uuid`; `spreadsheet.dashboard.share` `full_url`; `slide.channel.partner`
+`invitation_link`; `survey.survey` `session_link`; `product.feed` `url`; `l10n_pl_edi_batch.part` `download_url`; `pos.config` `self_ordering_url`;
+`restaurant.table` `identifier`; `account_edi_proxy_client.user` `peppol_verification_code`,
+`nemhandel_verification_code`; `res.company` and `peppol.registration` `peppol_validation_token`; `mail.push.device` and
+`mail.partner.device` `endpoint`. Each is hidden where the Odoo version has it.
+
+## 6. The companies (0.14)
+
+- **A read as an Odoo user** (the member over the channel, the reporting user or the signed member on the token path):
+  Odoo's own rules decide, with all of that user's companies ticked. The module adds no company filter.
+- **`company_ids` names some of them**: only those are ticked, and only records of those companies, or of none, come back.
+  Naming all of them is not a restriction.
+- **A read with more rights than a person** (the token path's `sudo` mode): the module's filter stays, as before.

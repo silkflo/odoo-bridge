@@ -1,7 +1,6 @@
-"""HR in the allowlist, exactly STYD's API-key HR read:
-the same models, the same field lists, the same fields left out. Read over the
-outbound channel only, as the asking member's own Odoo user (no sudo, read-only
-cursor); the sudo HTTP routes refuse it."""
+"""HR, read as the asking Odoo user like every installed model: Odoo's own rights decide
+(0.13.1 with "rules": "owner_v1", 0.14 with or without it; test_odoo_decides_0_14.py
+compares the two)."""
 
 import uuid
 
@@ -12,66 +11,21 @@ from odoo.tests.common import TransactionCase
 
 from odoo.addons.styd_odoo_bridge.models import bridge_channel_executor as ex
 from odoo.addons.styd_odoo_bridge.models.bridge_orm import (
-    ORM_HR_FIELDS, ORM_HR_MODELS, ORM_MEMBER_RIGHTS_CTX, StydOrmError, model_has_access,
+    ORM_HR_MODELS, ORM_MEMBER_RIGHTS_CTX, StydOrmError, model_has_access,
 )
 
 from .channel_common import GROUPS, ChannelCase
 
-# STYD's lists, copied by hand from STYD's HR read: a change on
-# either side must be deliberate.
-STYD_HR_FIELDS = {
-    "hr.employee.public": {"id", "name", "active", "department_id", "job_id", "job_title", "parent_id",
-                           "company_id", "work_email", "work_phone", "user_id", "tz", "leave_manager_id",
-                           "attendance_manager_id", "expense_manager_id", "resource_calendar_id"},
-    "hr.department": {"id", "name", "complete_name", "parent_id", "manager_id", "company_id", "active"},
-    "hr.leave.report.calendar": {"id", "employee_id", "department_id", "company_id", "state", "duration",
-                                 "start_datetime", "stop_datetime", "request_date_from", "request_date_to"},
-    "hr.leave": {"id", "employee_id", "department_id", "employee_company_id", "user_id", "request_date_from",
-                 "request_date_to", "date_from", "date_to", "number_of_days", "number_of_hours",
-                 "number_of_hours_display", "state", "holiday_status_id", "work_entry_type_id"},
-    "hr.leave.type": {"id", "name", "time_type", "requires_allocation", "unpaid", "company_id", "active"},
-    "hr.work.entry.type": {"id", "name", "count_as", "requires_allocation", "unpaid", "time_off_selectable",
-                           "active"},
-    "hr.leave.allocation": {"id", "employee_id", "employee_company_id", "number_of_days", "max_leaves",
-                            "leaves_taken", "date_from", "date_to", "state", "holiday_status_id",
-                            "work_entry_type_id", "type_request_unit"},
-    "hr.attendance": {"id", "employee_id", "check_in", "check_out", "worked_hours"},
-    "resource.calendar.leaves": {"id", "date_from", "date_to", "calendar_id", "company_id", "resource_id"},
-}
-PUBLIC_HOLIDAYS = [["resource_id", "=", False]]
-class MemberOrm:
-    """The ORM as the channel calls it for a member: the entry points with
-    ``member_rights=True`` and the pairing's owner."""
-
-    ENTRY_POINTS = ("_orm_list_models", "_orm_model_fields", "_orm_search_read", "_orm_read_group")
-
-    def __init__(self, orm, owner_uid):
-        self._orm = orm
-        self._owner_uid = owner_uid
-
-    def __getattr__(self, name):
-        if name in self.ENTRY_POINTS:
-            method = getattr(self._orm, name)
-            return lambda *a, **kw: method(*a, member_rights=True, owner_uid=self._owner_uid, **kw)
-        return getattr(self._orm._orm_mode(True, self._owner_uid), name)
-
-
-NEVER = ("hr.employee", "hr.contract", "hr.job", "hr.payslip", "hr.expense", "hr.applicant", "hr.version",
-         "resource.calendar")
+OTHERS = ("hr.employee", "hr.contract", "hr.job", "hr.payslip", "hr.expense", "hr.applicant", "hr.version",
+          "resource.calendar")
 
 
 @tagged("post_install", "-at_install")
 class TestHrLists(TransactionCase):
-    def test_00_same_lists_as_styd(self):
-        self.assertEqual(set(ORM_HR_FIELDS), set(STYD_HR_FIELDS))
-        for model, fields in STYD_HR_FIELDS.items():
-            self.assertEqual(set(ORM_HR_FIELDS[model]), fields, model)
+    def test_00_served_like_every_model(self):
         orm = self.env["styd.odoo.bridge.orm"]
-        # 0.13.1: the other HR models are not in either list, and are read like every
-        # installed model, as the asking Odoo user.
-        for model in NEVER:
+        for model in sorted(ORM_HR_MODELS) + list(OTHERS):
             self.assertNotIn(model, orm.MODEL_ALLOWLIST)
-            self.assertNotIn(model, ORM_HR_MODELS)
             member = orm.with_context(**{ORM_MEMBER_RIGHTS_CTX: True})
             if model in self.env:
                 member._orm_check_model(model)
@@ -168,11 +122,6 @@ class HrCase(ChannelCase):
         self.assertTrue(out["ok"], out)
         return out
 
-    def member_orm(self, user):
-        ctx = ex.member_context(user)
-        orm = self.env["styd.odoo.bridge.orm"].with_user(user).with_context(**ctx)
-        return MemberOrm(orm, self.admin.id)
-
     def assertRefused(self, codes, fn, *args, **kwargs):
         with self.assertRaises(StydOrmError) as ctx:
             fn(*args, **kwargs)
@@ -189,19 +138,7 @@ class HrCase(ChannelCase):
 
 @tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
 class TestHrRead(HrCase):
-    """The 0.12 HR wall, as an older STYD reads it (no "rules")."""
-
-    # -- the sudo routes ------------------------------------------------------------------
-    def test_01_sudo_routes_refuse_hr(self):
-        orm = self.env["styd.odoo.bridge.orm"].sudo()
-        for model in ORM_HR_MODELS:
-            self.assertRefused({"model_not_allowed"}, orm._orm_search_read, model, fields=["id"])
-            self.assertRefused({"model_not_allowed"}, orm._orm_read_group, model, group_by=["id"])
-            self.assertRefused({"model_not_allowed"}, orm._orm_model_fields, model)
-        self.assertFalse([m for m in orm._orm_list_models() if m["model"].startswith("hr.")])
-        # 0.13.1: hr.employee itself is read like every installed model, as the member.
-        out = self.run_op("orm.search_read", {"model": "hr.employee", "fields": ["name"]}, self.officer)
-        self.assertEqual(out["status"], 200, out["body"])
+    """HR over the channel, as an older STYD asks (no "rules")."""
 
     # -- an HR officer sees what Odoo lets them see -------------------------------------------
     def test_10_officer_sees_what_odoo_lets_them_see(self):
@@ -258,66 +195,20 @@ class TestHrRead(HrCase):
         self.assertEqual(out["status"], 200)
         self.assertEqual({r["id"] for r in out["body"]["records"]}, set(ours))
         self.assertTrue(all(set(r) == {"id", "name", "work_email"} for r in out["body"]["records"]))
-        for field in ("mobile_phone", "private_email", "birthday", "km_home_work"):
-            out = self.run_op("orm.search_read", {"model": "hr.employee.public", "fields": ["name", field]},
-                              self.plain)
-            self.assertEqual((out["status"], out["body"]["error"]), (400, "field_not_allowed"), field)
-            out = self.run_op("orm.search_read", {"model": "hr.employee.public", "fields": ["name"],
-                                                  "domain": [[field, "!=", False]]}, self.plain)
-            self.assertEqual((out["status"], out["body"]["error"]), (400, "field_not_allowed"), field)
-        # The officer is walled the same way: the wall takes no role.
-        out = self.run_op("orm.search_read", {"model": "hr.employee.public", "fields": ["mobile_phone"]},
-                          self.officer)
-        self.assertEqual((out["status"], out["body"]["error"]), (400, "field_not_allowed"))
-        self.assertNotIn("+32 470", str(out))
-
-    # -- every left-out field is refused --------------------------------------------------------
-    def test_20_every_left_out_field_is_refused(self):
-        orm = self.member_orm(self.officer)
-        checked = 0
-        for model in sorted(ORM_HR_MODELS):
-            if model not in self.env:
-                continue
-            allowed = set(ORM_HR_FIELDS[model])
-            meta = self.env[model].fields_get()
-            left_out = sorted(set(meta) - allowed)
-            self.assertTrue(left_out, model)
-            for fname in left_out:
-                self.assertRefused({"field_not_allowed"}, orm._orm_search_read, model, fields=["id", fname])
-                self.assertRefused({"field_not_allowed", "operator_not_allowed", "domain_invalid"},
-                                   orm._orm_search_read, model, fields=["id"], domain=[[fname, "!=", False]])
-                self.assertRefused({"field_not_allowed", "order_invalid"},
-                                   orm._orm_search_read, model, fields=["id"], order=fname)
-                self.assertRefused({"field_not_allowed"}, orm._orm_read_group, model, group_by=[fname])
-                self.assertRefused({"field_not_allowed"}, orm._orm_read_group, model,
-                                   group_by=["id"], aggregates=["%s:sum" % fname])
-                checked += 1
-            # A read that names no field would return every field: refused.
-            self.assertRefused({"field_not_allowed"}, orm._orm_search_read, model)
-            self.assertRefused({"field_not_allowed"}, orm._orm_read_group, model)
-            # orm.fields describes the wall's fields only.
-            described = {f["name"] for f in orm._orm_model_fields(model)}
-            self.assertTrue(described <= allowed, (model, described - allowed))
-        self.assertGreater(checked, 100)
-
-    def test_21_listed_fields_are_readable(self):
-        """The wall's own lists work end to end (the fields this Odoo has)."""
-        orm = self.member_orm(self.officer)
-        for model in sorted(ORM_HR_MODELS):
-            if model not in self.env:
-                continue
-            meta = self.env[model].fields_get()
-            fields = [f for f in ORM_HR_FIELDS[model] if f in meta and f != "id"]
-            try:
-                domain = PUBLIC_HOLIDAYS if model == "resource.calendar.leaves" else None
-                out = orm._orm_search_read(model, fields=fields, domain=domain, limit=5)
-            except Exception as exc:  # an AccessError is Odoo's own answer, not the wall's
-                self.assertNotIsInstance(exc, StydOrmError, (model, getattr(exc, "code", exc)))
-                continue
-            self.assertIsInstance(out["records"], list, model)
+        # 0.14: another field is read as Odoo's rights decide, never refused by this module.
+        for user in (self.plain, self.officer):
+            for field in ("mobile_phone", "private_email", "job_title"):
+                if field not in self.env["hr.employee.public"]._fields:
+                    continue
+                out = self.run_op("orm.search_read", {"model": "hr.employee.public", "fields": ["name", field],
+                                                      "domain": [["id", "in", ours]]}, user)
+                self.assertEqual(out["status"], 200, out["body"])
+                visible = field in self.env["hr.employee.public"].with_user(user).fields_get()
+                for row in out["body"]["records"]:
+                    self.assertEqual(row[field] == {"hidden": "odoo_access_denied"}, not visible, (user.login, field))
 
     def test_22_hr_company_scope(self):
-        """STYD's company scope applies on top of Odoo's rules (employee_company_id for time off)."""
+        """The companies the question names: only those (Odoo's own rules, with those ticked)."""
         company2 = self.env["res.company"].create({"name": "STYD HR second"})
         self.officer.write({"company_ids": [Command.link(company2.id)]})
         emp2 = self.env["hr.employee"].create({"name": "STYD second-company employee", "company_id": company2.id})
@@ -344,129 +235,54 @@ class TestHrRead(HrCase):
         self.assertEqual({r["id"] for r in att["body"]["records"]}, {att2.id},
                          "attendance is scoped through the employee's company")
 
-
-    def test_23_public_holidays_and_employee_managers(self):
-        """Public holidays (resource.calendar.leaves with no resource), with STYD's
-        company scope and the asker's own rights; never a person's leave row. The
-        directory's manager and schedule fields, where the version has them."""
-        company2 = self.env["res.company"].create({"name": "STYD HR holidays second"})
-        self.officer.write({"company_ids": [Command.link(company2.id)]})
-        first = self.officer.company_id
+    def test_23_public_holidays(self):
+        """Public holidays and people's own leave rows: what Odoo gives each user."""
         Holidays = self.env["resource.calendar.leaves"]
-        calendar1 = first.resource_calendar_id or self.env["resource.calendar"].create(
-            {"name": "STYD calendar 1", "company_id": first.id})
-        calendar2 = self.env["resource.calendar"].create({"name": "STYD calendar 2", "company_id": company2.id})
-        h1 = Holidays.create({"name": "STYD holiday 1", "calendar_id": calendar1.id,
-                              "date_from": "2026-05-01 00:00:00", "date_to": "2026-05-01 23:59:59"})
-        h2 = Holidays.create({"name": "STYD holiday 2", "calendar_id": calendar2.id,
-                              "date_from": "2026-05-08 00:00:00", "date_to": "2026-05-08 23:59:59"})
-        self.assertEqual((h1.company_id, h2.company_id), (first, company2))
-        personal = Holidays.create({"name": "STYD personal leave row", "calendar_id": calendar1.id,
-                                    "resource_id": self.emp_other.resource_id.id,
-                                    "date_from": "2026-05-11 00:00:00", "date_to": "2026-05-11 23:59:59"})
-        ours = [h1.id, h2.id, personal.id]
-        fields = ["date_from", "date_to", "calendar_id", "company_id"]
+        calendar = self.env.company.resource_calendar_id or self.env["resource.calendar"].create(
+            {"name": "STYD calendar", "company_id": self.env.company.id})
+        rows = Holidays.create([
+            {"name": "STYD holiday", "calendar_id": calendar.id,
+             "date_from": "2026-05-01 00:00:00", "date_to": "2026-05-01 23:59:59"},
+            {"name": "STYD personal leave row", "calendar_id": calendar.id,
+             "resource_id": self.emp_other.resource_id.id,
+             "date_from": "2026-05-11 00:00:00", "date_to": "2026-05-11 23:59:59"}])
         for user in (self.plain, self.officer):
-            domain = [["id", "in", ours], ["resource_id", "=", False]]
-            out = self.run_op("orm.search_read", {"model": "resource.calendar.leaves", "fields": fields,
-                                                  "domain": domain}, user)
-            self.assertEqual(out["status"], 200, out["body"])
-            self.assertEqual(out["body"]["access_mode"], "member_rights")
-            got = {r["id"] for r in out["body"]["records"]}
-            expected = self.odoo_ids(user, "resource.calendar.leaves",
-                                     [("id", "in", ours), ("resource_id", "=", False),
-                                      ("company_id", "in", user.company_ids.ids)])
-            self.assertEqual(got, expected, user.login)
-            self.assertIn(h1.id, got, user.login)
-            self.assertNotIn(personal.id, got, user.login)
-            self.assertTrue(all(set(r) == {"id"} | set(fields) for r in out["body"]["records"]))
-            # Not public-holidays-only: refused, however it is written.
-            for bad in ([["id", "in", ours]], [["resource_id", "!=", False]],
-                        ["|", ["resource_id", "=", False], ["id", "in", ours]],
-                        ["!", ["resource_id", "!=", False]]):
-                out = self.run_op("orm.search_read", {"model": "resource.calendar.leaves", "fields": fields,
-                                                      "domain": bad}, user)
-                self.assertEqual(out["status"], 400, bad)
-                self.assertIn(out["body"]["error"], ("field_not_allowed", "domain_invalid"), bad)
-            out = self.run_op("orm.read_group", {"model": "resource.calendar.leaves", "group_by": ["company_id"],
-                                                 "domain": [["id", "in", ours]]}, user)
-            self.assertEqual((out["status"], out["body"]["error"]), (400, "field_not_allowed"))
-            out = self.run_op("orm.search_read", {"model": "resource.calendar.leaves", "fields": ["name"],
-                                                  "domain": PUBLIC_HOLIDAYS}, user)
-            self.assertEqual((out["status"], out["body"]["error"]), (400, "field_not_allowed"))
-        # STYD's company scope on top of Odoo's rules: no company, or one of the read's.
-        args = {"model": "resource.calendar.leaves", "fields": ["company_id"],
-                "domain": [["id", "in", ours], ["resource_id", "=", False]]}
-        ids = {r["id"] for r in self.run_op("orm.search_read", dict(args, company_ids=[first.id]),
-                                            self.officer)["body"]["records"]}
-        self.assertEqual(ids, {h1.id})
-        ids = {r["id"] for r in self.run_op("orm.search_read", dict(args, company_ids=[company2.id]),
-                                            self.officer)["body"]["records"]}
-        self.assertEqual(ids, {h2.id})
-        # The sudo routes refuse it without "rules": "owner_v1" (0.12); resource.calendar is read
-        # like every installed model (0.13.1).
-        self.assertRefused({"model_not_allowed"}, self.env["styd.odoo.bridge.orm"].sudo()._orm_search_read,
-                           "resource.calendar.leaves", fields=["date_from"], domain=PUBLIC_HOLIDAYS)
-        out = self.run_op("orm.search_read", {"model": "resource.calendar", "fields": ["name"]}, self.officer)
-        self.assertEqual(out["status"], 200, out["body"])
-        # The directory's manager and schedule fields: read and filtered as the member.
-        self.emp_plain.write({"parent_id": self.emp_officer.id})
-        # Where the version has them, and as far as Odoo's own field groups let this user read them.
-        public = self.env["hr.employee.public"]._fields
-        present = [f for f in ("leave_manager_id", "attendance_manager_id", "expense_manager_id",
-                               "resource_calendar_id") if f in public]
-        self.assertIn("resource_calendar_id", present)
-        visible = self.env["hr.employee.public"].with_user(self.plain).fields_get()
-        for field in [f for f in present if f not in visible]:
-            out = self.run_op("orm.search_read", {"model": "hr.employee.public", "fields": ["name", field]},
-                              self.plain)
-            self.assertEqual((out["status"], out["body"]["error"]), (400, "field_not_allowed"), field)
-        present = [f for f in present if f in visible]
-        out = self.run_op("orm.search_read", {"model": "hr.employee.public", "fields": ["name"] + present,
-                                              "domain": [["id", "=", self.emp_plain.id]]}, self.plain)
-        self.assertEqual(out["status"], 200, out["body"])
-        row = out["body"]["records"][0]
-        self.assertEqual(set(row), {"id", "name"} | set(present))
-        self.assertEqual(row["resource_calendar_id"] and row["resource_calendar_id"][0],
-                         self.emp_plain.resource_calendar_id.id or False)
-        for field in present:
-            value = self.emp_plain[field].id
-            if not value:
-                continue
-            out = self.run_op("orm.search_read", {"model": "hr.employee.public", "fields": ["name"],
-                                                  "domain": [[field, "=", value],
-                                                             ["id", "=", self.emp_plain.id]]}, self.plain)
-            self.assertEqual({r["id"] for r in out["body"]["records"]}, {self.emp_plain.id}, field)
+            for domain in ([["id", "in", rows.ids]], [["id", "in", rows.ids], ["resource_id", "=", False]]):
+                out = self.run_op("orm.search_read", {"model": "resource.calendar.leaves", "domain": domain,
+                                                      "fields": ["name", "date_from", "company_id"]}, user)
+                self.assertEqual(out["status"], 200, out["body"])
+                self.assertEqual({r["id"] for r in out["body"]["records"]},
+                                 self.odoo_ids(user, "resource.calendar.leaves", domain), user.login)
+
 
 @tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
-class TestPayOnAnalyticLines(ChannelCase):
-    def test_amount_only_on_journal_items(self):
+class TestAnalyticLines(ChannelCase):
+    def test_amounts_on_the_sudo_routes(self):
+        """Journal-item lines with the routes' access mode, as before. Any other read of
+        analytic lines is a timesheet read: 0.14, as the reporting user's own Odoo user."""
         if "account.analytic.line" not in self.env:
             self.skipTest("account is not installed")
         orm = self.env["styd.odoo.bridge.orm"].sudo()
         model = "account.analytic.line"
+        user = self.env["res.users"].with_context(no_reset_password=True).create({
+            "name": "STYD lines", "login": "styd_lines", GROUPS: [Command.set([
+                self.env.ref("base.group_user").id, self.env.ref("account.group_account_manager").id])]})
+        self.env["styd.odoo.bridge.service"]._icp_set("styd_odoo_bridge.connector_owner_user_id", str(user.id))
         journal_item = orm._orm_journal_item_field(model)  # move_id on Odoo 15
         journal_items = [[journal_item, "!=", False]]
-
-        def refused(code, **kw):
-            with self.assertRaises(StydOrmError) as ctx:
-                (orm._orm_read_group if "group_by" in kw or "aggregates" in kw else orm._orm_search_read)(model, **kw)
-            self.assertEqual(ctx.exception.code, code, kw)
-
-        # Not journal-items-only: a timesheet read, which follows the HR rules and is
-        # never served by the sudo routes (the amount with it).
-        refused("model_not_allowed", fields=["amount"])
-        refused("model_not_allowed", fields=["name"], domain=[["amount", "<", 0]])
-        refused("model_not_allowed", fields=["name"], order="amount desc")
-        refused("model_not_allowed", group_by=["account_id"], aggregates=["amount:sum"])
-        refused("model_not_allowed", fields=["amount"], domain=["|", [journal_item, "!=", False], ["id", ">", 0]])
-        refused("model_not_allowed", fields=["amount"], domain=["!", [journal_item, "=", False]])
-        refused("model_not_allowed", fields=["amount"], domain=[[journal_item, "=", False]])
-        refused("model_not_allowed", fields=["unit_amount", "name", "date"])
-        # The ledger reader's reads stay open.
         self.assertIn("records", orm._orm_search_read(model, fields=["amount", "date"], domain=journal_items))
         self.assertIn("groups", orm._orm_read_group(model, group_by=["account_id"], aggregates=["amount:sum"],
                                                     domain=journal_items + [["date", ">=", "2026-01-01"]]))
+        Lines = self.env[model].with_user(user).with_context(allowed_company_ids=user.company_ids.ids)
+        try:
+            shown = Lines.search_count([])
+        except AccessError:
+            shown = None
+        for ask in ({"fields": ["amount"]}, {"fields": ["name"], "order": "amount desc"}, {}):
+            try:
+                self.assertEqual(orm._orm_search_read(model, **ask)["count"], shown, ask)
+            except AccessError:
+                self.assertIsNone(shown)
 
 
 OWNER_V1 = {"rules": "owner_v1"}
@@ -559,10 +375,11 @@ class TestHrOpen(HrCase):
         out = self.read(self.officer, "hr.leave", leave_fields, [["id", "in", leaves.ids]])
         self.assertEqual(out["status"], 200, out["body"])
         self.assertSameAsOdoo(self.officer, leaves, leave_fields, out["body"])
-        # 0.12 (no flag): the same read stays walled.
-        out = self.run_op("orm.search_read", {"model": "hr.leave", "fields": ["employee_id", "name"],
+        # 0.14: the same without the flag.
+        out = self.run_op("orm.search_read", {"model": "hr.leave", "fields": leave_fields,
                                               "domain": [["id", "in", leaves.ids]]}, self.officer)
-        self.assertEqual((out["status"], out["body"]["error"]), (400, "field_not_allowed"))
+        self.assertEqual(out["status"], 200, out["body"])
+        self.assertSameAsOdoo(self.officer, leaves, leave_fields, out["body"])
         attendances = self.att_plain | self.att_other
         att_fields = [f for f in ("employee_id", "check_in", "check_out", "worked_hours", "overtime_hours",
                                   "in_mode", "in_ip_address") if f in self.env["hr.attendance"]._fields]
@@ -636,9 +453,10 @@ class TestHrOpen(HrCase):
         self.assertEqual(out["status"], 200, out["body"])
         self.assertEqual(out["body"]["records"][0]["amount"], -77.0)
         self.assertSameAsOdoo(self.admin, line, ["employee_id", "unit_amount", "amount", "name"], out["body"])
-        # 0.12 (no flag): the pay on a timesheet line stays walled.
+        # 0.14: the same without the flag.
         out = self.run_op("orm.search_read", args, self.admin)
-        self.assertEqual((out["status"], out["body"]["error"]), (400, "field_not_allowed"))
+        self.assertEqual(out["status"], 200, out["body"])
+        self.assertSameAsOdoo(self.admin, line, ["employee_id", "unit_amount", "amount", "name"], out["body"])
         # The sudo route, with the flag: a timesheet read is read as the reporting user, never sudo.
         self.env["styd.odoo.bridge.service"]._icp_set("styd_odoo_bridge.connector_owner_user_id", str(self.plain.id))
         orm = self.env["styd.odoo.bridge.orm"].sudo()
@@ -651,16 +469,16 @@ class TestHrOpen(HrCase):
             self.assertIsNone(expected)
 
     def test_07_sudo_route_reads_hr_as_the_reporting_user(self):
-        """With the flag, the HTTP routes read HR as the reporting user (never sudo)."""
+        """The HTTP routes read HR as the reporting user (never sudo), with or without the flag."""
         self.env["styd.odoo.bridge.service"]._icp_set("styd_odoo_bridge.connector_owner_user_id",
                                                       str(self.plain.id))
         orm = self.env["styd.odoo.bridge.orm"].sudo()
         leaves = self.leave_plain | self.leave_other
-        got = orm._orm_search_read("hr.leave", fields=["employee_id"], domain=[["id", "in", leaves.ids]],
-                                   rules="owner_v1")
-        self.assertEqual({r["id"] for r in got["records"]},
-                         self.odoo_shown(self.plain, "hr.leave", [("id", "in", leaves.ids)]))
-        self.assertRefused({"model_not_allowed"}, orm._orm_search_read, "hr.leave", fields=["employee_id"])
+        for rules in ("owner_v1", None):
+            got = orm._orm_search_read("hr.leave", fields=["employee_id"], domain=[["id", "in", leaves.ids]],
+                                       rules=rules)
+            self.assertEqual({r["id"] for r in got["records"]},
+                             self.odoo_shown(self.plain, "hr.leave", [("id", "in", leaves.ids)]))
 
     def test_08_secrets_stay_hidden(self):
         out = self.read(self.officer, "res.users", ["name", "password"], [["id", "=", self.plain.id]])
@@ -763,7 +581,6 @@ class TestHrOpen(HrCase):
         listed = {f["name"]: f for f in orm._orm_model_fields("hr.employee", rules="owner_v1")}
         self.assertEqual(listed["private_email"].get("hidden"), "odoo_access_denied")
         self.assertNotIn("hidden", listed["name"])
-        # hr.employee was never in the 0.12 HR list: the same without the flag. A model of
-        # the 0.12 HR list keeps 0.12's rule on the HTTP routes without the flag.
-        self.assertEqual(orm._orm_model_fields("hr.employee"), orm._orm_model_fields("hr.employee", rules="owner_v1"))
-        self.assertRefused({"model_not_allowed"}, orm._orm_model_fields, "hr.leave")
+        # 0.14: the same without the flag, on every HR model.
+        for model in ("hr.employee", "hr.leave"):
+            self.assertEqual(orm._orm_model_fields(model), orm._orm_model_fields(model, rules="owner_v1"), model)
