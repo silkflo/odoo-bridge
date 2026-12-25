@@ -29,8 +29,7 @@ from odoo.modules.registry import Registry
 
 from . import bridge_channel_protocol as proto
 from .bridge_service import DirectoryPageError
-from . import bridge_orm_any as anym
-from .bridge_orm import ORM_HR_MODELS, ORM_MEMBER_ACCESS_MODE, ORM_TIMESHEET_MODEL, StydOrmError, _json_default
+from .bridge_orm import ORM_MEMBER_ACCESS_MODE, StydOrmError, _json_default
 
 _logger = logging.getLogger(__name__)
 
@@ -394,18 +393,17 @@ def _run_member_op(env, op, args, owner_uid=None):
         return _err(500, "orm_error", message) + (None, detail)
 
 
-DISCUSS_HR_SHARED_DETAIL = "HR is answered only in a direct message with the assistant."
 DISCUSS_ACTIVE_STATES = ("pending", "sent")
 
 
 def discuss_read_guard(su_env, pairing_id, user, args):
     """Reads STYD makes for a Discuss question carry ``discuss_question_id``
     (docs/DISCUSS_CONTRACT.md). They must be for an open question of this
-    member on this pairing; in a conversation others can read, HR is refused.
-    Returns a route-like refusal tuple, None to go on, or raises ChannelError."""
+    member on this pairing, or ChannelError is raised. 0.14: HR is read like every
+    model, in any conversation: what the asker may see in Odoo, the asker may ask."""
     qid = args.get("discuss_question_id")
     if qid is None:
-        return None
+        return
     question = None
     if isinstance(qid, str) and proto.QUESTION_ID_RE.match(qid):
         question = su_env["styd.discuss.question"].sudo().search([("question_id", "=", qid)], limit=1)
@@ -413,15 +411,6 @@ def discuss_read_guard(su_env, pairing_id, user, args):
             or question.state not in DISCUSS_ACTIVE_STATES:
         raise proto.ChannelError("discuss_question_unknown",
                                  "This read is not for an open Discuss question of this member.")
-    model = args.get("model")
-    hr = model in ORM_HR_MODELS or (
-        model == ORM_TIMESHEET_MODEL
-        and not su_env["styd.odoo.bridge.orm"]._orm_journal_items_only(args.get("domain"), model))
-    # (0.13.1: with "rules": "owner_v1" HR is read like every model, in any conversation:
-    #  what the asker may see in Odoo, the asker may ask.)
-    if question.shared and hr and args.get("rules") != anym.OWNER_RULES:
-        return _err(400, "model_not_allowed", DISCUSS_HR_SHARED_DETAIL) + (None, "model=%s" % str(model)[:64])
-    return None
 
 
 # ---------------------------------------------------------------------------
@@ -456,12 +445,9 @@ def execute_request(dbname, pairing, fields, args, timeout_ms=None, registry=Non
             if op == "health" or op in proto.OWNER_ONLY_OPS:
                 status, body, rows, detail = _run_owner_op(su_env, op, args, pairing.get("owner_uid"))
             else:
-                guarded = discuss_read_guard(su_env, pairing.get("pairing_id"), user, args)
-                if guarded:
-                    status, body, rows, detail = guarded
-                else:
-                    env = api.Environment(cr, user.id, member_context(user))
-                    status, body, rows, detail = _run_member_op(env, op, args, pairing.get("owner_uid"))
+                discuss_read_guard(su_env, pairing.get("pairing_id"), user, args)
+                env = api.Environment(cr, user.id, member_context(user))
+                status, body, rows, detail = _run_member_op(env, op, args, pairing.get("owner_uid"))
         if status >= 500 and _handing_over(handover):
             # The op failed while this process was stopping: retryable, not the op's 500.
             _logger.warning("STYD channel: %s answered %s during a leader handover (module_error, error_type=%s)",
