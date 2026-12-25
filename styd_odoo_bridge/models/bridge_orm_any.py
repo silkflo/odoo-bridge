@@ -34,6 +34,7 @@ NEVER_READ_MODELS = frozenset({
     "res.users.apikeys",        # API keys
     "auth_totp.device",         # trusted devices (an API key model)
     "certificate.key",          # private keys (certificate module, 18+)
+    "res.users.identitycheck",  # the password typed to confirm a sensitive change
 })
 # This module's own models (pairing keys, member signing key, access log).
 NEVER_READ_PREFIXES = ("styd.",)
@@ -50,10 +51,16 @@ SECRET_WORDS = (
     ("access", "token"), ("refresh", "token"), ("signup", "token"), ("totp", "secret"),
 )
 
-# Secrets by model, whatever their name.
+# THE LIST: secrets by model, exact names (0.14: the same as STYD's own list, for every
+# read, with or without "rules"). Each one is a value Odoo signs in, signs or encrypts
+# with, or an address that holds such a value. Never a client id, a merchant number, a
+# public key or a customer's reference: business data, read as Odoo's rights decide.
+CALENDAR_TOKENS = frozenset({"google_calendar_token", "google_calendar_rtoken",
+                             "microsoft_calendar_token", "microsoft_calendar_rtoken"})
 SECRET_FIELDS = {
     "res.users": frozenset({"password", "new_password", "api_key_ids", "totp_secret", "signup_token",
-                            "signup_url", "oauth_access_token", "totp_trusted_device_ids"}),
+                            "signup_url", "oauth_access_token", "totp_trusted_device_ids"}) | CALENDAR_TOKENS,
+    "res.users.settings": CALENDAR_TOKENS,
     "res.partner": frozenset({"signup_token", "signup_url"}),
     "ir.mail_server": frozenset({"smtp_pass", "smtp_ssl_private_key", "smtp_ssl_certificate"}),
     "fetchmail.server": frozenset({"password"}),
@@ -61,9 +68,48 @@ SECRET_FIELDS = {
     # Beyond the owner's list, found on the labs: an IAP account's token, a TURN
     # server's credential, a browser's push keys and the attendance kiosk's URL key.
     "iap.account": frozenset({"account_token"}),
+    "iap.account.info": frozenset({"account_token"}),
     "mail.ice.server": frozenset({"credential"}),
     "mail.push.device": frozenset({"keys"}),
-    "res.company": frozenset({"attendance_kiosk_key"}),
+    "mail.partner.device": frozenset({"keys"}),
+    # (attendance_kiosk_url is the kiosk's address, with the key at its end.)
+    "res.company": frozenset({"attendance_kiosk_key", "attendance_kiosk_url", "l10n_gr_edi_aade_key"}),
+    # 0.14: the other keys of Odoo's standard modules (15 to 20) that Odoo gives no group,
+    # or a group that is not Settings, and whose names hold no word of SECRET_WORDS.
+    "website": frozenset({"plausible_shared_key", "twitter_api_secret", "website_slide_google_app_key"}),
+    # Payment terminals: every cashier can read the record (the two endpoints hold
+    # their verification key in the address).
+    "pos.payment.method": frozenset({
+        "consumer_secret", "passkey", "dpopay_bearer_token", "mp_bearer_token", "mp_webhook_secret_key",
+        "paytm_merchant_key", "pine_labs_security_token", "qfpay_pos_key", "qfpay_notification_key",
+        "viva_com_bearer_token", "viva_com_webhook_verification_key", "viva_com_webhook_endpoint",
+        "viva_wallet_bearer_token", "viva_wallet_webhook_verification_key", "viva_wallet_webhook_endpoint"}),
+    "pos_mercury.configuration": frozenset({"merchant_pwd"}),
+    # Payment providers: the credentials Odoo gives no group on some versions (the others are
+    # Settings-only, so hidden by their group).
+    "payment.provider": frozenset({"worldline_api_secret", "worldline_webhook_key", "worldline_webhook_secret",
+                                   "razorpay_key_secret", "razorpay_webhook_secret", "paymob_hmac_key"}),
+    # Tax and e-invoice services.
+    "pos.config": frozenset({"l10n_pk_edi_pos_token"}),
+    "l10n_eg_edi.thumb.drive": frozenset({"pin"}),
+    "l10n_sa_edi.otp.wizard": frozenset({"l10n_sa_otp"}),
+    "peppol.registration": frozenset({"account_peppol_migration_key"}),
+    "peppol.config.wizard": frozenset({"account_peppol_migration_key"}),
+    # Sign-in values under an older model, or on a set-up screen.
+    "auth_totp.wizard": frozenset({"secret", "url"}),
+    "google.calendar.credentials": frozenset({"calendar_token", "calendar_rtoken"}),
+    "sms.twilio.account.manage": frozenset({"sms_twilio_auth_token"}),
+    "payment.acquirer.onboarding.wizard": frozenset({"stripe_secret_key", "paypal_pdt_token"}),
+    "payment.provider.onboarding.wizard": frozenset({"paypal_pdt_token"}),
+    # The settings screen shows company fields and system parameters without their group.
+    "res.config.settings": frozenset({
+        "plausible_shared_key", "twitter_api_secret", "website_slide_google_app_key",
+        "account_peppol_migration_key", "attendance_kiosk_url", "cloud_storage_google_account_info",
+        "gelato_webhook_secret", "geoloc_provider_googlemap_key", "google_custom_search_key",
+        "google_maps_static_api_secret", "l10n_gr_edi_aade_key", "l10n_hu_edi_replacement_key",
+        "l10n_hu_edi_signature_key", "l10n_jo_edi_secret_key", "l10n_pk_edi_production_auth_token",
+        "l10n_pk_edi_test_auth_token", "l10n_tw_edi_ecpay_hashkey", "l10n_tw_edi_ecpay_hashIV", "pad_key",
+        "pos_l10n_pk_edi_pos_token", "sfu_server_key", "twilio_account_token", "unsplash_access_key"}),
 }
 # A field of this name is a secret on every model (portal links).
 SECRET_ANY_MODEL = frozenset({"access_token"})
@@ -128,6 +174,12 @@ def is_secret_name(name):
     return any(has_words(words, phrase) for phrase in SECRET_WORDS)
 
 
+def is_listed_secret(model, name):
+    """A secret by its exact name on ``model``, by its exact name on any model, or by the
+    short word list: what can be said without the field's definition."""
+    return name in SECRET_ANY_MODEL or name in SECRET_FIELDS.get(model, ()) or is_secret_name(name)
+
+
 def never_read_model(model):
     return isinstance(model, str) and (model in NEVER_READ_MODELS or model.startswith(NEVER_READ_PREFIXES))
 
@@ -173,12 +225,13 @@ def settings_only(field, is_settings_group):
     return all(is_settings_group(g) for g in groups)
 
 
-def hidden_kind(model, field, is_settings_group=None):
+def hidden_kind(model, field, is_settings_group=None, _seen=()):
     """Why ``field`` of ``model`` is hidden (HIDDEN_*), or None when it is read as is.
     ``is_settings_group(xmlid)``: True for base.group_system and the groups implying it
-    (bridge_orm gives it; without it the Settings rule is not applied)."""
+    (bridge_orm gives it; without it the Settings rule is not applied).
+    ``_seen``: the copies already followed (a related field that leads back to itself)."""
     name = field.name
-    if name in SECRET_ANY_MODEL or name in SECRET_FIELDS.get(model, ()) or is_secret_name(name):
+    if is_listed_secret(model, name):
         return HIDDEN_SECRET
     if settings_only(field, is_settings_group):
         # (server code is Settings-only too: it keeps its own marker)
@@ -189,13 +242,20 @@ def hidden_kind(model, field, is_settings_group=None):
     if relation and never_read_model(relation):
         return HIDDEN_SECRET
     related = getattr(field, "related_field", None) if getattr(field, "related", None) else None
-    if related is not None and related is not field and related.model_name != model:
-        inner = hidden_kind(related.model_name, related, is_settings_group)
-        if inner:
-            return inner
+    # (0.14: also a copy of a secret of the same model under another name, e.g. a contact's
+    #  parent_id.signup_token, and any copy of a value of a model that only holds secrets.)
+    if related is not None:
+        if never_read_model(related.model_name):
+            return HIDDEN_SECRET
+        seen = _seen + ((model, name),)
+        if (related.model_name, related.name) not in seen:
+            inner = hidden_kind(related.model_name, related, is_settings_group, seen)
+            if inner:
+                return inner
     if name in CODE_FIELDS.get(model, ()):
         return HIDDEN_CODE
-    if model == BANK_MODEL and name in BANK_FIELDS or is_bank_field(model, field):
+    # (0.14: a bank account's own display name is its number.)
+    if model == BANK_MODEL and (name in BANK_FIELDS or name == "display_name") or is_bank_field(model, field):
         return HIDDEN_LAST4
     if field.type == "binary":
         return HIDDEN_FILE

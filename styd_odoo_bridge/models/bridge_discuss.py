@@ -777,11 +777,14 @@ class StydDiscussQuestion(models.Model):
     @api.model
     def _has_external_members(self, channel):
         bot = self._bot()
+        # (0.14: a colleague of the job simulation is a character of this database, not a reader.)
+        colleagues = self.env["styd_training.colleague"].sudo().search([]).partner_id \
+            if "styd_training.colleague" in self.env else bot
         for line in channel.sudo()[members_field(channel)]:
             if "guest_id" in line._fields and line.guest_id:
                 return True
             partner = line.partner_id
-            if not partner or partner == bot:
+            if not partner or partner == bot or partner in colleagues:
                 continue
             users = partner.with_context(active_test=False).user_ids
             # OdooBot (__system__) joins channels created by the system: not a reader.

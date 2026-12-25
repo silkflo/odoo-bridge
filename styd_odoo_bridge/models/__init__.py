@@ -10,4 +10,5 @@ from . import bridge_channel_pairing
 from . import bridge_channel
 from . import bridge_channel_pair
 from . import bridge_discuss
+from . import bridge_scene
 from . import ir_http

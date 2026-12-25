@@ -25,6 +25,8 @@ STREAM_STATES = ("active", "waiting_approval")
 # Channel conditions under which an approved pairing does not work (STYD does not
 # know it, another database holds it, the module is too old, a copy).
 BROKEN_STATUS = ("not_paired", "pairing_moved", "module_too_old", "protocol_unsupported", "database_copied")
+# The Bridge's own scheduled jobs (data/ir_cron_channel.xml, data/discuss_data.xml).
+OWN_JOBS = ("styd_odoo_bridge.ir_cron_styd_bridge_channel_keeper", "styd_odoo_bridge.ir_cron_styd_discuss")
 # Settings > Speak To Your Database > Workspace answering in Discuss (a pairing id).
 ICP_DISCUSS_PAIRING = "styd_odoo_bridge.discuss_pairing_id"
 
@@ -360,6 +362,35 @@ class StydOdooBridgePairing(models.Model):
         _logger.info("STYD channel: pairing %s approved (%s) for uid %s", self.pairing_id, how, uid)
         # A restore or a new pairing of the same workspace: the older rows go.
         self._retire_replaced()
+        self._wake_neutralized_jobs()
+
+    def _wake_neutralized_jobs(self):
+        """0.14: Odoo switches every scheduled job off in a neutralized copy. Somebody has just
+        paired this copy: the Bridge's own two jobs (the channel's keeper, the Discuss assistant)
+        are switched on again, and only those two. Only here, after a person's action: a copy
+        that nobody pairs never speaks to STYD by itself. On an ordinary database a job an
+        administrator switched off stays off. Never raises. Returns the jobs switched on."""
+        woken = self.env["ir.cron"].sudo()
+        icp = self.env["ir.config_parameter"].sudo()
+        # (``get_bool`` since Odoo 20.)
+        neutralized = icp.get_bool("database.is_neutralized") if hasattr(icp, "get_bool") \
+            else str(icp.get_param("database.is_neutralized") or "").lower() in ("true", "1")
+        if not neutralized:
+            return woken
+        try:
+            with self.env.cr.savepoint():
+                for xmlid in OWN_JOBS:
+                    job = self.env.ref(xmlid, raise_if_not_found=False)
+                    if job and not job.sudo().active:
+                        job.sudo().active = True
+                        job.sudo()._trigger()
+                        woken |= job.sudo()
+            if woken:
+                _logger.info("STYD channel: neutralized copy paired by a person: %d job(s) of the Bridge switched "
+                             "on", len(woken))
+        except Exception:
+            _logger.warning("STYD channel: could not switch the Bridge's jobs on in this copy", exc_info=True)
+        return woken
 
     def _audit(self, op, outcome, reason_code, detail, uid=0):
         """One access log row for a pairing decision (never a secret)."""

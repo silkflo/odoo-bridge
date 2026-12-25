@@ -5,9 +5,10 @@ from odoo.modules.module import get_module_path
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
 
+from odoo.addons.styd_odoo_bridge.models import bridge_orm_any as anym
 from odoo.addons.styd_odoo_bridge.models.bridge_orm import ORM_OWN_RIGHTS_MODELS, StydOrmError
 
-EXPECTED_MANIFEST_VERSION = "20.0.0.13.2"
+EXPECTED_MANIFEST_VERSION = "20.0.0.14.0"
 
 
 @tagged("post_install", "-at_install")
@@ -70,24 +71,17 @@ class TestStydOrmBridge(TransactionCase):
         for key in ("name", "string", "type", "store", "searchable", "groupable"):
             self.assertIn(key, by_name["name"])
 
-    # 3. forbidden field names are stripped (the 0.12 rule of the allow-listed models,
-    #    unchanged in 0.13: _orm_is_listed_forbidden_field)
-    def test_03_forbidden_fields_stripped(self):
-        forbidden = self.orm._orm_is_listed_forbidden_field
-        self.assertTrue(forbidden("password"))
-        self.assertTrue(forbidden("oauth_access_token"))
-        self.assertTrue(forbidden("api_key"))
-        self.assertFalse(forbidden("name"))
-        # "auth" refinement: credential-style auth blocked, benign words allowed
-        self.assertTrue(forbidden("auth"))
-        self.assertTrue(forbidden("auth_token"))
-        self.assertFalse(forbidden("author_id"))
-        self.assertFalse(forbidden("authorized_transaction_ids"))
-        self.assertFalse(forbidden("authority_id"))
+    # 3. (0.14) a secret is listed and said to be hidden; no other name is refused
+    def test_03_secrets_are_said_hidden(self):
+        refused = lambda name: self.orm._orm_refused_name("res.partner", name)
+        for name in ("password", "oauth_access_token", "api_key", "signup_token", "access_token"):
+            self.assertTrue(refused(name), name)
+        for name in ("name", "preset_time", "auth", "author_id", "payment_token_id", "signup_type", "reset_date"):
+            self.assertFalse(refused(name), name)
         for f in self.orm._orm_model_fields("res.partner"):
-            low = f["name"].lower()
-            for bad in self.orm.FORBIDDEN_FIELD_SUBSTRINGS:
-                self.assertNotIn(bad, low)
+            if anym.is_listed_secret("res.partner", f["name"]):
+                self.assertEqual(f["hidden"], "secret", f["name"])
+                self.assertFalse(f["groupable"], f["name"])
 
     # 4. 0.13: models that only hold secrets stay refused (model_not_allowed); they
     #    DO exist in a base-only DB, so this proves the rule -- not mere absence --
@@ -180,9 +174,7 @@ class TestStydOrmBridge(TransactionCase):
         result = self.orm._orm_search_read("res.partner", fields=None, limit=1)
         if result["records"]:
             for key in result["records"][0].keys():
-                low = key.lower()
-                for bad in self.orm.FORBIDDEN_FIELD_SUBSTRINGS:
-                    self.assertNotIn(bad, low)
+                self.assertFalse(anym.is_listed_secret("res.partner", key), key)
 
     # malformed / unbalanced domain -> domain_invalid (not orm_error / 500)
     def test_12_unbalanced_domain_rejected(self):
@@ -252,6 +244,7 @@ class TestStydOrmBridge(TransactionCase):
             "partner_id": {"store": True, "type": "many2one"},
             "computed_total": {"store": False, "type": "monetary"},
             "secret_amount": {"store": True, "type": "monetary"},
+            "access_token": {"store": True, "type": "monetary"},
         }
         # stored numeric/monetary accepted (incl. amount_total + amount_residual +
         # amount_total_signed)
@@ -271,9 +264,10 @@ class TestStydOrmBridge(TransactionCase):
         with self.assertRaises(StydOrmError) as cmn:
             self.orm._orm_validate_aggregates(meta, ["computed_total:sum"])
         self.assertEqual(cmn.exception.code, "field_not_allowed")
-        # credential-looking field rejected even though it is stored monetary
+        # (0.14) a name that only looks like a secret is accepted; a listed secret is refused, whatever its type
+        self.assertEqual(self.orm._orm_validate_aggregates(meta, ["secret_amount:sum"])[1], ["secret_amount"])
         with self.assertRaises(StydOrmError) as cmc:
-            self.orm._orm_validate_aggregates(meta, ["secret_amount:sum"])
+            self.orm._orm_validate_aggregates(meta, ["access_token:sum"])
         self.assertEqual(cmc.exception.code, "field_not_allowed")
         # bad syntax (no ':func') rejected
         with self.assertRaises(StydOrmError) as cms:
@@ -299,9 +293,8 @@ class TestStydOrmBridge(TransactionCase):
             meta = self.orm._orm_model_fields(model_name)
             self.assertTrue(meta, "expected field metadata for %s" % model_name)
             for f in meta:
-                low = f["name"].lower()
-                for bad in self.orm.FORBIDDEN_FIELD_SUBSTRINGS:
-                    self.assertNotIn(bad, low)
+                if anym.is_listed_secret(model_name, f["name"]):
+                    self.assertEqual(f["hidden"], "secret", f["name"])
             result = self.orm._orm_search_read(model_name, fields=fnames, limit=1)
             self.assertIn("records", result)
         # 0.13: res.users is served, never with sudo (the reader's own rights), its

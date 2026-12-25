@@ -2,6 +2,8 @@
 
 > **0.12.0 (18.0 first):** richer answers, feature `discuss.v2`, are in [§12](#12-richer-answers-feature-discussv2).
 > Everything in §1 to §11 is unchanged: an answer without `"format": "discuss.v2"` is a v1 answer.
+>
+> **0.14.0 (20.0 only):** the part `scene`, for the job simulation, is in [§13](#13-the-part-scene-the-job-simulation-014-odoo-20).
 
 Status: contract for the 0.11.0 release, 2026-11-24. Module side built and tested on Odoo 17.0
 (`styd_odoo_bridge`). **The STYD side (hub and colours) implements
@@ -790,3 +792,24 @@ Screenshots of a sample answer on Odoo 16 and 18: `docs/discuss_v2_sample/`.
 4. Never put HTML, Markdown, a URL, a host or a class in the description: the module shows them as text or
    ignores them.
 5. Logs: ids, codes and timings only, as §10.
+
+## 13. The part `scene` (the job simulation, 0.14, Odoo 20)
+
+The job simulation (module `styd_training`, optional) lets its made-up colleagues answer in their own words. The Bridge
+carries a scene to STYD and the answer back, and changes nothing in them. What a scene holds is decided by the
+simulation's own contract (`docs/contracts/SCENE.md` there), never here. Code: `models/bridge_scene.py`.
+
+- **The word.** The hub's `version` message may carry `"accepts": ["scene.v1"]`. The word of the last hello counts, while
+  the line is up. The leader keeps it in the database (`styd_odoo_bridge.channel_accepts`), because the student's request
+  runs in another process. Without the simulation installed, or without the word: nothing is stored, sent or logged, and
+  the module behaves as 0.13.2. The hello itself is unchanged.
+- **Out.** `discuss.ask` with `scene` and an empty `text`, posted by a thread once the simulation's transaction is saved,
+  never by a scheduled job. Nothing is written among the assistant's questions, and none of the assistant's limits counts
+  it. No answer from the hub: the same event once more. Refused, or no line: the simulation is told at once.
+- **Back.** A `discuss_answer` whose `args` hold `scene`, words or error, goes to the simulation and never to the
+  assistant's chat. `discuss.delivered` then carries the simulation's `ack` as `scene`, once its transaction is saved. The
+  simulation is gone: `discuss_unavailable`.
+- **Who.** An active internal user, in the STYD group when the administrator asks for it. The assistant's own switch and
+  audience do not count: the class's box in the simulation is the consent.
+- **Neutralized copies.** When a person approves a pairing in a neutralized copy, the Bridge's own two scheduled jobs are
+  switched on again, and only those. A copy that nobody paired never speaks to STYD.

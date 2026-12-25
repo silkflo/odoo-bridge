@@ -68,6 +68,7 @@ class FakeHub:
         self.discuss_questions = {}   # question_id -> first discuss.ask body
         self.discuss_asks = []        # (pairing_id, body), first time each question was seen
         self.discuss_delivered = []   # discuss.delivered event bodies
+        self.accepts = None           # the version message's "accepts" (0.14); None: an older STYD
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
         self.server.daemon_threads = True
         self.server.hub = self
@@ -283,11 +284,14 @@ class FakeHub:
                 self.sessions[pairing_id] = {"queue": queue, "hello": hello, "held": 0}
                 self.hellos.append((pairing_id, hello))
                 self.cond.notify_all()
-                return self._reply(200, {"t": "batch", "messages": [{
+                version = {
                     "t": "version", "protocol": 1, "min_module_version": self.min_module_version,
                     "server_time": self.now_ms(), "poll_hold_s": 25, "pollers": 2, "heartbeat_s": 30,
                     "max_in_flight": 32,
-                }]})
+                }
+                if self.accepts is not None:
+                    version["accepts"] = self.accepts
+                return self._reply(200, {"t": "batch", "messages": [version]})
             session = self.sessions.get(pairing_id)
             if not session or session.get("hello") is None:
                 return self._error(409, "hello_required")

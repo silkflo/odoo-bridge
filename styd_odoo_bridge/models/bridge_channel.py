@@ -60,6 +60,7 @@ from odoo.modules.registry import Registry
 
 from . import bridge_channel_executor as executor_mod
 from . import bridge_channel_protocol as proto
+from . import bridge_scene as scene_mod
 
 _logger = logging.getLogger(__name__)
 
@@ -592,6 +593,7 @@ class PairingStream:
             except Exception:
                 _logger.exception("STYD channel: poll loop error")
                 self._fail("module_error")
+            scene_mod.publish_accepts(self.runner)
 
     def poll_once(self):
         if not self.ready.is_set():
@@ -634,7 +636,15 @@ class PairingStream:
         session does not replace a fresh one."""
         with self._state_lock:
             if gen == self._gen:
+                if self.ready.is_set():  # (not while the next hello is being answered)
+                    self.version = None
                 self.ready.clear()
+
+    def accepts(self):
+        """What STYD said it takes in its answer to the last hello, while the line is up."""
+        if self.stop_event.is_set() or self.status != "ok":
+            return []
+        return scene_mod.accepted_words(self.version)
 
     def _fail(self, code):
         self.failures += 1
@@ -906,7 +916,11 @@ class PairingStream:
     # -- Discuss assistant: an answer arrives (docs/DISCUSS_CONTRACT.md) -----------
     def handle_discuss_answer(self, fields, args):
         """Store a verified answer for the Discuss job and wake it; never posts
-        in Discuss from this thread. Tells the hub what became of it."""
+        in Discuss from this thread. Tells the hub what became of it. An answer that
+        holds a scene is the job simulation's: it goes there and nowhere else."""
+        if isinstance(args, dict) and "scene" in args:
+            scene_mod.handle_answer(self, fields, args)
+            return
         if self.pairing.get("state") != "active":
             qid = args.get("question_id") if isinstance(args, dict) else None
             question_id = qid if isinstance(qid, str) and proto.QUESTION_ID_RE.match(qid) else None
@@ -981,6 +995,9 @@ class ChannelRunner(threading.Thread):
         # process, so its stop wakes no other process. None: lock lost, crash or
         # process exit, where another process can take over.
         self.idle_reason = None
+        # What the database holds of the streams' ``accepts`` (bridge_scene); None: not read yet.
+        self.accepts_written = None
+        self.accepts_lock = threading.Lock()
 
     @property
     def registry(self):
@@ -1132,6 +1149,7 @@ class ChannelRunner(threading.Thread):
                 self.store.gc_seen(int(time.time() * 1000))
             except Exception:
                 _logger.warning("STYD channel: could not clean the seen ids")
+        scene_mod.publish_accepts(self)
         return True
 
     def stop_streams(self):
@@ -1167,6 +1185,7 @@ class ChannelRunner(threading.Thread):
                     time.sleep(0.05)
                 for stream in streams:
                     answered += stream.answer_handover()
+                scene_mod.publish_accepts(self)  # the line is down until the next leader's hello
             except Exception:
                 _logger.exception("STYD channel: handover could not answer every request")
             finally:
