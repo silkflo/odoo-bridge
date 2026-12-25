@@ -23,8 +23,7 @@ from odoo.addons.styd_odoo_bridge.models import bridge_channel_pair as pair
 from odoo.addons.styd_odoo_bridge.models import bridge_channel_protocol as proto
 from odoo.addons.styd_odoo_bridge.models import bridge_discuss as discuss
 from odoo.addons.styd_odoo_bridge.models import bridge_discuss_text as text_mod
-from odoo.addons.styd_odoo_bridge.models import bridge_orm as orm_mod
-from odoo.addons.styd_odoo_bridge.models.bridge_orm import ORM_HR_COMPANY_SCOPE, ORM_HR_FIELDS, StydOrmError
+from odoo.addons.styd_odoo_bridge.models.bridge_orm import StydOrmError
 
 from .channel_common import GROUPS, ChannelCase
 from .test_discuss import CHANNEL, DiscussCase
@@ -347,36 +346,10 @@ class TestPairingApproval(HardeningCase):
 
 
 # ---------------------------------------------------------------------------
-# timesheet lines follow the HR rules
+# timesheet lines: as the asking Odoo user (0.14: with or without "rules")
 # ---------------------------------------------------------------------------
 @tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
-class TestHrListParity(HardeningCase):
-    def test_t01_same_hr_list_as_styd(self):
-        """The module's HR list against STYD's, loaded from the fixture file."""
-        path = os.path.join(get_module_path(MODULE), "tests", "data", "styd_hr_read_policy.json")
-        with open(path, encoding="utf-8") as fh:
-            styd = json.load(fh)
-        ours = {model: set(fields) for model, fields in ORM_HR_FIELDS.items()}
-        ours[TIMESHEET] = set(getattr(orm_mod, "ORM_TIMESHEET_FIELDS", ()))
-        self.assertEqual(set(ours), set(styd["fields"]))
-        for model, fields in styd["fields"].items():
-            self.assertEqual(ours[model], set(fields), model)
-        scopes = dict(ORM_HR_COMPANY_SCOPE)
-        scopes[TIMESHEET] = getattr(orm_mod, "ORM_TIMESHEET_COMPANY_SCOPE", None)
-        for model, scope in styd["company_scope"].items():
-            ours_scope = scopes.get(model, "missing")
-            if scope["kind"] == "configuration":
-                self.assertIsNone(ours_scope, model)
-            elif scope["kind"] == "company":
-                self.assertEqual(ours_scope, (scope["field"], scope["allowEmpty"]), model)
-            elif scope["field"] is None:
-                self.assertEqual(ours_scope, "employees", model)
-            else:
-                self.assertEqual(ours_scope, ("employees", scope["field"]), model)
-
-
-@tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
-class TestTimesheetsAreHr(HardeningCase):
+class TestTimesheets(HardeningCase):
     def setUp(self):
         super().setUp()
         if TIMESHEET not in self.env:
@@ -384,18 +357,17 @@ class TestTimesheetsAreHr(HardeningCase):
         self.orm = self.env["styd.odoo.bridge.orm"]
         self.journal = self.orm._orm_journal_item_field(TIMESHEET)
 
-    def test_t02_http_routes_refuse_timesheet_reads(self):
+    def test_t02_http_routes_read_them_as_the_reporting_user(self):
         sudo_orm = self.orm.sudo()
-        for kw in ({"fields": ["unit_amount", "name"]}, {"fields": ["name"], "domain": [["unit_amount", ">", 0]]},
-                   {"fields": ["name"], "domain": ["|", [self.journal, "!=", False], ["id", ">", 0]]}):
-            with self.assertRaises(StydOrmError) as ctx:
-                sudo_orm._orm_search_read(TIMESHEET, **kw)
-            self.assertEqual(ctx.exception.code, "model_not_allowed", kw)
-        with self.assertRaises(StydOrmError) as ctx:
-            sudo_orm._orm_read_group(TIMESHEET, group_by=["employee_id" if "employee_id" in self.env[TIMESHEET]._fields
-                                                          else "date"], aggregates=["unit_amount:sum"])
+        asked = {"fields": ["unit_amount", "name"]}
+        self.env["styd.odoo.bridge.service"]._icp_set("styd_odoo_bridge.connector_owner_user_id", "")
+        with self.assertRaises(StydOrmError) as ctx:  # nobody to read as: never as the superuser
+            sudo_orm._orm_search_read(TIMESHEET, **asked)
         self.assertEqual(ctx.exception.code, "model_not_allowed")
-        # Journal-item lines (the ledger reader) stay open.
+        self.env["styd.odoo.bridge.service"]._icp_set("styd_odoo_bridge.connector_owner_user_id", str(self.admin.id))
+        Lines = self.env[TIMESHEET].with_user(self.admin).with_context(allowed_company_ids=self.admin.company_ids.ids)
+        self.assertEqual(sudo_orm._orm_search_read(TIMESHEET, **asked)["count"], Lines.search_count([]))
+        # Journal-item lines (the ledger reader): as before.
         self.assertIn("records", sudo_orm._orm_search_read(TIMESHEET, fields=["amount", "date"],
                                                            domain=[[self.journal, "!=", False]]))
 
@@ -415,31 +387,28 @@ class TestTimesheetsAreHr(HardeningCase):
             Line.create({"name": name, "unit_amount": 3, "amount": -90, "account_id": self.account.id,
                          "employee_id": emp.id, "company_id": self.admin.company_id.id})
 
-    def test_t03_channel_limits_fields_and_scope(self):
+    def test_t03_channel_gives_what_odoo_gives(self):
         self._timesheet_setup()
         row = self.bound_pairing()
-        args = {"model": TIMESHEET, "fields": ["name", "unit_amount", "employee_id"],
-                "domain": [["name", "like", "STYD ts "]]}
-        out = self.run_request(row, op="orm.search_read", args=args)
-        self.assertEqual(out["status"], 200, out)
-        names = {r["name"] for r in out["body"]["records"]}
-        self.assertEqual(names, {"STYD ts here"}, "only employees of the read's companies")
-        for fields_ in (["name", "account_id"], ["name", "amount"], None):
+        args = {"model": TIMESHEET, "domain": [["name", "like", "STYD ts "]]}
+        Lines = self.env[TIMESHEET].with_user(self.admin).with_context(allowed_company_ids=self.admin.company_ids.ids)
+        shown = {line.name: line for line in Lines.search([("name", "like", "STYD ts ")])}
+        for fields_ in (["name", "unit_amount", "employee_id"], ["name", "account_id"], ["name", "amount"], None):
             out = self.run_request(row, op="orm.search_read", args=dict(args, fields=fields_))
-            self.assertEqual((out["status"], out["body"]["error"]), (400, "field_not_allowed"), fields_)
-        out = self.run_request(row, op="orm.read_group", args={"model": TIMESHEET, "group_by": ["account_id"],
-                                                               "aggregates": ["unit_amount:sum"]})
-        self.assertEqual(out["body"]["error"], "field_not_allowed")
-        out = self.run_request(row, op="orm.read_group", args={"model": TIMESHEET, "group_by": ["employee_id"],
-                                                               "aggregates": ["unit_amount:sum"]})
-        self.assertEqual(out["status"], 200, out)
+            self.assertEqual(out["status"], 200, out)
+            self.assertEqual({r["name"] for r in out["body"]["records"]}, set(shown), fields_)
+            if fields_ and "amount" in fields_:
+                self.assertEqual({r["amount"] for r in out["body"]["records"]}, {line.amount for line in shown.values()})
+        for by in ("account_id", "employee_id"):
+            out = self.run_request(row, op="orm.read_group", args={"model": TIMESHEET, "group_by": [by],
+                                                                   "aggregates": ["unit_amount:sum"]})
+            self.assertEqual(out["status"], 200, out)
 
     def test_t05_global_leave_id_where_the_field_exists(self):
         """global_leave_id (the public holiday a line was written for): read and filtered
         over the channel where this Odoo has it, refused like any unknown field elsewhere."""
         self._timesheet_setup()
         row = self.bound_pairing()
-        self.assertIn("global_leave_id", orm_mod.ORM_TIMESHEET_FIELDS)
         args = {"model": TIMESHEET, "fields": ["name", "global_leave_id"],
                 "domain": [["name", "like", "STYD ts "], ["global_leave_id", "=", False]]}
         out = self.run_request(row, op="orm.search_read", args=args)
@@ -447,13 +416,13 @@ class TestTimesheetsAreHr(HardeningCase):
             self.assertEqual((out["status"], out["body"]["error"]), (400, "field_not_allowed"))
             return
         self.assertEqual(out["status"], 200, out)
-        self.assertEqual({r["name"] for r in out["body"]["records"]}, {"STYD ts here"})
+        self.assertIn("STYD ts here", {r["name"] for r in out["body"]["records"]})
         self.assertTrue(all(set(r) == {"id", "name", "global_leave_id"} for r in out["body"]["records"]))
         out = self.run_request(row, op="orm.read_group", args={"model": TIMESHEET, "group_by": ["global_leave_id"],
                                                                "aggregates": ["unit_amount:sum"]})
         self.assertEqual(out["status"], 200, out)
 
-    def test_t04_refused_in_shared_conversations(self):
+    def test_t04_read_in_shared_conversations_too(self):
         self.icp.set_param(discuss.ICP_DISCUSS_ENABLED, "True")
         row = self.bound_pairing()
         room = self.env[CHANNEL].sudo().create({"name": "STYD hardening room", "channel_type": "channel"})
@@ -462,7 +431,7 @@ class TestTimesheetsAreHr(HardeningCase):
             "state": "sent", "shared": True, "pairing_ref": row.pairing_id})
         args = {"model": TIMESHEET, "fields": ["name"], "discuss_question_id": q.question_id}
         out = self.run_request(row, op="orm.search_read", args=args)
-        self.assertEqual((out["status"], out["body"]["error"]), (400, "model_not_allowed"))
+        self.assertEqual(out["status"], 200, out)
         journal = dict(args, fields=["amount"], domain=[[self.journal, "!=", False]])
         self.assertEqual(self.run_request(row, op="orm.search_read", args=journal)["status"], 200)
 

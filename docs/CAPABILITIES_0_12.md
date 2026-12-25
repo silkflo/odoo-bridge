@@ -12,7 +12,7 @@ Odoo 16.0 (`16.0.0.12.0`; eight of the nine names, [what differs on 16.0](#on-16
 0.13.0 adds `any_installed_model_v1` on every branch: every installed model the reading Odoo user can
 read, never with sudo, secrets hidden; and `owner_rule_v1`: with `"rules": "owner_v1"` the allow-listed models
 answer with the same field and value rules. 0.13.1 (same names): with `"rules": "owner_v1"`, HR and timesheet
-lines are read like every installed model, as the asking Odoo user; no HR wall. Their contract: [ANY_INSTALLED_MODEL_0_13.md](ANY_INSTALLED_MODEL_0_13.md).
+lines are read like every installed model, as the asking Odoo user; no HR wall. 0.14: without it too. Their contract: [ANY_INSTALLED_MODEL_0_13.md](ANY_INSTALLED_MODEL_0_13.md).
 
 0.12 lets the Bridge serve, natively and read-only, what STYD's API-key path already reads for
 `odoo_find` / `odoo_read` (STYD `BPLUS_ROUND_4.md` items 1, 2, 4, 6, 7a), with the same results and the
@@ -40,6 +40,9 @@ is `"0.12.0"`.
 | `any_installed_model_v1` | 0.13.0: any installed model outside this list is readable with the reading Odoo user's own rights (never sudo), secrets hidden as markers ([ANY_INSTALLED_MODEL_0_13.md](ANY_INSTALLED_MODEL_0_13.md)). Served by 15.0 to 20.0. |
 | `owner_rule_v1` | 0.13.0: a read sending `"rules": "owner_v1"` gets the 0.13 field and value rules on the allow-listed models too (secrets hidden, bank numbers last 4, files as their size, relations as count and records), the access mode unchanged; without it, 0.12's rules ([ANY_INSTALLED_MODEL_0_13.md](ANY_INSTALLED_MODEL_0_13.md#1b-the-owners-rule-on-the-allow-listed-models-owner_rule_v1)). Served by 15.0 to 20.0. |
 | `agg_count_distinct_v1` | aggregates `field:count_distinct`: how many different values the field has (Odoo's own `COUNT(DISTINCT ...)`), on a stored many2one, char, selection, integer, date, datetime or boolean field ([section 6](#6-distinct-counts-agg_count_distinct_v1-0125)). 0.12.5, served by 15.0 to 20.0. |
+| `id_sum_v1` | 0.14: the aggregate `id:sum` of a group answers under `id` on every version ([section 7](#7-four-small-readings-014)). Odoo 15 and 16 lost it before. Served by 15.0 to 20.0. |
+| `id_ends_v1` | 0.14: `id:sum`, `id:min` and `id:max` in one request ([section 7](#7-four-small-readings-014)). Served by 15.0 to 20.0. |
+| `child_of_v1` | 0.14: the operator `child_of` on a link to a model with a hierarchy ([section 7](#7-four-small-readings-014)). Served by 15.0 to 20.0. |
 
 On 15.0 to 20.0 the HTTP `/health` route also adds `token_owner_rights_v1` and `token_member_rights_v1` (and a key
 `token_read_mode`): the token path's read modes, [TOKEN_READ_MODES_0_12.md](TOKEN_READ_MODES_0_12.md). The
@@ -422,3 +425,16 @@ How to cover the gaps:
 7. **Time zone names.** Validate `context_tz` against `pytz.all_timezones_set` where
    `date_utils.all_timezones` is missing (`bridge_tz.is_valid_tz` already does this per version), with
    the same regex and 64-character cap.
+
+## 7. Four small readings (0.14)
+
+An older module sends none of these names and answers as before.
+
+- **`id_sum_v1`**: `"aggregates": ["id:sum"]` gives the sum of the ids of each group under the key `id`; `order` may use `id`.
+- **`id_ends_v1`**: `["id:sum", "id:min", "id:max"]` together give the keys `id`, `__id_low` and `__id_high` in each group. The two
+  ends alone (without the sum), with `id` as a group, or in `order` are refused. One end alone answers under `id`, as before.
+- **`child_of_v1`**: `["location_id", "child_of", 12]` or a list of ids: the records whose link is that place or any place
+  below it. Only on a many2one to a model that keeps a hierarchy (`_parent_store`), else `operator_not_allowed`; ids only, and
+  each must be readable by the read itself, else `domain_invalid`. **Archived places below are included on every version**
+  (Odoo's own `child_of` on a link leaves them out on 15 and 16, and includes them since 17). The read stops after the usual time limit.
+- `account_company_ids_v1` is not served here: an account belongs to one company until Odoo 18 (`company_id`).

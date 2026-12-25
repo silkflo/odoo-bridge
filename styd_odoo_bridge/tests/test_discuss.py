@@ -510,7 +510,7 @@ class TestDiscussRules(DiscussCase):
 
     def test_27_reads_for_a_question(self):
         """Reads tagged with discuss_question_id: an open question of that member only;
-        HR is refused in a conversation others can read."""
+        HR is read in any conversation (0.14: with or without "rules")."""
         chat = self.dm(self.asker)
         q = self.Question.create({"question_id": proto.new_question_id(), "user_id": self.asker.id,
                                   "channel_id": chat.id, "state": "sent", "pairing_ref": self.row.pairing_id,
@@ -535,10 +535,7 @@ class TestDiscussRules(DiscussCase):
         if "hr.employee.public" in self.env:
             self.assertEqual(read("hr.employee.public", self.asker, q.question_id)["status"], 200)
             q.shared = True
-            out = read("hr.employee.public", self.asker, q.question_id)
-            self.assertEqual((out["status"], out["body"]["error"], out["body"]["detail"]),
-                             (400, "model_not_allowed", ex.DISCUSS_HR_SHARED_DETAIL))
-            # 0.13.1: with "rules": "owner_v1" HR is read like every model, in any conversation.
+            self.assertEqual(read("hr.employee.public", self.asker, q.question_id)["status"], 200)
             self.assertEqual(read("hr.employee.public", self.asker, q.question_id, rules="owner_v1")["status"], 200)
             self.assertEqual(read("res.partner", self.asker, q.question_id)["status"], 200)
         q.state = "done"

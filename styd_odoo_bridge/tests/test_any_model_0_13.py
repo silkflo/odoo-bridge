@@ -221,8 +221,8 @@ class TestAnyModelRules(TransactionCase):
                                   (anym.HIDDEN_SECRET, anym.HIDDEN_CODE), (model_name, field.name))
 
     def test_11_owner_rules_switch(self):
-        """"rules": "owner_v1" switches the allow-listed models to the 0.13 rules, and the
-        0.12 HR models to the path of every installed model (0.13.1)."""
+        """"rules": "owner_v1" switches the allow-listed models to the 0.13 rules. The 0.12 HR
+        models are read like every installed model, with it (0.13.1) and without (0.14)."""
         orm = self.orm.with_context(**{ORM_OWNER_RULES_CTX: True})
         self.assertTrue(orm._orm_owner_rules("res.partner"))
         self.assertTrue(orm._orm_new_rules("res.partner"))
@@ -231,8 +231,8 @@ class TestAnyModelRules(TransactionCase):
         for model in sorted(ORM_HR_MODELS):
             self.assertTrue(orm._orm_as_any(model), "0.13.1: HR like every model: %s" % model)
             self.assertTrue(orm._orm_new_rules(model), model)
-            self.assertFalse(self.orm._orm_as_any(model), "without the flag: the 0.12 HR wall: %s" % model)
-            self.assertFalse(self.orm._orm_new_rules(model), model)
+            self.assertTrue(self.orm._orm_as_any(model), "0.14: without the flag too: %s" % model)
+            self.assertTrue(self.orm._orm_new_rules(model), model)
         self.assertFalse(orm._orm_owner_rules("x_styd_not_listed"))
         self.assertTrue(orm._orm_new_rules("x_styd_not_listed"), "outside the list: the 0.13 rules, always")
         # The flag only comes from the entry point's argument, never from the caller's context.

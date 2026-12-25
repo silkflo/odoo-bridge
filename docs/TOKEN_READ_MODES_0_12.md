@@ -53,7 +53,8 @@ Every business read runs `with_user(reporting user)`, never sudo, for every allo
 - Odoo's record rules apply, the database's own rules included: smaller results and totals are intended.
 - `fields_get` runs as the user: a field restricted by `groups=` that the user lacks is unknown, so naming
   it answers **400 `field_not_allowed`** (left out of a read that names no field).
-- The company scope is the reporting user's companies; `company_ids` outside them answers
+- The companies are the reporting user's, all ticked, and Odoo's own rules decide (0.14: no filter of the module on top);
+  `company_ids` outside them answers
   **400 `company_invalid`**.
 - `/models` answers `allowed` from the reporting user's own access rights.
 - Response `access_mode`: **`owner_rights`** on every route.
@@ -150,7 +151,7 @@ Member headers sent in `sudo` or `reporting_user` mode are ignored.
 | 403 | `access_denied` | Odoo refused the read (`AccessError`), as the reporting user or the member |
 | 400 | `reporting_user_missing` | non-sudo modes: no reporting user chosen (section 4); every route but `/health`. Detail: `Choose a reporting user in Settings > Speak To Your Database.` |
 | 400 | `reporting_user_invalid` | non-sudo modes: the reporting user is unusable (section 4); not on `/models` |
-| 400 | `model_not_allowed` | not allowlisted, HR, timesheet lines; in `sudo` mode, `sale.report`, `purchase.report` or `product.supplierinfo` with no usable reporting user (0.12, unchanged) |
+| 400 | `model_not_allowed` | a model that only holds secrets, a wizard, this module's own; in `sudo` mode, HR, timesheet lines, any model outside the allow-list, `sale.report`, `purchase.report` or `product.supplierinfo` with no usable reporting user (0.12, unchanged) |
 | 400 | `model_not_installed`, `field_not_allowed`, `domain_invalid`, `operator_not_allowed`, `order_invalid`, `limit_exceeded`, `company_invalid`, `tz_invalid`, `lang_invalid` | unchanged validators |
 | 409 | `bridge_token_missing` | the Bridge is on but no token is configured (before the first Generate, or a neutralized copy turned back on); every token route, `/health` included. Detail: `Bridge token is not configured in Odoo settings.` A setup state: **409 since S12** (0.12.0 before S12 and 0.11: 500), same `error` string. STYD maps it by the `error` code, whatever the status (setup needed in Odoo, not a server error) |
 | 504 | `read_timeout` | every mode: the read was stopped by the 19 s statement timeout (PostgreSQL `query_canceled`); the five metadata routes answer it too |
@@ -184,10 +185,9 @@ may run this read.`: STYD maps both by code, never by these words.
   false), and only members of `Speak To Your Database: member` when "Only members of the STYD group" is on.
   The outbound channel's `users.directory` and `users.search` ops list exactly the same users
   (`bridge_service._directory_domain`, one rule for both): portal users are never listed, on either path.
-- **HR on the token path.** In 0.12 and 0.13.0, and for a caller that does not send `"rules": "owner_v1"`,
-  HR models and timesheet lines answer 400 `model_not_allowed` (`bridge_orm.ORM_TOKEN_PATH_CTX`). 0.13.1, with
-  `"rules": "owner_v1"`: HR is read like every installed model, as the reporting user (or the signed member),
-  and Odoo's own rights decide.
+- **HR on the token path.** HR models and timesheet lines are read like every installed model, as the reporting user (or
+  the signed member), never with sudo, in every mode, and Odoo's own rights decide. 0.14: with or without
+  `"rules": "owner_v1"` (0.13.1: only with it; before: 400 `model_not_allowed`). `GET /models` lists what it listed.
 - **A neutralized copy** (`neutralize.sql`, Odoo 16 and later; not on 15.0, Odoo 15 has no neutralization) never answers the production token:
   `styd_odoo_bridge.enabled` is set to `False` and `styd_odoo_bridge.token_hash` and `styd_odoo_bridge.token`
   are deleted, besides the member key and the channel pairings. Turned back on by hand, the copy answers
