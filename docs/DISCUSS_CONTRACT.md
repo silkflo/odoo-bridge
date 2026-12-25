@@ -245,11 +245,12 @@ member's own Odoo rights. Each such request adds one argument:
 | Check | Refusal |
 |---|---|
 | the question exists, belongs to this pairing, is still open (waiting to be sent, or sent and not answered), and `member_uid` is its asker | `ok:false`, `error.code` = `discuss_question_unknown` (new, protocol §9.1: a bug or a replay; never retry) |
-| the conversation is **shared** (§6) and the model is an HR model (`hr.employee.public`, `hr.department`, `hr.leave*`, `hr.work.entry.type`, `hr.attendance`, `resource.calendar.leaves`) | `ok:true`, status 400, `{"ok":false,"error":"model_not_allowed","detail":"HR is answered only in a direct message with the assistant."}` |
+
 
 Reads without `discuss_question_id` are unchanged (older modules ignore the argument, as routes ignore
 unknown keys). STYD **must** tag every read it makes for a Discuss question, and must not reuse cached read
-results across members.
+results across members. (0.14: no model is refused in a shared conversation, HR included; Odoo's rights decide, with or
+without `"rules": "owner_v1"`.)
 
 ## 6. Shared conversations
 
@@ -262,7 +263,7 @@ chose so.
   conversation where it was asked, as a reply to the question: "I've answered you in a direct message" (in
   the asker's language). Nothing else from the answer appears there.
 - **Admin setting "Answer mentions in the channel" on** [M]: the answer is posted where it was asked,
-  readable by everyone there. The question is `shared: true` and the module refuses HR reads for it (§5).
+  readable by everyone there. The question is `shared: true` (0.14: the module refuses no model for it).
   STYD should then refuse in words anything else the asker can read but the room should not, and suggest
   asking in a direct message.
 - The free lines of §7 (switched off, not allowed, not connected, empty mention, rate limited) say nothing

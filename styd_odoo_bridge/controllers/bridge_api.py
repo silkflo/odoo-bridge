@@ -18,7 +18,6 @@ from odoo.addons.styd_odoo_bridge.models.bridge_channel_executor import (
     readonly_cursor,
 )
 from odoo.addons.styd_odoo_bridge.models.bridge_service import DirectoryPageError
-from odoo.addons.styd_odoo_bridge.models.bridge_orm_any import OWNER_RULES
 from odoo.addons.styd_odoo_bridge.models.bridge_orm import (
     ORM_ACCESS_MODE,
     ORM_HR_MODELS,
@@ -68,8 +67,8 @@ class TokenReadPlan:
         if self.kind == "reporting_user":
             return ORM_OWNER_ACCESS_MODE
         # (0.13: every model outside the allow-list is read as the reporting user too;
-        #  0.13.1: HR as well, with "rules": "owner_v1".)
-        if orm_reads_as_user(model) or (rules == OWNER_RULES and model in ORM_HR_MODELS):
+        #  0.13.1: HR as well; 0.14: with or without "rules": "owner_v1".)
+        if orm_reads_as_user(model) or model in ORM_HR_MODELS:
             return ORM_OWNER_ACCESS_MODE
         return ORM_ACCESS_MODE
 

@@ -4,8 +4,10 @@ import re
 
 from odoo import SUPERUSER_ID, models
 from odoo.exceptions import AccessError, MissingError
+from odoo.tools.misc import hmac
 
 from . import bridge_orm_any as anym
+from . import bridge_orm_keys as keys
 from . import bridge_tz
 
 # Access mode reported on every ORM response (MVP policy: sudo + company scope).
@@ -25,8 +27,8 @@ ORM_OWNER_CTX = "styd_bridge_connector_owner_uid"
 # 0.12 token read modes (docs/TOKEN_READ_MODES_0_12.md), set ONLY from the entry
 # points' explicit ``owner_rights`` and ``token_path`` arguments, as the two above.
 # owner_rights: every model is read as the reporting user (the connector owner),
-# never sudo. token_path: the read came over the HTTP token path, where HR and
-# timesheet lines stay refused even when it runs as a member (per_member mode).
+# never sudo. token_path: the read came over the HTTP token path (its models list without
+# "installed" stays 0.12's: no HR model in it; 0.14: they are read there like every model).
 ORM_OWNER_RIGHTS_CTX = "styd_bridge_owner_rights"
 ORM_TOKEN_PATH_CTX = "styd_bridge_token_path"
 # 0.13: the read asked for the owner's rule ("rules": "owner_v1").
@@ -120,8 +122,8 @@ ORM_MODEL_ALLOWLIST = frozenset({
 
     # Every model STYD reads on an API key (its read policy and its
     # area lists), so one add-on upgrade covers them. STYD's switches keep
-    # deciding what is used. HR is not here: it has its own walled list
-    # (ORM_HR_FIELDS), read over the channel only.
+    # deciding what is used. HR is not here: it has its own list
+    # (ORM_HR_MODELS), read as the asking Odoo user, like every installed model.
     # Point of Sale
     "pos.order",
     "pos.order.line",
@@ -188,6 +190,9 @@ ORM_READ_CAPABILITIES = (
                                 # (docs/ANY_INSTALLED_MODEL_0_13.md)
     anym.OWNER_RULE_CAPABILITY,  # 0.13: "rules": "owner_v1" applies the 0.13 field and value rules
                                  # to the allow-listed models too (access mode unchanged)
+    "id_sum_v1",                # 0.14: "id:sum" answered on every version (Odoo 15 and 16 lost it)
+    "id_ends_v1",               # 0.14: beside "id:sum", "id:min" and "id:max" as __id_low, __id_high
+    "child_of_v1",              # 0.14: [link, "child_of", id or ids], archived records below included
 )
 
 # 0.12: read_group's date buckets, exactly these (Odoo's other granularities stay refused).
@@ -202,99 +207,16 @@ ORM_GROUPS_COUNTED_MAX = 10000
 # 0.12: an IANA zone name as STYD sends it in context_tz (STYD's isOdooContextTimeZone).
 ORM_CONTEXT_TZ_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_+-]*(?:/[A-Za-z0-9_+-]+){0,2}$")
 
-# HR, exactly what STYD reads on an API key (its HR field
-# lists), with the same fields left out: a per-model field ALLOWLIST,
-# never a denylist. Every field a read touches (returned, filtered, ordered,
-# grouped, summed) must be listed; a read must name its fields. mobile_phone,
-# every pay, cost or private field stays out for everyone: the wall takes no
-# role, so no role opens it.
-# These models are read over the outbound channel ONLY, as the asking member's
-# own Odoo user (no sudo, read-only cursor): the HTTP routes (sudo) refuse them
-# with model_not_allowed. hr.employee itself stays out for good
-# (hr.employee.public is the view with no private column).
-ORM_HR_FIELDS = {
-    # leave_manager_id, attendance_manager_id (17+), expense_manager_id: who each
-    # employee's time off, attendance and expenses go to; resource_calendar_id: the
-    # schedule whose public holidays are the employee's. Where the version has them.
-    # resource.calendar itself is never read.
-    "hr.employee.public": (
-        "id", "name", "active", "department_id", "job_id", "job_title", "parent_id", "company_id",
-        "work_email", "work_phone", "user_id", "tz",
-        "leave_manager_id", "attendance_manager_id", "expense_manager_id", "resource_calendar_id",
-    ),
-    "hr.department": ("id", "name", "complete_name", "parent_id", "manager_id", "company_id", "active"),
-    # start_datetime / stop_datetime on 15 to 19, request_date_from / request_date_to on 20.
-    # Never the type or the description.
-    "hr.leave.report.calendar": (
-        "id", "employee_id", "department_id", "company_id", "state", "duration", "start_datetime",
-        "stop_datetime", "request_date_from", "request_date_to",
-    ),
-    # holiday_status_id on 15 to 19, work_entry_type_id on 20.
-    "hr.leave": (
-        "id", "employee_id", "department_id", "employee_company_id", "user_id", "request_date_from",
-        "request_date_to", "date_from", "date_to", "number_of_days", "number_of_hours",
-        "number_of_hours_display", "state", "holiday_status_id", "work_entry_type_id",
-    ),
-    "hr.leave.type": ("id", "name", "time_type", "requires_allocation", "unpaid", "company_id", "active"),
-    "hr.work.entry.type": (
-        "id", "name", "count_as", "requires_allocation", "unpaid", "time_off_selectable", "active",
-    ),
-    "hr.leave.allocation": (
-        "id", "employee_id", "employee_company_id", "number_of_days", "max_leaves", "leaves_taken",
-        "date_from", "date_to", "state", "holiday_status_id", "work_entry_type_id", "type_request_unit",
-    ),
-    "hr.attendance": ("id", "employee_id", "check_in", "check_out", "worked_hours"),
-    # PUBLIC HOLIDAYS only: the same model holds every person's validated leave
-    # (resource_id set), never read here (see ORM_HR_PUBLIC_HOLIDAYS).
-    "resource.calendar.leaves": ("id", "date_from", "date_to", "calendar_id", "company_id", "resource_id"),
-}
-ORM_HR_MODELS = frozenset(ORM_HR_FIELDS)
-
-# A read of resource.calendar.leaves keeps to public holidays: its domain holds
-# ["resource_id", "=", False] in a plain AND (no "|" and no "!" that could reach
-# a row with a resource). Odoo gives every internal user these rows.
-ORM_HR_PUBLIC_HOLIDAYS = "resource.calendar.leaves"
-
-# STYD's company scope per HR model:
-# (field, rows with no company allowed). None: configuration with no company.
-# "employees": scoped through the employee's company (attendance).
-ORM_HR_COMPANY_SCOPE = {
-    "hr.employee.public": ("company_id", False),
-    "hr.department": ("company_id", True),
-    "hr.leave.report.calendar": ("company_id", False),
-    # Not company_id: it is not always the employee's.
-    "hr.leave": ("employee_company_id", False),
-    "hr.leave.allocation": ("employee_company_id", False),
-    "hr.leave.type": ("company_id", True),
-    "hr.work.entry.type": None,
-    "hr.attendance": "employees",
-    # A public holiday belongs to its calendar's company; one with no company
-    # applies to every company.
-    "resource.calendar.leaves": ("company_id", True),
-}
-
-# Pay on an analytic line: a timesheet line's `amount` is the employee's cost.
-# It is read only on journal-item lines (STYD's ledger reader), so a read that
-# touches it must carry ["move_line_id", "!=", False] at the top level of a
-# plain AND domain (never under an "|" or "!" that could undo it). On Odoo 15 the
-# journal item of an analytic line is ``move_id``: ["move_id", "!=", False] there.
-ORM_PAY_ON_LINES = {"account.analytic.line": frozenset({"amount"})}
-
-# Timesheet lines follow the HR rules (the 9th model of STYD's HR
-# list): a read of account.analytic.line that is not journal-items-only (the
-# check above) is HR. The HTTP routes (sudo) refuse it; over the channel it is
-# read as the member, names its fields, touches only these 12 and is scoped to
-# the employees of the read's companies (and the line's own company).
-# global_leave_id (project_timesheet_holidays): the public holiday Odoo wrote the
-# line for, as holiday_id is the time off; where the version has it (a field the
-# database does not have is refused like any unknown field).
+# 0.12's HR models. 0.13.1 reads them as the asking Odoo user when STYD sends "rules":
+# "owner_v1"; 0.14 always (the field list, the company scope and the refusal on the HTTP
+# routes are gone): like every installed model, Odoo's own rights decide.
+ORM_HR_MODELS = frozenset({
+    "hr.employee.public", "hr.department", "hr.leave.report.calendar", "hr.leave", "hr.leave.type",
+    "hr.work.entry.type", "hr.leave.allocation", "hr.attendance", "resource.calendar.leaves",
+})
+# A read of analytic lines that is not journal-items-only is a timesheet read: 0.14, always
+# as the asking Odoo user (never sudo) with the 0.13 rules, whether or not STYD sends them.
 ORM_TIMESHEET_MODEL = "account.analytic.line"
-ORM_TIMESHEET_FIELDS = (
-    "id", "employee_id", "user_id", "date", "unit_amount", "name", "project_id", "task_id",
-    "department_id", "company_id", "holiday_id", "global_leave_id",
-)
-# Same shape as ORM_HR_COMPANY_SCOPE: the employees of the companies, and the line's company.
-ORM_TIMESHEET_COMPANY_SCOPE = ("employees", "company_id")
 
 # Domain leaf operators allowed for the MVP. Anything else is rejected.
 ORM_ALLOWED_DOMAIN_OPERATORS = frozenset({
@@ -333,7 +255,11 @@ ORM_FILTER_M2M = {
 ORM_RETURNED_M2M = {
     "mrp.bom.line": "bom_product_template_attribute_value_ids",
     "product.product": "product_template_attribute_value_ids",
+    # 0.14 (Odoo 18+: an account belongs to several companies): the ids.
+    "account.account": "company_ids",
 }
+# 0.14: beside "id:sum", the answer's keys of a group's lowest and highest id.
+ORM_ID_ENDS = {"id:min": "__id_low", "id:max": "__id_high"}
 
 # At most this many companies in an ordered company_ids.
 ORM_MAX_COMPANY_IDS = 50
@@ -499,11 +425,11 @@ class StydOdooBridgeOrm(models.AbstractModel):
         return bool(self.env.context.get(ORM_OWNER_RIGHTS_CTX))
 
     def _orm_token_path(self):
-        """True for a read of the HTTP token path (0.12: HR stays refused there in every mode; 0.13.1: not when STYD reads with owner_v1)."""
+        """True for a read of the HTTP token path."""
         return bool(self.env.context.get(ORM_TOKEN_PATH_CTX))
 
     def _orm_hr_open(self):
-        """HR and timesheet lines are read only as the asking member, over the channel."""
+        """True where the models list without "installed" names 0.12's HR models: the channel."""
         return self._orm_member_rights() and not self._orm_token_path()
 
     def _orm_mode(self, member_rights=False, owner_uid=None, owner_rights=False, token_path=False, rules=None):
@@ -543,8 +469,15 @@ class StydOdooBridgeOrm(models.AbstractModel):
     def _orm_as_any(self, model):
         """Read like any installed model (as the asking Odoo user, never sudo, no field
         list): a model outside the allow-list, and 0.13.1, the 0.12 HR models read with
-        "rules": "owner_v1" (without it they keep their 0.12 wall and answers)."""
-        return orm_is_any_model(model) or (self._orm_rules_owner_v1() and model in ORM_HR_MODELS)
+        "rules": "owner_v1" (0.14: with or without it)."""
+        return orm_is_any_model(model) or model in ORM_HR_MODELS
+
+    def _orm_timesheet_rules(self, model, domain):
+        """0.14: a timesheet read follows owner_v1's rules whether or not the caller sent
+        them: as the asking Odoo user, whose rights decide."""
+        if self._orm_is_timesheet_read(model, domain):
+            return self.with_context(**{ORM_OWNER_RULES_CTX: True})
+        return self
 
     def _orm_new_rules(self, model):
         """The 0.13 field and value rules apply: a model read like any installed model, or
@@ -618,17 +551,6 @@ class StydOdooBridgeOrm(models.AbstractModel):
     def _orm_check_model(self, model_name):
         if not isinstance(model_name, str):
             raise StydOrmError("model_not_allowed", "Model is not allowed by this bridge.")
-        if model_name in ORM_HR_MODELS and not self._orm_rules_owner_v1():
-            # 0.12: HR only as the asking member, over the outbound channel (never on the
-            # token path, whatever its read mode). 0.13.1, with "rules": "owner_v1": read
-            # like every installed model (below).
-            if not self._orm_hr_open():
-                raise StydOrmError(
-                    "model_not_allowed",
-                    "HR is read over the outbound channel only, as the asking member's own Odoo user.")
-            if model_name not in self.env:
-                raise StydOrmError("model_not_installed", "Model is not installed on this Odoo instance.")
-            return
         if not model_name:
             raise StydOrmError("model_not_allowed", "Model is not allowed by this bridge.")
         if model_name not in self.MODEL_ALLOWLIST:
@@ -714,63 +636,24 @@ class StydOdooBridgeOrm(models.AbstractModel):
                 return owner.company_ids
         return self.env["res.company"].sudo().search([])
 
-    def _orm_company_domain(self, model_name, companies, timesheet=False):
-        model = self.env[model_name]  # its fields only (no record is read here)
-        if timesheet:
-            return self._orm_timesheet_company_domain(companies)
-        if model_name in ORM_HR_COMPANY_SCOPE:
-            return self._orm_hr_company_domain(model_name, model, companies)
-        if "company_id" in model._fields:
+    def _orm_odoo_decides_companies(self, base, companies):
+        """0.14: True when this module adds no company filter of its own: the read is made as
+        an Odoo user, with all their companies in the context, so Odoo's own rules decide
+        (a user whose main company is another one, the journals of a parent company...). The
+        filter stays where the read has more rights than a person (sudo), and when the
+        question names some of that user's companies: only those."""
+        return not base.env.su and set(companies.ids) == set(self._orm_scope_companies().ids)
+
+    def _orm_company_domain(self, base, companies):
+        if "company_id" in base._fields and not self._orm_odoo_decides_companies(base, companies):
             return ["|", ("company_id", "=", False), ("company_id", "in", companies.ids)]
         return []
 
     # ------------------------------------------------------------------
-    # The HR wall and pay on analytic lines
+    # Timesheet lines
     # ------------------------------------------------------------------
-    def _orm_hr_company_domain(self, model_name, model, companies):
-        """STYD's company scope for an HR model (on top of Odoo's own rules)."""
-        scope = ORM_HR_COMPANY_SCOPE[model_name]
-        if scope is None:
-            return []
-        if scope == "employees":
-            # The employees of the read's companies, archived ones included (their
-            # rows stay theirs), read as the member through hr.employee.public.
-            employees = self.env["hr.employee.public"].with_context(active_test=False)._search(
-                [("company_id", "in", companies.ids)])
-            return [("employee_id", "in", employees)]
-        field, allow_empty = scope
-        if field not in model._fields:
-            field, allow_empty = "company_id", True
-            if field not in model._fields:
-                return []
-        if allow_empty:
-            return ["|", (field, "=", False), (field, "in", companies.ids)]
-        return [(field, "in", companies.ids)]
-
-    def _orm_timesheet_company_domain(self, companies):
-        """STYD's scope for timesheet lines: the line's company is one of the read's
-        companies, and its employee works for one of them (archived included)."""
-        employees = self.env["hr.employee.public"].with_context(active_test=False)._search(
-            [("company_id", "in", companies.ids)])
-        return [("company_id", "in", companies.ids), ("employee_id", "in", employees)]
-
     def _orm_is_timesheet_read(self, model, domain):
         return model == ORM_TIMESHEET_MODEL and not self._orm_journal_items_only(domain, model)
-
-    def _orm_check_timesheet(self, model, domain, named):
-        """True for a timesheet read (HR), which may go on; raise when refused."""
-        if not self._orm_is_timesheet_read(model, domain):
-            return False
-        if not self._orm_hr_open():
-            raise StydOrmError(
-                "model_not_allowed",
-                "Timesheet lines are read over the outbound channel only, as the asking member's own Odoo "
-                "user (journal-item lines: add [\"%s\", \"!=\", false])." % self._orm_journal_item_field(model))
-        if not named:
-            raise StydOrmError("field_not_allowed", "A timesheet read must name its fields.")
-        if "employee_id" not in self.env[model]._fields or "hr.employee.public" not in self.env:
-            raise StydOrmError("model_not_allowed", "Timesheet lines need the Timesheets app.")
-        return True
 
     def _orm_owner_timesheet_base(self, model, base, meta, domain):
         """0.13.1, "rules": "owner_v1": a timesheet read (analytic lines that are not only
@@ -781,31 +664,13 @@ class StydOdooBridgeOrm(models.AbstractModel):
         base = self.env[model].with_user(self._orm_connector_owner())
         return base, base.fields_get()  # (no access check of ours: Odoo's own search decides)
 
-    def _orm_hr_require_named(self, model, named):
-        if model in ORM_HR_MODELS and not named:
-            raise StydOrmError("field_not_allowed", "An HR read must name its fields.")
-
-    def _orm_touched(self, fields=(), domain=(), order=None, group_by=(), agg_names=()):
-        """Every field a VALIDATED read touches (returned, filtered, ordered, grouped, summed)."""
-        # (0.12: a date bucket "field:granularity" touches its field; the order term
-        #  __count is Odoo's count of each group, no field.)
-        touched = list(fields or ()) + [gb.split(":")[0] for gb in (group_by or ())] + list(agg_names or ())
-        touched += [leaf[0] for leaf in (domain or ()) if not isinstance(leaf, str)]
-        for term in (order or "").split(","):
-            if term.strip():
-                name = term.split()[0].split(":")[0]
-                if name != ORM_COUNT_ORDER:
-                    touched.append(name)
-        return touched
-
     def _orm_journal_item_field(self, model):
         """The analytic line's journal item: ``move_line_id`` since Odoo 16, ``move_id`` on 15."""
         return "move_line_id" if model in self.env and "move_line_id" in self.env[model]._fields else "move_id"
 
     def _orm_journal_items_only(self, domain, model):
         """A plain AND domain (no "|" or "!") with [<journal item>, "!=", False].
-        Also used on a raw domain (the shared-conversation guard): anything
-        malformed is not journal-items-only."""
+        Also used on a raw domain: anything malformed is not journal-items-only."""
         return self._orm_plain_and_with(domain, (self._orm_journal_item_field(model), "!=", False))
 
     def _orm_plain_and_with(self, domain, leaf):
@@ -816,36 +681,6 @@ class StydOdooBridgeOrm(models.AbstractModel):
         return plain and any(
             isinstance(t, (list, tuple)) and len(t) == 3 and t[0] == field and t[1] == op and t[2] is value
             for t in leaves)
-
-    def _orm_default_fields_without_pay(self, model, fields, safe_fields, domain):
-        """A read naming no field gets every returnable field, minus pay it may
-        not read (named, the same field is refused)."""
-        pay = ORM_PAY_ON_LINES.get(model)
-        if fields or not pay or self._orm_journal_items_only(domain, model):
-            return safe_fields
-        return [f for f in safe_fields if f not in pay]
-
-    def _orm_check_walls(self, model, domain, touched):
-        """The HR field wall, then pay on analytic lines. Called after the
-        validators, on their normalised output."""
-        allowed = ORM_HR_FIELDS.get(model)
-        if allowed is None and self._orm_is_timesheet_read(model, domain):
-            allowed = ORM_TIMESHEET_FIELDS
-        if allowed is not None:
-            for fname in touched:
-                if fname not in allowed:
-                    raise StydOrmError("field_not_allowed", "Field not allowed for HR: %s." % _short(fname))
-        if model == ORM_HR_PUBLIC_HOLIDAYS and not self._orm_plain_and_with(domain, ("resource_id", "=", False)):
-            raise StydOrmError(
-                "field_not_allowed",
-                "Public holidays only: add [\"resource_id\", \"=\", false] (a plain AND domain).")
-        pay = ORM_PAY_ON_LINES.get(model)
-        if pay and pay.intersection(touched):
-            if not self._orm_journal_items_only(domain, model):
-                raise StydOrmError(
-                    "field_not_allowed",
-                    "Field not allowed: %s (read only on journal-item lines: add [\"%s\", \"!=\", false])."
-                    % (_short(sorted(pay.intersection(touched))[0]), self._orm_journal_item_field(model)))
 
     def _orm_m2m_pair(self, table, model, field, info):
         """True when (model, field) is the named pair of ``table``, as a stored
@@ -951,12 +786,78 @@ class StydOdooBridgeOrm(models.AbstractModel):
                     and not self._orm_is_assignee_filter(model, field, meta[field], operator, value) \
                     and not self._orm_is_any_x2many_filter(model, meta[field], operator, value):
                 raise StydOrmError("field_not_allowed", "Domain field type not allowed: %s." % _short(field))
+            if operator == "child_of":
+                self._orm_check_child_of(model, field, meta[field], value)
+                normalized.append((field, operator, value))
+                continue
             if operator not in self.ALLOWED_DOMAIN_OPERATORS:
                 raise StydOrmError("operator_not_allowed", "Operator not allowed: %s." % _short(operator))
             self._orm_validate_domain_value(operator, value)
+            if self._orm_own_keys(model, [field]) and not keys.is_filter_allowed(operator, value):
+                raise StydOrmError("field_not_allowed", "Domain field not allowed: %s. (It is named like a key: it "
+                                   "is filtered by its whole value only, never by a value that looks like a key.)"
+                                   % _short(field))
             normalized.append((field, operator, value))
         self._orm_check_domain_balanced(normalized)
         return normalized
+
+    def _orm_check_child_of(self, model, field, info, value):
+        """0.14: [link, "child_of", id or ids]: only a link to a model whose hierarchy Odoo
+        keeps ready (parent_path: locations, product categories...), so it is one quick
+        lookup, inside the read's time limit. Never a text: Odoo would search the names."""
+        relation = info.get("relation")
+        target = self.env[relation] if info.get("type") == "many2one" and relation in self.env \
+            and not anym.never_read_model(relation) else None
+        # (A link to the record's own model: Odoo reads child_of along that very link.)
+        if target is None or not target._parent_store or (relation == model and field != target._parent_name):
+            raise StydOrmError("operator_not_allowed",
+                               "child_of needs a link to a model with a hierarchy: %s." % _short(field))
+        ids = value if isinstance(value, list) else [value]
+        if not ids or len(ids) > self.MAX_DOMAIN_IN_VALUES \
+                or any(not isinstance(i, int) or isinstance(i, bool) or i < 1 for i in ids):
+            raise StydOrmError("domain_invalid", "child_of takes a record id or a list of ids.")
+
+    def _orm_with_children(self, scoped, domain):
+        """The domain with each child_of as the records it means: the ones named and every one
+        below, archived ones included. Odoo's own child_of on a link leaves archived ones out
+        on 15 and 16 and takes them in since 17: here the same on every version. Looked up
+        with the read's own rights: a record this Odoo user may not read is refused."""
+        out = []
+        for leaf in domain:
+            if isinstance(leaf, str) or leaf[1] != "child_of":
+                out.append(leaf)
+                continue
+            field, _operator, value = leaf
+            target = scoped.env[scoped._fields[field].comodel_name].with_context(active_test=False)
+            ids = set(value if isinstance(value, list) else [value])
+            if set(target.search([("id", "in", sorted(ids))]).ids) != ids:
+                raise StydOrmError("domain_invalid", "child_of: no such record for this Odoo user: %s." % _short(field))
+            below = target._search([("id", "child_of", sorted(ids))])
+            out.append(("id" if target._name == scoped._name else field, "in", below))
+        return out
+
+    def _orm_own_keys(self, model, names):
+        """0.14: the fields of ``names`` that hold a customer's own keys (bridge_orm_keys): text
+        fields named like one and not on the secret list. Read, unless the value is a key."""
+        fields = self.env[model]._fields if model and model in self.env else {}
+        return [f for f in names if f in fields and keys.is_key_field(fields[f])
+                and not self._orm_refused_name(model, f)]
+
+    def _orm_hide_own_keys(self, model, rows, names):
+        """In the rows of a read: each value that is a key becomes the secret's marker."""
+        for fname in self._orm_own_keys(model, names):
+            for row in rows:
+                if keys.looks_like_key(row.get(fname)):
+                    row[fname] = anym.marker(anym.HIDDEN_SECRET)
+
+    def _orm_hide_key_groups(self, model, groups, group_by):
+        """In the groups of a read: a key becomes a mark, always the same for the same key in
+        this database, so that its groups stay apart; its count and its sums stay."""
+        for gb in self._orm_own_keys(model, group_by):
+            for group in groups:
+                if keys.looks_like_key(group.get(gb)):
+                    mark = hmac(self.env(su=True), "styd_odoo_bridge.own_key", group[gb])[:8]
+                    group[gb] = "hidden: secret (key %s)" % mark
 
     def _orm_check_domain_balanced(self, normalized):
         if not normalized:
@@ -1056,7 +957,7 @@ class StydOdooBridgeOrm(models.AbstractModel):
             raise StydOrmError("field_not_allowed", "aggregates must be a list.")
         if len(aggregates) > self.MAX_AGGREGATES:
             raise StydOrmError("field_not_allowed", "Too many aggregates (max %d)." % self.MAX_AGGREGATES)
-        specs, names = [], []
+        specs = []
         for spec in aggregates:
             if not isinstance(spec, str) or ":" not in spec:
                 raise StydOrmError("field_not_allowed", "Invalid aggregate; use 'field:func'.")
@@ -1081,11 +982,18 @@ class StydOdooBridgeOrm(models.AbstractModel):
                                             and meta[fname].get("type") in self.NUMERIC_FIELD_TYPES):
                     raise StydOrmError("field_not_allowed",
                                        "Aggregate field is not numeric/stored: %s." % _short(fname))
-            if fname in names:
-                raise StydOrmError("field_not_allowed", "Duplicate aggregate field: %s." % _short(fname))
             specs.append("%s:%s" % (fname, func))
-            names.append(fname)
+        names = self._orm_agg_names(specs)
+        for name in names:
+            if names.count(name) > 1:
+                raise StydOrmError("field_not_allowed", "Duplicate aggregate field: %s." % _short(name))
         return specs, names
+
+    def _orm_agg_names(self, agg_specs):
+        """The answer's key of each aggregate: its field. 0.14: beside "id:sum", the lowest
+        and the highest id have keys of their own (ORM_ID_ENDS)."""
+        ends = ORM_ID_ENDS if "id:sum" in agg_specs else {}
+        return [ends.get(spec) or spec.split(":")[0] for spec in agg_specs]
 
     def _orm_check_grouped_date_minmax(self, meta, group_by, agg_specs):
         """0.12 on Odoo 16: min / max of a date whose field is also grouped is refused.
@@ -1107,6 +1015,8 @@ class StydOdooBridgeOrm(models.AbstractModel):
         grouped = {gb.split(":")[0] for gb in group_by}
         for spec in agg_specs:
             fname, _sep, func = spec.partition(":")
+            if fname == "id" and "id" in grouped and len(set(self._orm_agg_names(agg_specs)) & set(ORM_ID_ENDS.values())):
+                raise StydOrmError("field_not_allowed", "id:min and id:max of groups by id.")
             if func == "count_distinct" and fname in grouped:
                 raise StydOrmError("field_not_allowed", "count_distinct of a grouped field: %s." % _short(fname))
 
@@ -1116,7 +1026,7 @@ class StydOdooBridgeOrm(models.AbstractModel):
         if not isinstance(order, str):
             raise StydOrmError("order_invalid", "order must be a string.")
         # (Not __count on Odoo 16: its read_group refuses it; read_group_order_v1 is not served.)
-        allowed = set(group_by) | set(agg_names)
+        allowed = (set(group_by) | set(agg_names)) - set(ORM_ID_ENDS.values())
         terms = []
         for part in order.split(","):
             part = part.strip()
@@ -1310,15 +1220,29 @@ class StydOdooBridgeOrm(models.AbstractModel):
         """Odoo's public read_group, the very call STYD's API-key path makes on Odoo 15
         to 18 (JSON-RPC): 0.12's buckets "field:granularity" and ``offset`` are Odoo's
         own, and so is every group's label."""
-        return model.read_group(
+        # 0.14: Odoo 16's read_group keeps the key "id" for itself and loses an aggregate of
+        # the ids: they are asked in Odoo's named form, "name:sum(id)", and put back.
+        fields, order_name = [], "styd_id"
+        for name, spec in zip(self._orm_agg_names(agg_specs), agg_specs):
+            if spec.split(":")[0] == "id" and "id" not in group_by:
+                spec = "%s:%s(id)" % (order_name if name == "id" else name, spec.split(":")[1])
+            fields.append(spec)
+        moved = any(f.startswith(order_name + ":") for f in fields)
+        if moved and order:
+            order = re.sub(r"(^|, )id ", r"\1%s " % order_name, order)
+        rows = model.read_group(
             domain=domain,
-            fields=agg_specs,
+            fields=fields,
             groupby=group_by,
             lazy=False,
             offset=offset or 0,
             limit=limit,
             orderby=order,
         )
+        if moved:
+            for row in rows:
+                row["id"] = row.pop(order_name, None)
+        return rows
 
     def _orm_group_aggregate_value(self, value):
         """0.12: min / max of a date or datetime as Odoo's JSON gives them on an API key
@@ -1389,12 +1313,9 @@ class StydOdooBridgeOrm(models.AbstractModel):
             return self._orm_describe_as_odoo(model_name, model)
         self._orm_check_read_access(model)  # (0.12, without "rules": "owner_v1")
         meta = model.fields_get()
-        hr_allowed = ORM_HR_FIELDS.get(model_name)
         hidden = self._orm_any_hidden(model_name, meta)
         out = []
         for fname in sorted(meta):
-            if hr_allowed is not None and fname not in hr_allowed:
-                continue  # only the wall's fields are described
             info = meta[fname]
             ftype = info.get("type")
             entry = {
@@ -1424,12 +1345,12 @@ class StydOdooBridgeOrm(models.AbstractModel):
         if self._orm_as_any(model):
             return self._orm_any_search_read(model, domain, fields, limit, offset, order, tz, tz_mode, lang,
                                              company_ids)
+        self = self._orm_timesheet_rules(model, domain)
         base = self._orm_base(model)
         if not self._orm_owner_rules(model):  # owner_v1: Odoo's own search decides
             self._orm_check_read_access(base)
         meta = base.fields_get()
 
-        self._orm_hr_require_named(model, fields)
         owner_rules = self._orm_owner_rules(model)
         hidden = self._orm_any_hidden(model, meta)
         if owner_rules:  # 0.13 rules, this model's access mode (sudo or own rights) unchanged
@@ -1437,15 +1358,9 @@ class StydOdooBridgeOrm(models.AbstractModel):
         else:
             safe_fields = self._orm_validate_fields(meta, fields, model=model, hidden=hidden)
         valid_domain = self._orm_validate_domain(meta, domain, model=model)
-        if owner_rules:  # 0.13.1: no wall; a timesheet read as the asking Odoo user
-            timesheet = False
+        if owner_rules:  # 0.13.1: a timesheet read as the asking Odoo user
             base, meta = self._orm_owner_timesheet_base(model, base, meta, valid_domain)
-            valid_order = self._orm_validate_order(meta, order, model=model)
-        else:
-            timesheet = self._orm_check_timesheet(model, valid_domain, fields)
-            valid_order = self._orm_validate_order(meta, order, model=model)
-            safe_fields = self._orm_default_fields_without_pay(model, fields, safe_fields, valid_domain)
-            self._orm_check_walls(model, valid_domain, self._orm_touched(safe_fields, valid_domain, valid_order))
+        valid_order = self._orm_validate_order(meta, order, model=model)
         resolved_limit = self._orm_resolve_limit(limit)
         resolved_offset = self._orm_resolve_offset(offset)
         resolved_tz = self._orm_resolve_tz(tz, tz_mode)
@@ -1453,8 +1368,8 @@ class StydOdooBridgeOrm(models.AbstractModel):
         valid_domain = self._orm_localize_domain(meta, valid_domain, resolved_tz)
 
         companies = self._orm_resolve_companies(company_ids)
-        final_domain = self._orm_company_domain(model, companies, timesheet) + valid_domain
         scoped = self._orm_scoped(base, companies, resolved_tz, resolved_lang)
+        final_domain = self._orm_company_domain(base, companies) + self._orm_with_children(scoped, valid_domain)
 
         if owner_rules:
             found = scoped.search(final_domain, offset=resolved_offset, limit=resolved_limit, order=valid_order)
@@ -1472,6 +1387,10 @@ class StydOdooBridgeOrm(models.AbstractModel):
             )
             records = self._orm_localize_records(meta, records, plain_fields, resolved_tz)
             self._orm_mark_hidden(scoped, meta, records, safe_fields, hidden)
+            self._orm_hide_own_keys(model, records, plain_fields)
+            if scoped.env.su and model == "account.account" and "company_ids" in plain_fields:
+                for record in records:  # (sudo: the read's companies only)
+                    record["company_ids"] = [c for c in record["company_ids"] if c in companies.ids]
         total = scoped.search_count(final_domain)
         result = {
             "records": records,
@@ -1494,27 +1413,21 @@ class StydOdooBridgeOrm(models.AbstractModel):
         if self._orm_as_any(model):
             return self._orm_any_read_group(model, domain, group_by, aggregates, limit, order, tz, tz_mode, lang,
                                             company_ids, offset, context_tz)
+        self = self._orm_timesheet_rules(model, domain)
         base = self._orm_base(model)
         if not self._orm_owner_rules(model):  # owner_v1: Odoo's own read_group decides
             self._orm_check_read_access(base)
         meta = base.fields_get()
 
-        self._orm_hr_require_named(model, group_by or aggregates)
         valid_group_by = self._orm_validate_group_by(meta, group_by, model=model)
         agg_specs, agg_names = self._orm_validate_aggregates(meta, aggregates, model=model)
         self._orm_check_count_distinct_grouped(valid_group_by, agg_specs)
         self._orm_check_grouped_date_minmax(meta, valid_group_by, agg_specs)
         valid_domain = self._orm_validate_domain(meta, domain, model=model)
-        if self._orm_owner_rules(model):  # 0.13.1: no wall; a timesheet read as the asking Odoo user
-            timesheet = False
+        if self._orm_owner_rules(model):  # 0.13.1: a timesheet read as the asking Odoo user
             base, meta = self._orm_owner_timesheet_base(model, base, meta, valid_domain)
-        else:
-            timesheet = self._orm_check_timesheet(model, valid_domain, group_by or aggregates)
         resolved_limit = self._orm_resolve_limit(limit)
         valid_order = self._orm_validate_group_order(order, valid_group_by, agg_names)
-        if not self._orm_owner_rules(model):
-            self._orm_check_walls(model, valid_domain, self._orm_touched(
-                (), valid_domain, valid_order, valid_group_by, agg_names))
         resolved_offset = self._orm_resolve_group_offset(offset)
         resolved_context_tz = self._orm_resolve_context_tz(context_tz, tz, tz_mode)
         resolved_tz = self._orm_resolve_tz(tz, tz_mode)
@@ -1522,9 +1435,9 @@ class StydOdooBridgeOrm(models.AbstractModel):
         valid_domain = self._orm_localize_domain(meta, valid_domain, resolved_tz)
 
         companies = self._orm_resolve_companies(company_ids)
-        final_domain = self._orm_company_domain(model, companies, timesheet) + valid_domain
-        # (context_tz: Odoo's context tz only; the domain above is left as sent.)
+        # (context_tz: Odoo's context tz only; the domain is left as sent.)
         scoped = self._orm_scoped(base, companies, resolved_tz or resolved_context_tz, resolved_lang)
+        final_domain = self._orm_company_domain(base, companies) + self._orm_with_children(scoped, valid_domain)
 
         raw_groups = self._orm_run_read_group(
             scoped,
@@ -1545,6 +1458,7 @@ class StydOdooBridgeOrm(models.AbstractModel):
             if resolved_tz:
                 clean["ranges"] = self._orm_group_ranges(meta, raw, valid_group_by, resolved_tz)
             groups.append(clean)
+        self._orm_hide_key_groups(model, groups, valid_group_by)
         if not self._orm_owner_rules(model):
             # (0.14: a bank account is named by its last 4 here too.)
             self._orm_any_group_names(
@@ -1622,9 +1536,13 @@ class StydOdooBridgeOrm(models.AbstractModel):
         return out
 
     def _orm_any_company_domain(self, base, companies):
-        field = base._fields.get("company_id")
-        if field is not None and field.type == "many2one" and field.comodel_name == "res.company" and field.store:
-            return ["|", ("company_id", "=", False), ("company_id", "in", companies.ids)]
+        if self._orm_odoo_decides_companies(base, companies):
+            return []
+        # (A leave has only its employee's company on Odoo 15 and 16.)
+        for name in ("company_id", "employee_company_id"):
+            field = base._fields.get(name)
+            if field is not None and field.type == "many2one" and field.comodel_name == "res.company" and field.store:
+                return ["|", (name, "=", False), (name, "in", companies.ids)]
         return []
 
     def _orm_any_names(self, env, relation, ids):
@@ -1708,6 +1626,7 @@ class StydOdooBridgeOrm(models.AbstractModel):
                 else:
                     record[fname] = value
             out.append(record)
+        self._orm_hide_own_keys(records._name, out, [f for f in out_fields if f not in hidden])
         return out
 
     def _orm_mark_hidden(self, scoped, meta, rows, out_fields, hidden):
@@ -1769,8 +1688,9 @@ class StydOdooBridgeOrm(models.AbstractModel):
             resolved_lang = self._orm_resolve_lang(lang)
             valid_domain = self._orm_localize_domain(meta, valid_domain, resolved_tz)
             companies = self._orm_resolve_companies(company_ids)
-            final_domain = self._orm_any_company_domain(base, companies) + valid_domain
             scoped = self._orm_scoped(base, companies, resolved_tz, resolved_lang)
+            final_domain = self._orm_any_company_domain(base, companies) \
+                + self._orm_with_children(scoped, valid_domain)
             records = scoped.search(final_domain, offset=resolved_offset, limit=resolved_limit, order=valid_order)
             rows = self._orm_any_rows(records, meta, out_fields, hidden)
             rows = self._orm_localize_records(meta, rows, [f for f in out_fields if f not in hidden], resolved_tz)
@@ -1821,8 +1741,9 @@ class StydOdooBridgeOrm(models.AbstractModel):
             resolved_lang = self._orm_resolve_lang(lang)
             valid_domain = self._orm_localize_domain(meta, valid_domain, resolved_tz)
             companies = self._orm_resolve_companies(company_ids)
-            final_domain = self._orm_any_company_domain(base, companies) + valid_domain
             scoped = self._orm_scoped(base, companies, resolved_tz or resolved_context_tz, resolved_lang)
+            final_domain = self._orm_any_company_domain(base, companies) \
+                + self._orm_with_children(scoped, valid_domain)
             raw_groups = self._orm_run_read_group(scoped, final_domain, valid_group_by, agg_specs,
                                                   limit=resolved_limit, order=valid_order, offset=resolved_offset)
             groups = []
@@ -1834,6 +1755,7 @@ class StydOdooBridgeOrm(models.AbstractModel):
                 if resolved_tz:
                     clean["ranges"] = self._orm_group_ranges(meta, raw, valid_group_by, resolved_tz)
                 groups.append(clean)
+            self._orm_hide_key_groups(model, groups, valid_group_by)
             self._orm_any_group_names(scoped, meta, valid_group_by, groups)
             result = {
                 "groups": groups,
@@ -1957,11 +1879,7 @@ class StydOdooBridgeOrm(models.AbstractModel):
                     or self._orm_any_refusal(model_name):
                 continue
             try:
-                if model_name in ORM_HR_MODELS and not self._orm_member_rights():
-                    # (HR on the HTTP routes: as the reporting user, as an owner_v1 read is.)
-                    model = self.env[model_name].with_user(self._orm_connector_owner())
-                else:
-                    model = self._orm_any_base(model_name)
+                model = self._orm_any_base(model_name)
             except StydOrmError:  # no reporting user to read it as
                 model, allowed = self.env[model_name], False
             else:

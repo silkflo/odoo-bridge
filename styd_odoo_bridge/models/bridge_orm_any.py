@@ -40,8 +40,7 @@ NEVER_READ_MODELS = frozenset({
 NEVER_READ_PREFIXES = ("styd.",)
 
 # 0.13.1: HR models are read like every installed model, as the asking Odoo user (its
-# own rights and field groups decide). Without "rules": "owner_v1" the 0.12 HR list
-# (bridge_orm.ORM_HR_FIELDS) keeps its 0.12 answers.
+# own rights and field groups decide). 0.14: with or without "rules": "owner_v1".
 
 # A field whose name holds one of these as whole words (split on "_") is a secret.
 # A SHORT list: no broad name guessing (require_signature, signature, share, keys of
@@ -70,10 +69,28 @@ SECRET_FIELDS = {
     "iap.account": frozenset({"account_token"}),
     "iap.account.info": frozenset({"account_token"}),
     "mail.ice.server": frozenset({"credential"}),
-    "mail.push.device": frozenset({"keys"}),
-    "mail.partner.device": frozenset({"keys"}),
+    "mail.push.device": frozenset({"keys", "endpoint"}),
+    "mail.partner.device": frozenset({"keys", "endpoint"}),
     # (attendance_kiosk_url is the kiosk's address, with the key at its end.)
-    "res.company": frozenset({"attendance_kiosk_key", "attendance_kiosk_url", "l10n_gr_edi_aade_key"}),
+    "res.company": frozenset({"attendance_kiosk_key", "attendance_kiosk_url", "l10n_gr_edi_aade_key",
+                              "peppol_validation_token"}),
+    # 0.14: addresses that work without signing in (whoever holds one enters, or acts), and
+    # the value that makes them: an automation's webhook, the webhook a server action calls,
+    # a conversation's guest link, a shared dashboard, a course invitation, a live survey,
+    # a product feed, the self-order page of a point of sale and of each of its tables.
+    "base.automation": frozenset({"webhook_uuid", "url"}),
+    "ir.actions.server": frozenset({"webhook_url"}),
+    "discuss.channel": frozenset({"uuid", "invitation_url"}),
+    "mail.channel": frozenset({"uuid", "invitation_url"}),
+    "im_livechat.report.channel": frozenset({"uuid"}),
+    "spreadsheet.dashboard.share": frozenset({"full_url"}),
+    "slide.channel.partner": frozenset({"invitation_link"}),
+    "survey.survey": frozenset({"session_link"}),
+    "product.feed": frozenset({"url"}),
+    "l10n_pl_edi_batch.part": frozenset({"download_url"}),  # (an e-invoicing download, no sign-in)
+    "restaurant.table": frozenset({"identifier"}),
+    # The one-time code of an e-invoice registration.
+    "account_edi_proxy_client.user": frozenset({"peppol_verification_code", "nemhandel_verification_code"}),
     # 0.14: the other keys of Odoo's standard modules (15 to 20) that Odoo gives no group,
     # or a group that is not Settings, and whose names hold no word of SECRET_WORDS.
     "website": frozenset({"plausible_shared_key", "twitter_api_secret", "website_slide_google_app_key"}),
@@ -90,10 +107,10 @@ SECRET_FIELDS = {
     "payment.provider": frozenset({"worldline_api_secret", "worldline_webhook_key", "worldline_webhook_secret",
                                    "razorpay_key_secret", "razorpay_webhook_secret", "paymob_hmac_key"}),
     # Tax and e-invoice services.
-    "pos.config": frozenset({"l10n_pk_edi_pos_token"}),
+    "pos.config": frozenset({"l10n_pk_edi_pos_token", "self_ordering_url"}),
     "l10n_eg_edi.thumb.drive": frozenset({"pin"}),
     "l10n_sa_edi.otp.wizard": frozenset({"l10n_sa_otp"}),
-    "peppol.registration": frozenset({"account_peppol_migration_key"}),
+    "peppol.registration": frozenset({"account_peppol_migration_key", "peppol_validation_token"}),
     "peppol.config.wizard": frozenset({"account_peppol_migration_key"}),
     # Sign-in values under an older model, or on a set-up screen.
     "auth_totp.wizard": frozenset({"secret", "url"}),
