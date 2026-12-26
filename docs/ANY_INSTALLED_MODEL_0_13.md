@@ -168,7 +168,25 @@ number in a field called `x_token` is read.
 - In a row: `{"hidden": "secret"}` for that value only. As a group: `hidden: secret (key 1a2b3c4d)`, the count unchanged.
 - In a filter: `=`, `!=`, `in`, `not in` with whole values that do not look like a key, or `false`. A part of the value
   (`like`, `ilike`, `>`...) answers `field_not_allowed`.
-- Limits: a short key, a key made of plain words, or one in a field with an ordinary name is not recognised.
+- Five short names count as key names too, exactly these: `x_shopify_key`, `x_key`, `x_tokens`, `x_secret_code`,
+  `x_license_key`. (STYD's own server does not have them: the module is the one that hides these.)
+- An HTML field is checked like a text, on what it shows without its tags.
+- When the field that gives a model's records their name (`_rec_name`) is itself such a key, or a secret of the list,
+  `display_name`, its copies and the links to these records follow the same rule: `{"hidden": "secret"}` for the name,
+  `[id, "hidden: secret"]` for a link or a group. They are filtered by id, never by text.
+- A filter whose value begins with `hidden: secret` is refused (`field_not_allowed`): it would find nothing, which reads
+  as "there is none".
+
+### Known limits
+
+- A short key, a key made of plain words, or one in a field with an ordinary name is not recognised.
+- A business value with letters, digits and dashes (a licence number, a random reference) in a field named like a key is
+  hidden: a licence key looks the same.
+- A calculated field that builds its text from a key (a label, a custom record name) is not recognised as its copy.
+- A field Odoo keeps from this user (its field groups) that is named in a read comes back as Odoo's refusal
+  (`{"hidden": "odoo_access_denied"}`), also where Odoo would show it from a public version of the record (`first_contract_date` of an employee on Odoo 15 and 16).
+- A question that names some of the user's companies keeps the module's company filter (section 6): a model without a
+  company rule in Odoo would otherwise give the records of the other companies.
 
 ### Added to the list after the audit of 0.14
 
@@ -185,4 +203,16 @@ number in a field called `x_token` is read.
   Odoo's own rules decide, with all of that user's companies ticked. The module adds no company filter.
 - **`company_ids` names some of them**: only those are ticked, and only records of those companies, or of none, come back.
   Naming all of them is not a restriction.
-- **A read with more rights than a person** (the token path's `sudo` mode): the module's filter stays, as before.
+- **A read with more rights than a person** (the token path's `sudo` mode): the module's filter stays, as before. An
+  account (`account.account`, Odoo 18 to 20) may belong to several companies: Odoo's own rule for it, word for word
+  (`company_ids parent_of` the reporting user's companies), so a branch also has its parent's accounts.
+
+## 7. What Odoo refuses on some records, and what it cannot filter on (0.14)
+
+- **A field refused on some records only** (the hours of a leave on Odoo 15, whose employee belongs to another
+  company): those records carry `{"hidden": "odoo_access_denied"}`, the others their value. A caller that adds the values
+  up must say that some are missing.
+- **A filter Odoo cannot apply** (a field neither stored nor searchable, `"searchable": false` in `/fields`, or a copy whose
+  way there cannot be searched) is refused, `field_not_allowed`. Odoo 15 to 18 drop such a filter and give every record.
+- Two are translated instead: `display_name` with `=`, `!=`, `like` or `ilike` and a text, on 15 to 17, becomes Odoo's own
+  name search; a location's `warehouse_id` on 15 (is set, is not set, is one of) becomes the places below each warehouse.
