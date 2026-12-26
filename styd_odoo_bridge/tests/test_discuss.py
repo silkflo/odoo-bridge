@@ -212,7 +212,7 @@ class TestDiscussAsk(DiscussCase):
         self.assertEqual(self.bot_texts(group_chat), [text_mod.say("answered_in_dm", "fr_FR")])
 
     def test_08_answer_mentions_in_the_channel_setting(self):
-        """With the admin setting on: answered in the channel, shared, HR refused there."""
+        """With the admin setting on: answered in the channel, shared, HR read there as the asker."""
         self.icp.set_param(discuss.ICP_ANSWER_IN_CHANNEL, "True")
         room = self.room()
         self.ask(self.asker, room, "Ventes de mars ?", mention=True)
@@ -239,7 +239,7 @@ class TestDiscussAsk(DiscussCase):
                  "pairing_id": self.row.pairing_id, "args_json": "{}"},
                 {"model": "hr.employee.public", "fields": ["name"], "discuss_question_id": q2.question_id},
                 registry=self.registry)
-            self.assertEqual((out["status"], out["body"]["error"]), (400, "model_not_allowed"))
+            self.assertEqual(out["status"], 200, out["body"])
 
     def test_06_empty_question_gets_help(self):
         room = self.env["mail.channel"].sudo().create({"name": "STYD room", "channel_type": "channel"})
