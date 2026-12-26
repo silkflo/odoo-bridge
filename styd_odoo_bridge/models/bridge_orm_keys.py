@@ -8,14 +8,20 @@ is decided value by value, by its name AND the shape of the value together:
 - the value looks like a key (looks_like_key: 16 characters or more, no space, letters
   and digits mixed).
 
+A few short names are on the list as they stand (KEY_NAMES). An HTML field is checked like a
+text, on what it shows. When the field that gives a record its name is itself such a key, the
+record's display name and the links to it follow the same rule (bridge_orm).
+
 Both: that one value comes back as its marker, the rest is read. Else it is shown as it
 is. A sort and a group are answered (a key's group is a mark, its count and sums stay).
 A filter takes the whole value only, so that nobody finds a key letter by letter.
 
-The same rule, words and limits as STYD's own server (odooCustomKeys.ts), checked on the
-same made-up names and values (tests/data/custom_module_keys.json). Pure: no Odoo here.
+The same words and limits as STYD's own server (odooCustomKeys.ts), checked on the same
+made-up names and values (tests/data/custom_module_keys.json); KEY_NAMES, HTML and record
+names are checked here only. Pure: no Odoo here.
 """
 
+import html
 import re
 
 # The words a key's name ends with ("key" alone is not one: sort_key, external_key).
@@ -28,6 +34,8 @@ KEY_WORDS = (
     "account_key", "subscription_key", "integration_key", "passkey", "apitoken", "accesstoken",
     "authtoken", "clientsecret", "appsecret", "apisecret",
 )
+# Whole names, exactly these (a customer's own: Odoo's never start with "x_").
+KEY_NAMES = frozenset({"x_shopify_key", "x_key", "x_tokens", "x_secret_code", "x_license_key"})
 # What may follow the word: which one of several (x_token_live, x_studio_token_1).
 _TRAILING = re.compile(r"_(?:live|prod|production|test|sandbox|staging|dev|old|new|backup|api|v?[0-9]+)\Z")
 _CAMEL = re.compile(r"([a-z0-9])([A-Z])")
@@ -52,7 +60,7 @@ ODOO_OWN_FIELDS = frozenset({
     "survey.user_input.invite_token",
 })
 
-TEXT_TYPES = frozenset({"char", "text"})
+TEXT_TYPES = frozenset({"char", "text", "html"})
 
 
 def ends_like_key_name(name):
@@ -61,7 +69,7 @@ def ends_like_key_name(name):
         f = _TRAILING.sub("", f)
     if _PUBLIC.search(f):
         return False
-    return any(f == word or f.endswith("_" + word) for word in KEY_WORDS)
+    return f in KEY_NAMES or any(f == word or f.endswith("_" + word) for word in KEY_WORDS)
 
 
 def is_key_name(model, name):
@@ -80,6 +88,7 @@ def is_key_field(field):
     return False
 
 
+_TAG = re.compile(r"<[^<>]*>")
 _SCHEME = re.compile(r"^(?:bearer|basic|token)\s+", re.IGNORECASE)
 # The first characters some providers give all their keys.
 _KNOWN_START = re.compile(
@@ -94,6 +103,8 @@ def looks_like_key(value):
     more in a row."""
     if not isinstance(value, str):
         return False
+    if "<" in value:  # (HTML: what the field shows, without its tags)
+        value = html.unescape(_TAG.sub(" ", value))
     v = _SCHEME.sub("", value.strip())
     if v.startswith("-----BEGIN "):
         return True

@@ -57,7 +57,7 @@
     <div class="row g-4 align-items-center" style="margin-top: 12px;">
       <div class="col-lg-4">
         <h3 style="font-size: 20px; font-weight: 800; color: #0b1b4d; margin: 0 0 8px;">Answers you can check</h3>
-        <p style="color: #475569; margin: 0;">Each answer shows which records were read, the filters, the period and the definition used, for example revenue = posted customer invoices, excluding tax. Long lists are capped, and secrets are always hidden.</p>
+        <p style="color: #475569; margin: 0;">Each answer shows which records were read, the filters, the period and the definition used, for example revenue = posted customer invoices, excluding tax. Long lists are capped, and known secrets are hidden.</p>
       </div>
       <div class="col-lg-8 text-center">
         <img src="images/answer-evidence.png" alt="The How this answer was calculated panel of a Speak To Your Database answer: source Odoo Bridge read-only Odoo ORM, the business logic used, the filters applied and the Odoo model read" class="img-fluid shadow-sm" style="width: 100%; border-radius: 12px; border: 1px solid #e2e8f0;" />
@@ -72,7 +72,7 @@
       <div class="col-md-4"><div class="h-100" style="padding: 10px 14px; border-radius: 10px; background-color: #f6f8fc; border: 1px solid #e2e8f0; color: #334155; font-size: 15px;">&ldquo;Who is off this week?&rdquo;</div></div>
       <div class="col-md-4"><div class="h-100" style="padding: 10px 14px; border-radius: 10px; background-color: #f6f8fc; border: 1px solid #e2e8f0; color: #334155; font-size: 15px;">&laquo;&nbsp;Notre chiffre d&rsquo;affaires par mois cette ann&eacute;e&nbsp;?&nbsp;&raquo;</div></div>
     </div>
-    <p style="color: #64748b; font-size: 14px; margin: 10px 0 0;">Ask in English, French, Spanish, Arabic and more: the answer comes in your language. What it can read depends on the Odoo apps you have: sales, invoices and payments, stock, purchases, CRM, projects, Point of Sale, manufacturing, analytic accounting, and HR, as your Odoo rights allow.</p>
+    <p style="color: #64748b; font-size: 14px; margin: 10px 0 0;">Ask in English, French, Spanish, Arabic and more: the answer comes in your language. What it can read depends on the Odoo apps you have: sales, invoices and payments, stock, purchases, CRM, projects, Point of Sale, manufacturing, analytic accounting, and in HR the employee directory, time off, attendance and timesheets, as your Odoo rights allow.</p>
     <p style="text-align: right; margin: 12px 0 0; font-size: 13px;"><a href="#styd-menu" style="color: #64748b;">Back to the menu &uarr;</a></p>
   </section>
 
@@ -236,7 +236,7 @@
         <div style="font-size: 13px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px;">This module, recommended on Odoo.sh</div>
         <ul style="color: #475569; padding-left: 20px; margin: 0 0 12px;">
           <li>STYD calls your Odoo, so it must be reachable over https from the internet.</li>
-          <li>Every model your Odoo users can read, custom ones included. Fields known to hold secrets (passwords, API keys, access tokens) and the system parameters are left out.</li>
+          <li>The usual business apps. Every other installed model, custom ones included, is read for the person linked to the reporting user, except HR beyond the employee directory, time off, attendance and timesheets. Fields known to hold secrets (passwords, API keys, access tokens) and the system parameters are left out.</li>
           <li>A token you can rotate or revoke, stored only as a hash. No Odoo password or API key is stored.</li>
         </ul>
         <h3 style="font-size: 17px; font-weight: 800; color: #0b1b4d; margin: 20px 0 6px;">The three security modes</h3>
@@ -256,7 +256,7 @@
         <div style="font-size: 13px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px;">No module</div>
         <ul style="color: #475569; padding-left: 20px; margin: 0 0 12px;">
           <li>Nothing to install, so it is the path for Odoo Online, on a plan with API access.</li>
-          <li>Everyone in your STYD workspace sees what that one Odoo user can see.</li>
+          <li>Nobody sees more than that one Odoo user can see.</li>
         </ul>
         <p style="color: #64748b; font-size: 14px; margin: 0;">Guide: <a href="https://speaktoyourdatabase.com/docs/odoo/odoo-connection?utm_source=odoo-apps&amp;utm_content=tab-apikey" target="_blank" rel="noopener" style="color: #1d4ed8; font-weight: 600;">API key or Bridge?</a></p>
       </div>
@@ -267,7 +267,7 @@
     <!-- 15.0: it-enforces -->
     <ul style="color: #475569; padding-left: 20px; margin: 0;">
       <li>Read-only: no write path. Every bridge token read runs in a read-only database transaction, stopped after 19 seconds.</li>
-      <li>HR follows your Odoo rights like every app. Fields known to hold secrets (passwords, API keys, access tokens) and the system parameters are left out.</li>
+      <li>HR follows your Odoo rights. STYD reads the employee directory, time off, attendance and timesheets, not salaries, contracts or full employee records. Fields known to hold secrets (passwords, API keys, access tokens) and the system parameters are left out.</li>
       <li>Bridge token reads are limited to the companies of the reporting user, or per member to those of the person who asks.</li>
       <li>Every request is recorded in an access log you can review in Odoo, kept 90 days.</li>
       <li>Discuss links only to records the asker may read in Odoo. A CSV file is never public: Odoo protects it like any file shared in that conversation.</li>
@@ -303,7 +303,7 @@
         <li>Fields known to hold secrets come from one exact list. Asked for in an answer, such a field is left out and the others are read. A question that filters, sorts, groups or adds up by one is refused.</li>
         <li>More fields are on that list: keys of payment terminals, payment providers, e-invoicing services and website tools, and links that work without signing in, such as an automation&rsquo;s webhook or a conversation&rsquo;s guest link.</li>
         <li>A text field you added yourself: when its name ends like a key&rsquo;s (for example x_token) and its value looks like one, that value is hidden.</li>
-        <li>Several companies: when a read runs as an Odoo user, Odoo&rsquo;s own rules alone decide which records come back. A colleague whose main company is another one is no longer missing.</li>
+        <li>Several companies: when a read runs as an Odoo user and names no company, the module adds no company filter of its own: Odoo&rsquo;s own rules decide.</li>
       </ul>
       <h3 style="font-size: 16px; font-weight: 800; color: #0b1b4d; margin: 0;">0.13.2</h3>
       <ul style="color: #475569; padding-left: 18px; margin: 4px 0 14px; font-size: 15px;">
@@ -311,13 +311,13 @@
       </ul>
       <h3 style="font-size: 16px; font-weight: 800; color: #0b1b4d; margin: 0;">0.13.1</h3>
       <ul style="color: #475569; padding-left: 18px; margin: 4px 0 14px; font-size: 15px;">
-        <li>HR: read as your Odoo user, like every app.</li>
+        <li>HR: the module reads it as your Odoo user.</li>
         <li>Describing a model (its fields) follows Odoo too: an ordinary user sees every employee's public fields; the others are marked as Odoo's refusal.</li>
       </ul>
       <h3 style="font-size: 16px; font-weight: 800; color: #0b1b4d; margin: 0;">0.13.0</h3>
       <ul style="color: #475569; padding-left: 18px; margin: 4px 0 14px; font-size: 15px;">
-        <li>Reads every model your Odoo user can read, custom modules included; secrets stay hidden. Optional update.</li>
-        <li>One rule for every model when STYD asks for it: what you can see in Odoo is read; secrets, and every field Odoo keeps for Settings, stay hidden; bank numbers show their last 4.</li>
+        <li>The module can read every model your Odoo user can read, custom modules included; known secrets stay hidden. Optional update.</li>
+        <li>One rule for every model when STYD asks for it: what you can see in Odoo is read; known secrets, and every field Odoo keeps for Settings, stay hidden; bank numbers show their last 4.</li>
       </ul>
       <h3 style="font-size: 16px; font-weight: 800; color: #0b1b4d; margin: 0;">0.12.5</h3>
       <ul style="color: #475569; padding-left: 18px; margin: 4px 0 14px; font-size: 15px;">

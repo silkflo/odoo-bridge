@@ -100,9 +100,9 @@ class TestOwnKeyRule(TransactionCase):
 
     def test_02_names_and_filters(self):
         for name in ("x_token", "x_secret", "x_api_token", "x_webhook_secret", "authToken", "x_token_live",
-                     "x_studio_token_1", "shopify_consumer_key"):
+                     "x_studio_token_1", "shopify_consumer_key", "x_key"):
             self.assertTrue(keys.is_key_name("x_any", name), name)
-        for name in ("x_token_count", "x_secret_santa", "x_public_key", "sort_key", "x_key", "x_tokenizer"):
+        for name in ("x_token_count", "x_secret_santa", "x_public_key", "sort_key", "x_tokenizer"):
             self.assertFalse(keys.is_key_name("x_any", name), name)
         self.assertFalse(keys.is_key_name("survey.user_input", "invite_token"), "Odoo's own field")
         key = value_of("{b62:32}", 1)
@@ -138,8 +138,11 @@ class RoadsCase(TransactionCase):
     def new_user(self, name, groups=(), company=None, companies=None):
         found = [self.env.ref(g, raise_if_not_found=False) for g in ("base.group_user",) + tuple(groups)]
         company = company or self.env.company
+        # (The expected values are read in English, also where the database is French only.)
+        self.env["res.lang"]._activate_lang("en_US")
         return self.env["res.users"].with_context(no_reset_password=True).create({
             "name": "STYD " + name, "login": "styd014b_" + name, "company_id": company.id,
+            "lang": "en_US",
             "company_ids": [Command.set((companies or company).ids)],
             GROUPS: [Command.set([g.id for g in found if g])]})
 
