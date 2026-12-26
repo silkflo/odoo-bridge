@@ -235,6 +235,9 @@ ORM_GROUPABLE_FIELD_TYPES = frozenset({
 
 ORM_NUMERIC_FIELD_TYPES = frozenset({"integer", "float", "monetary"})
 
+# A hidden key where only a text fits: a group, the name of a linked record.
+HIDDEN_TEXT = "hidden: secret"
+
 # The named many2many exceptions of STYD's read policy, exactly.
 # Each is one field on one model, to one relation; the same name on any other
 # model stays refused, and so does any other many2many.
@@ -619,6 +622,47 @@ class StydOdooBridgeOrm(models.AbstractModel):
             return False
         return any(isinstance(v, str) for v in (value if isinstance(value, (list, tuple)) else [value]))
 
+    def _orm_is_searchable(self, model, name, _seen=()):
+        """Can Odoo really filter on this field? Stored, or with a search of its own. A copy
+        (related) can when every field on its way can. Odoo 15 to 18 drop a filter on any
+        other field and give back every record."""
+        field = self.env[model]._fields.get(name) if model in self.env else None
+        if field is None or (model, name) in _seen:
+            return False
+        if field.store or getattr(field, "compute_sql", None):
+            return True
+        if not field.search:
+            return False
+        if not field.related or getattr(field.search, "__name__", "") != "_search_related":
+            return True
+        path = field.related.split(".") if isinstance(field.related, str) else field.related
+        for step in path:
+            if not self._orm_is_searchable(model, step, _seen + ((field.model_name, name),)):
+                return False
+            model = getattr(self.env[model]._fields[step], "comodel_name", None)  # (a text field has none on 20)
+        return True
+
+    def _orm_is_name_search(self, model, field, operator, value):
+        """A filter on display_name where Odoo has no search for it (15 to 17, most models):
+        asked as Odoo's own name search instead (_orm_with_children)."""
+        Model = self.env[model]
+        return field == "display_name" and operator in ("=", "!=", "like", "ilike") \
+            and isinstance(value, str) and hasattr(Model, "_name_search") \
+            and bool(Model._rec_name or getattr(Model, "_rec_names_search", None))
+
+    def _orm_check_searchable(self, model, field, operator, value):
+        if model in self.env and not self._orm_is_searchable(model, field) \
+                and not self._orm_is_name_search(model, field, operator, value):
+            raise StydOrmError("field_not_allowed", "Domain field not allowed: %s. (Odoo cannot filter on it: it is "
+                               "worked out when it is shown.)" % _short(field))
+
+    def _orm_check_no_marker(self, value):
+        """The mark of a hidden key is not a value: a filter on it would find nothing, which
+        reads as "there is none"."""
+        for item in value if isinstance(value, (list, tuple)) else [value]:
+            if isinstance(item, str) and item.strip().lower().startswith(HIDDEN_TEXT):
+                raise StydOrmError("field_not_allowed", "A hidden value (\"hidden: secret\") cannot be used in a filter.")
+
     def _orm_scope_companies(self):
         if self._orm_member_rights():
             # The channel sets allowed_company_ids to the member's companies.
@@ -644,8 +688,14 @@ class StydOdooBridgeOrm(models.AbstractModel):
         return not base.env.su and set(companies.ids) == set(self._orm_scope_companies().ids)
 
     def _orm_company_domain(self, base, companies):
-        if "company_id" in base._fields and not self._orm_odoo_decides_companies(base, companies):
+        if self._orm_odoo_decides_companies(base, companies):
+            return []
+        if "company_id" in base._fields:
             return ["|", ("company_id", "=", False), ("company_id", "in", companies.ids)]
+        if base._name == "account.account":
+            # An account may belong to several companies: Odoo's own rule for it, word for
+            # word (account_comp_rule): a branch also has the accounts of its parents.
+            return [("company_ids", "parent_of", companies.ids)]
         return []
 
     # ------------------------------------------------------------------
@@ -787,11 +837,17 @@ class StydOdooBridgeOrm(models.AbstractModel):
                 raise StydOrmError("field_not_allowed", "Domain field type not allowed: %s." % _short(field))
             if operator == "child_of":
                 self._orm_check_child_of(model, field, meta[field], value)
+                self._orm_check_searchable(model, field, operator, value)
                 normalized.append((field, operator, value))
                 continue
             if operator not in self.ALLOWED_DOMAIN_OPERATORS:
                 raise StydOrmError("operator_not_allowed", "Operator not allowed: %s." % _short(operator))
             self._orm_validate_domain_value(operator, value)
+            self._orm_check_no_marker(value)
+            self._orm_check_searchable(model, field, operator, value)
+            if self._orm_is_key_name_text_filter(meta[field], operator, value):
+                raise StydOrmError("field_not_allowed", "Domain field not allowed: %s. (The records it links to are "
+                                   "named by a key: filter it by id.)" % _short(field))
             if self._orm_own_keys(model, [field]) and not keys.is_filter_allowed(operator, value):
                 raise StydOrmError("field_not_allowed", "Domain field not allowed: %s. (It is named like a key: it "
                                    "is filtered by its whole value only, never by a value that looks like a key.)"
@@ -817,12 +873,19 @@ class StydOdooBridgeOrm(models.AbstractModel):
             raise StydOrmError("domain_invalid", "child_of takes a record id or a list of ids.")
 
     def _orm_with_children(self, scoped, domain):
-        """The domain with each child_of as the records it means: the ones named and every one
-        below, archived ones included. Odoo's own child_of on a link leaves archived ones out
+        """The domain as Odoo is asked: a display_name Odoo cannot filter on as Odoo's own name
+        search (_orm_is_name_search), and each child_of as the records it means: the ones
+        named and every one below, archived ones included. Odoo's own child_of on a link leaves archived ones out
         on 15 and 16 and takes them in since 17: here the same on every version. Looked up
         with the read's own rights: a record this Odoo user may not read is refused."""
         out = []
         for leaf in domain:
+            if not isinstance(leaf, str) and leaf[0] == "display_name" \
+                    and not self._orm_is_searchable(scoped._name, "display_name"):
+                _field, operator, value = leaf
+                found = scoped._name_search(value, operator="=" if operator == "!=" else operator, limit=None)
+                out.append(("id", "not in" if operator == "!=" else "in", found))
+                continue
             if isinstance(leaf, str) or leaf[1] != "child_of":
                 out.append(leaf)
                 continue
@@ -837,21 +900,75 @@ class StydOdooBridgeOrm(models.AbstractModel):
 
     def _orm_own_keys(self, model, names):
         """0.14: the fields of ``names`` that hold a customer's own keys (bridge_orm_keys): text
-        fields named like one and not on the secret list. Read, unless the value is a key."""
+        fields named like one and not on the secret list, and the display name of a record
+        that such a field names. Read, unless the value is a key."""
         fields = self.env[model]._fields if model and model in self.env else {}
-        return [f for f in names if f in fields and keys.is_key_field(fields[f])
+        return [f for f in names if f in fields and (keys.is_key_field(fields[f]) or self._orm_is_key_name(fields[f]))
                 and not self._orm_refused_name(model, f)]
 
+    def _orm_named_by_key(self, model, _seen=()):
+        """True when the field that gives this model's records their name is itself a key: a
+        customer's own (its value then says whether it is one) or one of the secret list."""
+        if not model or model not in self.env or model in _seen:
+            return False
+        Model = self.env[model]
+        field = Model._fields.get(Model._rec_name or "")
+        if field is None:
+            return False
+        if field.type == "many2one":  # (named by another record's name)
+            return self._orm_named_by_key(field.comodel_name, _seen + (model,))
+        return keys.is_key_field(field) or anym.is_listed_secret(model, field.name)
+
+    def _orm_is_key_name(self, field):
+        """The display name of records named by a key, or a copy of it under any name."""
+        seen = set()
+        while field is not None and (field.model_name, field.name) not in seen:
+            if field.name == "display_name" and self._orm_named_by_key(field.model_name):
+                return True
+            seen.add((field.model_name, field.name))
+            field = getattr(field, "related_field", None) if getattr(field, "related", None) else None
+        return False
+
+    def _orm_hides_name(self, model, name):
+        """Is this name of a ``model`` record a key? (On the secret list: whatever its value.)"""
+        if not name or not self._orm_named_by_key(model):
+            return False
+        # (str: a group's name comes from Odoo 16 as a lazy value, not a text yet.)
+        return anym.is_listed_secret(model, self.env[model]._rec_name) or keys.looks_like_key(str(name))
+
+    def _orm_is_key_name_text_filter(self, info, operator, value):
+        """A link filtered by text: Odoo would look the text up in the linked records' names,
+        so in the key itself when a key names them."""
+        if not info.get("relation") or not self._orm_named_by_key(info["relation"]):
+            return False
+        return operator in ("like", "ilike") \
+            or any(isinstance(v, str) for v in (value if isinstance(value, (list, tuple)) else [value]))
+
     def _orm_hide_own_keys(self, model, rows, names):
-        """In the rows of a read: each value that is a key becomes the secret's marker."""
+        """In the rows of a read: each value that is a key becomes the secret's marker, and a
+        link to a record named by a key keeps its id only."""
         for fname in self._orm_own_keys(model, names):
             for row in rows:
-                if keys.looks_like_key(row.get(fname)):
+                if keys.looks_like_key(row.get(fname)) \
+                        or fname == "display_name" and self._orm_hides_name(model, row.get(fname)):
                     row[fname] = anym.marker(anym.HIDDEN_SECRET)
+        self._orm_hide_link_names(model, rows, names)
+
+    def _orm_hide_link_names(self, model, rows, names):
+        """[id, name] of a record named by a key: [id, "hidden: secret"]."""
+        for fname in names:
+            field = self.env[model]._fields.get(fname)
+            if field is None or field.type != "many2one" or not self._orm_named_by_key(field.comodel_name):
+                continue
+            for row in rows:
+                value = row.get(fname)
+                if isinstance(value, (list, tuple)) and self._orm_hides_name(field.comodel_name, value[1]):
+                    row[fname] = [value[0], HIDDEN_TEXT]
 
     def _orm_hide_key_groups(self, model, groups, group_by):
         """In the groups of a read: a key becomes a mark, always the same for the same key in
         this database, so that its groups stay apart; its count and its sums stay."""
+        self._orm_hide_link_names(model, groups, group_by)
         for gb in self._orm_own_keys(model, group_by):
             for group in groups:
                 if keys.looks_like_key(group.get(gb)):
@@ -1363,9 +1480,14 @@ class StydOdooBridgeOrm(models.AbstractModel):
             records = self._orm_localize_records(meta, records, plain_fields, resolved_tz)
             self._orm_mark_hidden(scoped, meta, records, safe_fields, hidden)
             self._orm_hide_own_keys(model, records, plain_fields)
-            if scoped.env.su and model == "account.account" and "company_ids" in plain_fields:
-                for record in records:  # (sudo: the read's companies only)
-                    record["company_ids"] = [c for c in record["company_ids"] if c in companies.ids]
+        if scoped.env.su and model == "account.account" and "company_ids" in safe_fields:
+            for record in records:  # (sudo: the read's companies only, by id or as {"count", "records"})
+                value = record["company_ids"]
+                if isinstance(value, dict):
+                    kept = [pair for pair in value.get("records", []) if pair[0] in companies.ids]
+                    record["company_ids"] = {"count": len(kept), "records": kept}
+                else:
+                    record["company_ids"] = [c for c in value if c in companies.ids]
         total = scoped.search_count(final_domain)
         result = {
             "records": records,
@@ -1528,6 +1650,7 @@ class StydOdooBridgeOrm(models.AbstractModel):
         if not ids or relation not in env or anym.never_read_model(relation):
             return out
         Model = env[relation]
+        named_by_key = self._orm_named_by_key(relation)
         try:
             # (0.13.1: Odoo's own search, not the access rights alone: an employee's
             #  public card names the employee for every user, as in Odoo.)
@@ -1539,7 +1662,8 @@ class StydOdooBridgeOrm(models.AbstractModel):
         def name_of(rec):
             if relation == anym.BANK_MODEL:
                 return anym.last4(anym.bank_number(rec))
-            return rec.display_name
+            name = rec.display_name
+            return HIDDEN_TEXT if named_by_key and self._orm_hides_name(relation, name) else name
 
         try:
             for rec in records:
@@ -1569,6 +1693,8 @@ class StydOdooBridgeOrm(models.AbstractModel):
             ids = wanted.setdefault(relation, set())
             for row in rows:
                 value = row.get(fname)
+                if isinstance(value, dict):  # (Odoo's refusal, on this record)
+                    continue
                 if ftype == "many2one":
                     if value:
                         ids.add(value)
@@ -1590,6 +1716,8 @@ class StydOdooBridgeOrm(models.AbstractModel):
                     record[fname] = anym.marker(anym.HIDDEN_FILE, size=anym.file_size(value)) if value else False
                 elif kind:
                     record[fname] = anym.marker(kind)
+                elif info.get("relation") and isinstance(value, dict):  # (Odoo's refusal, on this record)
+                    record[fname] = value
                 elif info.get("type") == "many2one" and info.get("relation"):
                     record[fname] = [value, names[info["relation"]].get(value)] if value else False
                 elif info.get("type") in ("one2many", "many2many") and info.get("relation"):
@@ -1625,8 +1753,8 @@ class StydOdooBridgeOrm(models.AbstractModel):
 
     def _orm_any_read(self, reader, read_fields, hidden):
         """``reader.read(read_fields)``. 0.13.1: when Odoo refuses a field (AccessError), the
-        other fields are still read and the refused one comes back as Odoo's refusal for that
-        field (``hidden``). A refusal of the records themselves still fails the read."""
+        other fields are still read and the refused one comes back as Odoo's refusal, on the
+        records Odoo refuses only (0.14). A refusal of the records themselves still fails the read."""
         if not reader:
             return []
         try:
@@ -1640,11 +1768,36 @@ class StydOdooBridgeOrm(models.AbstractModel):
             try:
                 values = reader.read([fname], load=None)
             except AccessError:
-                hidden[fname] = anym.HIDDEN_DENIED
-                continue
+                values = self._orm_any_read_apart(reader, fname, hidden)
             for value in values:
                 by_id[value["id"]][fname] = value.get(fname)
         return rows
+
+    def _orm_any_read_apart(self, reader, fname, hidden):
+        """0.14: a field Odoo refuses for these records together, read apart: the refused records
+        get Odoo's refusal, the others their value (the hours of a leave on 15, whose
+        working hours may be another company's). By halves: one refused record in 200 costs
+        some 16 small reads. All refused, or a field refused whatever the record: ``hidden``."""
+        try:
+            reader.browse().read([fname], load=None)
+        except AccessError:
+            hidden[fname] = anym.HIDDEN_DENIED
+            return []
+        values, refused, parts = [], 0, [reader.ids]
+        while parts:
+            ids = parts.pop()
+            try:
+                values += reader.browse(ids).read([fname], load=None)
+            except AccessError:
+                if len(ids) > 1:
+                    half = len(ids) // 2
+                    parts += [ids[half:], ids[:half]]
+                else:
+                    refused += 1
+                    values.append({"id": ids[0], fname: anym.marker(anym.HIDDEN_DENIED)})
+        if refused == len(reader):
+            hidden[fname] = anym.HIDDEN_DENIED
+        return values
 
     def _orm_any_search_read(self, model, domain, fields, limit, offset, order, tz, tz_mode, lang, company_ids):
         base = self._orm_any_base(model)

@@ -588,9 +588,11 @@ class TestOwnerAndContext(HardeningCase):
         names = {m["model"] for m in orm._orm_list_models()}
         self.assertFalse({n for n in names if n.startswith("hr.")}, "the context does not open member mode")
         if "hr.employee.public" in self.env:
-            with self.assertRaises(StydOrmError) as ctx:
-                orm._orm_search_read("hr.employee.public", fields=["name"])
-            self.assertEqual(ctx.exception.code, "model_not_allowed")
+            # (0.14: read with the reporting user's own rights, whatever the context says.)
+            body = orm._orm_search_read("hr.employee.public", fields=["name"], order="id", limit=200)
+            theirs = self.env["hr.employee.public"].with_user(self.admin).with_context(
+                allowed_company_ids=self.admin.company_ids.ids).search([], order="id", limit=200)
+            self.assertEqual([r["id"] for r in body["records"]], theirs.ids)
 
     def test_o03_routes_strip_the_internal_keys(self):
         from odoo.addons.styd_odoo_bridge.controllers import bridge_api
