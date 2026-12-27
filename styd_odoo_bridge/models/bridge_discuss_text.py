@@ -61,14 +61,35 @@ MESSAGES = {
         "nl": "Ik zoek het op…",
         "pt": "A procurar…",
     },
+    # Refused with no setting of this Odoo to name (STYD itself refuses the person).
     "not_allowed": {
-        "en": "You can't ask Speak To Your Database in Odoo yet. Please ask your Odoo administrator for access.",
-        "fr": "Vous ne pouvez pas encore interroger Speak To Your Database dans Odoo. Demandez l'accès à votre administrateur Odoo.",
-        "es": "Todavía no puede preguntar a Speak To Your Database en Odoo. Pida acceso a su administrador de Odoo.",
-        "de": "Sie können Speak To Your Database in Odoo noch nicht fragen. Bitten Sie Ihren Odoo-Administrator um Zugang.",
-        "it": "Non può ancora fare domande a Speak To Your Database in Odoo. Chieda l'accesso al suo amministratore Odoo.",
-        "nl": "U kunt Speak To Your Database in Odoo nog niets vragen. Vraag uw Odoo-beheerder om toegang.",
-        "pt": "Ainda não pode perguntar ao Speak To Your Database no Odoo. Peça acesso ao seu administrador do Odoo.",
+        "en": "You can't ask Speak To Your Database in Odoo. Please ask your Odoo administrator, or the owner of your Speak To Your Database workspace.",
+        "fr": "Vous ne pouvez pas interroger Speak To Your Database dans Odoo. Adressez-vous à votre administrateur Odoo, ou au propriétaire de votre espace Speak To Your Database.",
+        "es": "No puede preguntar a Speak To Your Database en Odoo. Consulte a su administrador de Odoo o al propietario de su espacio de Speak To Your Database.",
+        "de": "Sie können Speak To Your Database in Odoo nicht fragen. Wenden Sie sich an Ihren Odoo-Administrator oder an den Inhaber Ihres Speak To Your Database-Arbeitsbereichs.",
+        "it": "Non può fare domande a Speak To Your Database in Odoo. Chieda al suo amministratore Odoo o al proprietario del suo spazio Speak To Your Database.",
+        "nl": "U kunt Speak To Your Database in Odoo niets vragen. Vraag het uw Odoo-beheerder, of de eigenaar van uw Speak To Your Database-werkruimte.",
+        "pt": "Não pode perguntar ao Speak To Your Database no Odoo. Fale com o seu administrador do Odoo ou com o proprietário do seu espaço Speak To Your Database.",
+    },
+    # Refused by "Only members of the STYD group": what the administrator does.
+    "not_allowed_group": {
+        "en": "You can't ask Speak To Your Database in Odoo: you are not in the group that may use it. Ask your Odoo administrator to add you to the group \"Speak To Your Database: member\" (Settings > Users & Companies > Groups, in developer mode).",
+        "fr": "Vous ne pouvez pas interroger Speak To Your Database dans Odoo : vous n'êtes pas dans le groupe qui peut l'utiliser. Demandez à votre administrateur Odoo de vous ajouter au groupe \"Speak To Your Database: member\" (Paramètres > Utilisateurs et sociétés > Groupes, en mode développeur).",
+        "es": "No puede preguntar a Speak To Your Database en Odoo: no está en el grupo que puede usarlo. Pida a su administrador de Odoo que le añada al grupo \"Speak To Your Database: member\" (Ajustes > Usuarios y compañías > Grupos, en modo desarrollador).",
+        "de": "Sie können Speak To Your Database in Odoo nicht fragen: Sie sind nicht in der Gruppe, die es nutzen darf. Bitten Sie Ihren Odoo-Administrator, Sie zur Gruppe \"Speak To Your Database: member\" hinzuzufügen (Einstellungen > Benutzer & Unternehmen > Gruppen, im Entwicklermodus).",
+        "it": "Non può fare domande a Speak To Your Database in Odoo: non è nel gruppo che può usarlo. Chieda al suo amministratore Odoo di aggiungerla al gruppo \"Speak To Your Database: member\" (Impostazioni > Utenti e aziende > Gruppi, in modalità sviluppatore).",
+        "nl": "U kunt Speak To Your Database in Odoo niets vragen: u zit niet in de groep die het mag gebruiken. Vraag uw Odoo-beheerder om u toe te voegen aan de groep \"Speak To Your Database: member\" (Instellingen > Gebruikers & Bedrijven > Groepen, in de ontwikkelaarsmodus).",
+        "pt": "Não pode perguntar ao Speak To Your Database no Odoo: não está no grupo que o pode usar. Peça ao seu administrador do Odoo que o adicione ao grupo \"Speak To Your Database: member\" (Definições > Utilizadores e Empresas > Grupos, em modo de programador).",
+    },
+    # Refused by the "Who may ask" setting: its name (in English, as the screen shows it).
+    "not_allowed_audience": {
+        "en": "You can't ask Speak To Your Database in Odoo: you are not among the people who may ask. Ask your Odoo administrator to change Who may ask in Settings > Speak To Your Database > Discuss assistant.",
+        "fr": "Vous ne pouvez pas interroger Speak To Your Database dans Odoo : vous ne faites pas partie des personnes qui peuvent poser des questions. Demandez à votre administrateur Odoo de modifier Who may ask dans Paramètres > Speak To Your Database > Discuss assistant.",
+        "es": "No puede preguntar a Speak To Your Database en Odoo: no está entre las personas que pueden preguntar. Pida a su administrador de Odoo que cambie Who may ask en Ajustes > Speak To Your Database > Discuss assistant.",
+        "de": "Sie können Speak To Your Database in Odoo nicht fragen: Sie gehören nicht zu den Personen, die fragen dürfen. Bitten Sie Ihren Odoo-Administrator, Who may ask unter Einstellungen > Speak To Your Database > Discuss assistant zu ändern.",
+        "it": "Non può fare domande a Speak To Your Database in Odoo: non è tra le persone che possono fare domande. Chieda al suo amministratore Odoo di modificare Who may ask in Impostazioni > Speak To Your Database > Discuss assistant.",
+        "nl": "U kunt Speak To Your Database in Odoo niets vragen: u hoort niet bij de personen die vragen mogen stellen. Vraag uw Odoo-beheerder om Who may ask te wijzigen in Instellingen > Speak To Your Database > Discuss assistant.",
+        "pt": "Não pode perguntar ao Speak To Your Database no Odoo: não está entre as pessoas que podem perguntar. Peça ao seu administrador do Odoo que altere Who may ask em Definições > Speak To Your Database > Discuss assistant.",
     },
     "disabled": {
         "en": "The Speak To Your Database assistant is switched off in this Odoo. Please ask your Odoo administrator.",
@@ -202,7 +223,7 @@ MESSAGES = {
         "nl": "Deze Odoo is gekoppeld aan meerdere Speak To Your Database-werkruimtes. Kies de werkruimte die in Discuss antwoordt in Instellingen > Speak To Your Database > Discuss assistant > Workspace answering in Discuss.",
         "pt": "Este Odoo está ligado a vários espaços do Speak To Your Database. Escolha o que responde no Discuss em Definições > Speak To Your Database > Discuss assistant > Workspace answering in Discuss.",
     },
-    # The same lines as "disabled" and "not_allowed", for an Odoo administrator:
+    # The same lines as "disabled" and "not_allowed_...", for an Odoo administrator:
     # the setting to change, with the Settings button (anyone else asks them).
     "disabled_admin": {
         "en": "The Speak To Your Database assistant is switched off in this Odoo. Switch on Discuss assistant in Settings > Speak To Your Database.",
@@ -212,6 +233,15 @@ MESSAGES = {
         "it": "L'assistente Speak To Your Database è disattivato in questo Odoo. Attivi Discuss assistant in Impostazioni > Speak To Your Database.",
         "nl": "De Speak To Your Database-assistent staat uit in deze Odoo. Zet Discuss assistant aan in Instellingen > Speak To Your Database.",
         "pt": "O assistente Speak To Your Database está desligado neste Odoo. Ative Discuss assistant em Definições > Speak To Your Database.",
+    },
+    "not_allowed_group_admin": {
+        "en": "You can't ask Speak To Your Database in Odoo: you are not in the group that may use it. Add yourself to the group \"Speak To Your Database: member\" (Settings > Users & Companies > Groups, in developer mode), or turn off Only members of the STYD group in Settings > Speak To Your Database.",
+        "fr": "Vous ne pouvez pas interroger Speak To Your Database dans Odoo : vous n'êtes pas dans le groupe qui peut l'utiliser. Ajoutez-vous au groupe \"Speak To Your Database: member\" (Paramètres > Utilisateurs et sociétés > Groupes, en mode développeur), ou désactivez Only members of the STYD group dans Paramètres > Speak To Your Database.",
+        "es": "No puede preguntar a Speak To Your Database en Odoo: no está en el grupo que puede usarlo. Añádase al grupo \"Speak To Your Database: member\" (Ajustes > Usuarios y compañías > Grupos, en modo desarrollador) o desactive Only members of the STYD group en Ajustes > Speak To Your Database.",
+        "de": "Sie können Speak To Your Database in Odoo nicht fragen: Sie sind nicht in der Gruppe, die es nutzen darf. Fügen Sie sich zur Gruppe \"Speak To Your Database: member\" hinzu (Einstellungen > Benutzer & Unternehmen > Gruppen, im Entwicklermodus), oder schalten Sie Only members of the STYD group unter Einstellungen > Speak To Your Database aus.",
+        "it": "Non può fare domande a Speak To Your Database in Odoo: non è nel gruppo che può usarlo. Si aggiunga al gruppo \"Speak To Your Database: member\" (Impostazioni > Utenti e aziende > Gruppi, in modalità sviluppatore), oppure disattivi Only members of the STYD group in Impostazioni > Speak To Your Database.",
+        "nl": "U kunt Speak To Your Database in Odoo niets vragen: u zit niet in de groep die het mag gebruiken. Voeg uzelf toe aan de groep \"Speak To Your Database: member\" (Instellingen > Gebruikers & Bedrijven > Groepen, in de ontwikkelaarsmodus), of zet Only members of the STYD group uit in Instellingen > Speak To Your Database.",
+        "pt": "Não pode perguntar ao Speak To Your Database no Odoo: não está no grupo que o pode usar. Adicione-se ao grupo \"Speak To Your Database: member\" (Definições > Utilizadores e Empresas > Grupos, em modo de programador), ou desative Only members of the STYD group em Definições > Speak To Your Database.",
     },
     "not_allowed_admin": {
         "en": "You are not among the users who may ask Speak To Your Database in Odoo. Change Who may ask in Settings > Speak To Your Database > Discuss assistant.",
