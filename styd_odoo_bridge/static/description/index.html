@@ -199,7 +199,7 @@
     <!-- end 15.0: faq-change -->
     <h3 style="font-size: 17px; font-weight: 700; color: #0b1b4d; margin: 16px 0 4px;">Who sees what?</h3>
     <!-- 15.0: faq-who -->
-    <p style="color: #475569; margin: 0;">On the outbound connection and in Discuss, Odoo&rsquo;s own rights decide: each answer is read as the person who asks. On the standard connection (bridge token), the security mode chosen in Settings decides; new installs read with the rights of one <strong>Reporting user</strong>. <a href="https://speaktoyourdatabase.com/docs/odoo/bridge-security-modes?utm_source=odoo-apps&amp;utm_content=faq-modes" target="_blank" rel="noopener" style="color: #1d4ed8; font-weight: 600;">The security modes, explained</a>.</p>
+    <p style="color: #475569; margin: 0;">On the outbound connection and in Discuss, Odoo&rsquo;s own rights decide: each answer is read as the person who asks, once their STYD account is linked to their Odoo user (an AI app reads for a person who is not linked as the <strong>Reporting user</strong> chosen at the pairing). On the standard connection (bridge token), the security mode chosen in Settings decides; new installs read with the rights of one <strong>Reporting user</strong>. <a href="https://speaktoyourdatabase.com/docs/odoo/bridge-security-modes?utm_source=odoo-apps&amp;utm_content=faq-modes" target="_blank" rel="noopener" style="color: #1d4ed8; font-weight: 600;">The security modes, explained</a>.</p>
     <!-- end 15.0: faq-who -->
     <h3 style="font-size: 17px; font-weight: 700; color: #0b1b4d; margin: 16px 0 4px;">Can a staging copy answer?</h3>
     <!-- 15.0: faq-copy -->
@@ -269,7 +269,7 @@
       <li>Read-only: no write path. Every bridge token read runs in a read-only database transaction, stopped after 19 seconds.</li>
       <li>HR follows your Odoo rights. A person who may see contracts, pay slips or full employee records in Odoo can ask about them in STYD; a person who may not gets nothing, and is told so. This needs a connection that reads as the person asking: a pairing code, each person&rsquo;s own rights, or the person linked to the reporting user. Fields known to hold secrets (passwords, API keys, access tokens) and the system parameters are left out.</li>
       <li>Bridge token reads are limited to the companies of the reporting user, or per member to those of the person who asks.</li>
-      <li>Every request is recorded in an access log you can review in Odoo, kept 90 days.</li>
+      <li>Every read is recorded in an access log you can review in Odoo, kept 90 days.</li>
       <li>Discuss links only to records the asker may read in Odoo. A CSV file is never public: Odoo protects it like any file shared in that conversation.</li>
       <li>A copy of the database never takes over the outbound connection: it stays unpaired until you pair it again. Uninstalling removes the module&rsquo;s settings.</li>
     </ul>
@@ -304,6 +304,7 @@
         <li>More fields are on that list: keys of payment terminals, payment providers, e-invoicing services and website tools, and links that work without signing in, such as a conversation&rsquo;s guest link.</li>
         <li>A text field you added yourself: when its name ends like a key&rsquo;s (for example x_token) and its value looks like one, that value is hidden, also when the key stands inside a longer text or in the record&rsquo;s name.</li>
         <li>Several companies: when a read runs as an Odoo user and names no company, the module adds no company filter of its own: Odoo&rsquo;s own rules decide.</li>
+        <li>When the Discuss assistant refuses a person, it says what to ask the administrator for: the group to join, or the setting <strong>Who may ask</strong>.</li>
       </ul>
       <h3 style="font-size: 16px; font-weight: 800; color: #0b1b4d; margin: 0;">0.13.2</h3>
       <ul style="color: #475569; padding-left: 18px; margin: 4px 0 14px; font-size: 15px;">

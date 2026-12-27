@@ -370,7 +370,7 @@ class TestDiscussRules(DiscussCase):
         self.icp.set_param(discuss.ICP_DISCUSS_USERS, str(self.asker.id))
         chat = self.dm(self.outsider)
         self.ask(self.outsider, chat, "Sales in March?")
-        self.assertIn(text_mod.say("not_allowed", "en_US"), self.bot_texts(chat)[-1])
+        self.assertIn(text_mod.say("not_allowed_audience", "en_US"), self.bot_texts(chat)[-1])
         blocked = self.Question.search([("channel_id", "=", chat.id)])
         self.assertEqual((blocked.state, blocked.outcome_code), ("blocked", "not_allowed"))
         self.assertFalse(blocked.text)
