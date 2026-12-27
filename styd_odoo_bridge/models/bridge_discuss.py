@@ -72,7 +72,8 @@ ICP_ANSWER_IN_CHANNEL = "styd_odoo_bridge.discuss_answer_in_channel"
 AUDIENCES = ("all", "group", "users")
 # Lines that ask to change a setting of this module: an Odoo administrator gets
 # this version instead, with the button to Settings > Speak To Your Database.
-SETTINGS_LINES = {"disabled": "disabled_admin", "not_allowed": "not_allowed_admin"}
+SETTINGS_LINES = {"disabled": "disabled_admin", "not_allowed_group": "not_allowed_group_admin",
+                  "not_allowed_audience": "not_allowed_admin"}
 DEFAULT_RATE_USER_HOUR = 30
 DEFAULT_RATE_DB_HOUR = 300
 BURST_USER_PER_MINUTE = 3
@@ -316,18 +317,25 @@ class StydDiscussQuestion(models.Model):
         """The admin's audience, on top of the channel's own rule (section 7 of
         the protocol): active, internal, not __system__, and in the STYD group
         when that restriction is on."""
+        return self._ask_refusal(user, settings) is None
+
+    @api.model
+    def _ask_refusal(self, user, settings):
+        """None when ``user`` may ask, else the bot's line: it names the setting that
+        refuses, so the administrator knows what to change."""
         user = user.sudo()
         if not user.exists() or not user.active or user.share or user.id == SUPERUSER_ID:
-            return False
+            return "not_allowed"
         if settings["restrict_group"]:
             group = self.env.ref(executor_mod.MEMBER_GROUP_XMLID, raise_if_not_found=False)
             if not group or group not in executor_mod.user_groups(user):
-                return False
+                return "not_allowed_group"
+        allowed = True
         if settings["audience"] == "group":
-            return bool(settings["group_id"]) and settings["group_id"] in executor_mod.user_groups(user).ids
+            allowed = bool(settings["group_id"]) and settings["group_id"] in executor_mod.user_groups(user).ids
         if settings["audience"] == "users":
-            return user.id in settings["user_ids"]
-        return True
+            allowed = user.id in settings["user_ids"]
+        return None if allowed else "not_allowed_audience"
 
     @api.model
     def _resolve_pairing(self, settings):
@@ -374,11 +382,12 @@ class StydDiscussQuestion(models.Model):
             "tz": user.tz or "UTC",
         }
 
-        def reply(key):
+        def reply(key, line=None):
             # Free lines say nothing private: posted where the user asked (as a reply
             # to the question when others read that conversation). One line for each
             # message, never silence; the bot never answers its own posts.
             row = self.create(dict(base, state="blocked", outcome_code=key, finished_at=fields.Datetime.now()))
+            key = line or key
             if key == "not_connected":
                 body = self._not_connected_line(user, lang, settings, row=row)
             elif key in SETTINGS_LINES and user.sudo().has_group("base.group_system"):
@@ -393,8 +402,9 @@ class StydDiscussQuestion(models.Model):
         if not settings["enabled"]:
             reply("disabled")
             return None
-        if not self._may_ask(user, settings):
-            reply("not_allowed")
+        refusal = self._ask_refusal(user, settings)
+        if refusal:
+            reply("not_allowed", line=refusal)
             return None
         text, truncated = text_mod.extract_question(message.body, bot.id, bot.name)
         if not text:

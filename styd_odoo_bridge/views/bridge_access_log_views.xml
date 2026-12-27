@@ -6,7 +6,7 @@
         <field name="model">styd.odoo.bridge.access.log</field>
         <field name="arch" type="xml">
             <list string="Speak To Your Database Bridge Access Log" create="false" edit="false" delete="false">
-                <field name="create_date" string="Logged On (UTC stored)"/>
+                <field name="create_date" string="Logged On"/>
                 <field name="endpoint"/>
                 <field name="method"/>
                 <field name="outcome"
@@ -37,7 +37,7 @@
                 <sheet>
                     <group>
                         <group>
-                            <field name="create_date" string="Logged On (UTC stored)"/>
+                            <field name="create_date" string="Logged On"/>
                             <field name="endpoint"/>
                             <field name="method"/>
                             <field name="outcome"/>
@@ -108,7 +108,7 @@
                 No bridge access has been recorded yet.
             </p>
             <p>
-                Every call to a Speak To Your Database bridge endpoint is logged here:
+                Each read by Speak To Your Database, by the bridge token or the outbound connection, is logged here:
                 granted requests, denied requests (disabled bridge, missing or
                 invalid token), and internal errors. The raw token is never stored.
                 The same refusal from one address within a minute is counted on one
