@@ -340,7 +340,7 @@ class TestDiscussWorkspace(DiscussCase):
         self.assertIn(text_mod.say("not_allowed_admin", "fr_FR"), self.bot_texts(self.dm(self.boss))[-1])
         body = self.last_body(self.asker)
         self.assertNotIn("<a ", body)
-        self.assertIn(text_mod.say("not_allowed", "fr_FR"), self.bot_texts(self.dm(self.asker))[-1])
+        self.assertIn(text_mod.say("not_allowed_audience", "fr_FR"), self.bot_texts(self.dm(self.asker))[-1])
 
     def test_w05_only_admins_get_the_poll_and_settings_values(self):
         Settings = self.env["res.config.settings"]

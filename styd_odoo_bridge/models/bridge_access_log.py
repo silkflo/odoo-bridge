@@ -73,7 +73,7 @@ class StydOdooBridgeAccessLog(models.Model):
     member_uid = fields.Integer(
         string="Odoo User Id",
         readonly=True,
-        help="Odoo user the channel read ran as (0 for control messages).",
+        help="Odoo user the read ran as (0: none, or not known).",
     )
     pairing_ref = fields.Char(
         string="Pairing",
