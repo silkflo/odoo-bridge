@@ -20,10 +20,8 @@
                     <div class="oe_title">
                         <h1>Speak To Your Database &#8212; Bridge Status &amp; Trust</h1>
                         <p class="text-muted">
-                            Read-only overview of how the Speak To Your Database bridge is
-                            configured for this Odoo database and exactly what it can access.
-                            This page makes no changes, stores no secrets, and runs no AI
-                            inside Odoo.
+                            How Speak To Your Database (STYD) connects to this Odoo, what it can read, and with
+                            whose rights. This page follows your settings. It changes nothing.
                         </p>
                     </div>
 
@@ -34,99 +32,58 @@
                         <strong>Connection Setup</strong> to upgrade to hashed-at-rest storage.
                     </div>
 
-                    <!-- 1. Bridge health -->
-                    <group string="1. Bridge health">
+                    <group string="1. This Bridge">
                         <group>
-                            <field name="bridge_enabled" widget="boolean_toggle"/>
-                            <field name="token_configured" widget="boolean_toggle"/>
+                            <field name="bridge_enabled"/>
+                            <field name="token_configured"/>
                             <field name="connector_owner_display"/>
-                            <field name="supported_features"/>
+                            <field name="restrict_group"/>
+                            <field name="discuss_enabled"/>
                         </group>
                         <group>
+                            <field name="module_version"/>
                             <field name="bridge_version"/>
                             <field name="odoo_version"/>
-                            <field name="odoo_series"/>
                             <field name="odoo_edition"/>
                             <field name="database_uuid"/>
                         </group>
                     </group>
 
-                    <!-- 2. Exposed endpoints -->
-                    <separator string="2. Exposed endpoints"/>
-                    <p class="text-muted">
-                        All endpoints are read-only HTTP GET routes and require a valid
-                        bearer token (the Speak To Your Database bridge token). A disabled bridge, or a
-                        missing or invalid token, is rejected and recorded in the access log.
-                    </p>
-                    <table class="table table-sm">
-                        <thead>
-                            <tr>
-                                <th>Endpoint</th>
-                                <th>Method</th>
-                                <th>Description</th>
-                                <th>Bearer token</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr>
-                                <td><code>/styd_bridge/v1/health</code></td>
-                                <td>GET</td>
-                                <td>Liveness check plus bridge / Odoo metadata (version, series, edition).</td>
-                                <td>Required</td>
-                            </tr>
-                            <tr>
-                                <td><code>/styd_bridge/v1/security/snapshot</code></td>
-                                <td>GET</td>
-                                <td>Security scope snapshot for the configured reporting user.</td>
-                                <td>Required</td>
-                            </tr>
-                            <tr>
-                                <td><code>/styd_bridge/v1/users/directory</code></td>
-                                <td>GET</td>
-                                <td>Directory of active Odoo users with a rights summary.</td>
-                                <td>Required</td>
-                            </tr>
-                            <tr>
-                                <td><code>/styd_bridge/v1/users/search</code></td>
-                                <td>GET</td>
-                                <td>Filtered user lookup by login, name, or email.</td>
-                                <td>Required</td>
-                            </tr>
-                            <tr>
-                                <td><code>/styd_bridge/v1/capabilities</code></td>
-                                <td>GET</td>
-                                <td>Installed business modules, exposed models, fields, and relations.</td>
-                                <td>Required</td>
-                            </tr>
-                        </tbody>
-                    </table>
+                    <separator string="2. How STYD connects"/>
+                    <field name="connection_html" nolabel="1" readonly="1"/>
 
-                    <!-- 3. Read-only scope / permissions -->
-                    <separator string="3. Read-only scope / permissions"/>
-                    <div class="row">
-                        <div class="col-lg-6">
-                            <p><strong>What the bridge can read today:</strong></p>
-                            <ul>
-                                <li>Security snapshot (reporting user scope and access flags)</li>
-                                <li>Odoo user directory (active users + rights summary)</li>
-                                <li>User search (login / name / email)</li>
-                                <li>Capability snapshot (modules, models, fields, relations)</li>
-                                <li>Health metadata (versions, edition, database UUID)</li>
-                            </ul>
-                        </div>
-                        <div class="col-lg-6">
-                            <p><strong>What the bridge does NOT do:</strong></p>
-                            <ul>
-                                <li>It never creates, updates, or deletes business records.</li>
-                                <li>It does not run any AI inside Odoo.</li>
-                                <li>It does not send prompts from Odoo.</li>
-                                <li>External Speak To Your Database usage / metering is handled outside this module.</li>
-                            </ul>
-                        </div>
-                    </div>
+                    <separator string="3. With whose rights"/>
+                    <field name="rights_html" nolabel="1" readonly="1"/>
 
-                    <!-- 4. Audit summary -->
-                    <group string="4. Audit summary">
+                    <separator string="4. What STYD can read"/>
+                    <ul>
+                        <li><strong>Your business records:</strong> every app installed in this Odoo can be read (sales,
+                            invoices, purchases, stock, CRM, projects, HR, your own models...), within the rights above.</li>
+                        <li><strong>The descriptions a question needs:</strong> the names of the installed apps, models and
+                            fields, the companies, and the list of internal users with their name, login, email,
+                            companies and groups. The module reads these itself, whatever the rights above.</li>
+                    </ul>
+                    <p><strong>What stays hidden, whoever asks:</strong></p>
+                    <ul>
+                        <li>Passwords, API keys, access tokens, two-factor secrets, payment and other provider keys, the
+                            text fields Odoo keeps for its Settings administrators, and the system parameters.</li>
+                        <li>Bank account numbers: only the last 4 characters are shown.</li>
+                        <li>Files and images: only their size is shown.</li>
+                        <li>The code written in Odoo's server actions, and this module's own keys and log.</li>
+                    </ul>
+
+                    <separator string="5. What leaves this Odoo"/>
+                    <field name="leaves_html" nolabel="1" readonly="1"/>
+
+                    <separator string="6. What the module never does"/>
+                    <ul>
+                        <li>It never creates, changes or deletes your business records. It writes only its own data: its
+                            settings, its pairings, the access log, and the assistant's contact, chats and messages in
+                            Discuss.</li>
+                        <li>It runs no AI in Odoo. The AI is on STYD's side, or in the AI app you use.</li>
+                    </ul>
+
+                    <group string="7. Access log">
                         <group>
                             <field name="audit_last_access"/>
                             <field name="audit_total_count"/>
@@ -137,20 +94,67 @@
                             <field name="audit_error_count"/>
                         </group>
                     </group>
-                    <div class="mt-2">
-                        <button name="action_open_access_logs" type="object"
-                                string="Open Access Logs" class="btn-link"/>
-                    </div>
+                    <p class="text-muted">
+                        Each read by STYD leaves one line here, answered or refused, kept 90 days. The same refused call
+                        repeated from one address within a minute is counted on one line.
+                    </p>
 
-                    <!-- 5. Security guidance -->
-                    <separator string="5. Security guidance"/>
-                    <ul>
-                        <li>Keep the bridge token secret; treat it like a password.</li>
-                        <li>Rotate the token immediately if it may have been exposed.</li>
-                        <li>Disable the bridge when it is not in use.</li>
-                        <li>Review the access logs after any configuration change.</li>
-                        <li>Restrict Odoo server exposure with a reverse proxy / firewall as appropriate.</li>
-                    </ul>
+                    <separator string="8. Good practice"/>
+                    <field name="advice_html" nolabel="1" readonly="1"/>
+
+                    <separator string="9. The addresses this module opens in Odoo"/>
+                    <table class="table table-sm">
+                        <thead>
+                            <tr>
+                                <th>Address</th>
+                                <th>Method</th>
+                                <th>What it does</th>
+                                <th>Who can call it</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><code>/styd_bridge/v1/search-read</code><br/><code>/styd_bridge/v1/read-group</code></td>
+                                <td>POST</td>
+                                <td>Reads business records, counts and totals. Changes nothing.</td>
+                                <td>STYD, with the bridge token</td>
+                            </tr>
+                            <tr>
+                                <td><code>/styd_bridge/v1/models</code><br/><code>/styd_bridge/v1/models/.../fields</code></td>
+                                <td>GET</td>
+                                <td>The models that can be read, and their fields.</td>
+                                <td>STYD, with the bridge token</td>
+                            </tr>
+                            <tr>
+                                <td><code>/styd_bridge/v1/health</code><br/><code>/styd_bridge/v1/capabilities</code></td>
+                                <td>GET</td>
+                                <td>The versions, how the token reads, and the installed apps and fields.</td>
+                                <td>STYD, with the bridge token</td>
+                            </tr>
+                            <tr>
+                                <td><code>/styd_bridge/v1/security/snapshot</code><br/><code>/styd_bridge/v1/users/directory</code><br/><code>/styd_bridge/v1/users/search</code></td>
+                                <td>GET</td>
+                                <td>The reporting user's rights, and the list of internal users.</td>
+                                <td>STYD, with the bridge token</td>
+                            </tr>
+                            <tr>
+                                <td><code>/styd_bridge/channel/wake</code></td>
+                                <td>POST</td>
+                                <td>Wakes up the outbound connection. Reads nothing and answers nothing.</td>
+                                <td>STYD, signed with the secret of the pairing</td>
+                            </tr>
+                            <tr>
+                                <td><code>/styd_bridge/pairing/decide</code></td>
+                                <td>GET</td>
+                                <td>The Approve and Refuse buttons of a pairing request in Discuss.</td>
+                                <td>An Odoo administrator who is logged in</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <p class="text-muted">
+                        When the Bridge is off, or when there is no bridge token, the addresses that need the token read
+                        nothing. The outbound connection uses none of them to read: Odoo calls STYD.
+                    </p>
                 </sheet>
             </form>
         </field>

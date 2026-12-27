@@ -116,7 +116,7 @@ Refusal codes (`accepted:false`):
 |---|---|---|
 | `discuss_off` | The workspace has the Discuss assistant switched off on STYD's side | "The Discuss assistant is not switched on for this workspace…" |
 | `member_unknown` | `member_uid` is not linked to a member of the workspace (STYD's member map) | "Your Odoo user is not linked to a Speak To Your Database member…" |
-| `member_not_allowed` | The member exists but may not ask (role, blocked) | "You can't ask … yet. Ask your Odoo administrator" |
+| `member_not_allowed` | The member exists but may not ask (role, blocked) | "You can't ask … in Odoo. Please ask your Odoo administrator, or the owner of your … workspace." |
 | `prompts_exhausted` | The plan has no prompt left | "The … plan has no questions left for now…" |
 | `rate_limited` | STYD's own per-member or per-workspace limit (`retry_after_s` advised) | "You have asked many questions in a short time…" |
 | `busy` | STYD cannot take it now | The module **retries** (after `retry_after_s`, at least 5 / 20 s), at most 3 sends in all |
@@ -278,7 +278,9 @@ All answered by the bot in the asker's language, **free** (no call to STYD, no p
 | Case | Line |
 |---|---|
 | The assistant is switched off (the default) | "The … assistant is switched off in this Odoo. Ask your Odoo administrator." |
-| The user may not ask: not in the admin's audience (all internal users / a group / chosen users), portal or public, `__system__`, or outside the STYD group when "Only members of the STYD group" is on | "You can't ask Speak To Your Database in Odoo yet. Please ask your Odoo administrator for access." |
+| The user is outside the STYD group and "Only members of the STYD group" is on | "You can't ask … in Odoo: you are not in the group that may use it. Ask your Odoo administrator to add you to the group "Speak To Your Database: member" (Settings > Users & Companies > Groups, in developer mode)." |
+| The user is not in the admin's audience ("Who may ask": all internal users / a group / chosen users) | "You can't ask … in Odoo: you are not among the people who may ask. Ask your Odoo administrator to change Who may ask in Settings > … > Discuss assistant." |
+| Portal or public user, `__system__` | "You can't ask … in Odoo. Please ask your Odoo administrator, or the owner of your … workspace." |
 | No usable pairing (Bridge off, not paired, pairing waiting for an administrator's approval (§11), several workspaces and none chosen) | "This Odoo is not connected to Speak To Your Database right now…" |
 | Only a mention, no question | A one-line example question |
 | Rate limits: 3 per user per minute, 30 per user per hour, 300 per database per hour (the hourly ones set by the admin) | "You have asked many questions…" / "This Odoo has reached its limit…" |
