@@ -6,7 +6,7 @@ import re
 import babel.dates
 from dateutil.relativedelta import relativedelta
 
-from odoo import SUPERUSER_ID, models
+from odoo import SUPERUSER_ID, fields, models
 from odoo.exceptions import AccessError, MissingError
 from odoo.tools import date_utils, get_lang
 from odoo.tools.misc import hmac, human_size
@@ -385,6 +385,20 @@ def odoo_searched(Model, ids):
     return Model.with_context(active_test=False).search([("id", "in", sorted(set(ids)))])
 
 
+COMPARE = {
+    "=": lambda a, b: a == b, "!=": lambda a, b: a != b, "in": lambda a, b: a in b, "not in": lambda a, b: a not in b,
+    "<": lambda a, b: a < b, "<=": lambda a, b: a <= b, ">": lambda a, b: a > b, ">=": lambda a, b: a >= b}
+
+
+def forget_half_read(records):
+    """0.14: to call after Odoo refused a read and before asking again: its code may have
+    written a 0 or a False first and refused next, and that one would be read as the value."""
+    if hasattr(records.env, "invalidate_all"):  # (Odoo 16 on)
+        records.env.invalidate_all()
+    else:
+        records.invalidate_cache()
+
+
 def filtered_readable(records):
     """The records the env's user may read (record rules), Odoo 15 to 20."""
     if hasattr(records, "_filtered_access"):  # Odoo 18+
@@ -679,6 +693,54 @@ class StydOdooBridgeOrm(models.AbstractModel):
             raise StydOrmError("field_not_allowed", "Domain field not allowed: %s. (Odoo cannot filter on it: it is "
                                "worked out when it is shown.)" % _short(field))
 
+    def _orm_check_filter_applied(self, scoped, name, operator, value, domain=()):
+        """0.14: a field Odoo works out is filtered by a search of its own, which may answer "every
+        record" for a filter it cannot apply: a customer's balance (``credit``) with "in" or "!="
+        ("=" too since Odoo 19), the display name of a model whose records have no name, a field
+        that is only a filter: a ledger (``journal_group_id``) that does not exist on 18, the
+        "as of" date of journal items on 20 (``open_on``: it sets the date of residual_at_date,
+        so it needs a filter on it). It is refused: a filter never answers every record."""
+        field = scoped._fields.get(name)
+        while field is not None and field.related and getattr(field, "related_field", None):
+            field = field.related_field  # (a copy is searched through the field it copies)
+        if field is None or field.store or not field.search \
+                or field.type not in ("integer", "float", "monetary") and field.name != "display_name" \
+                and (field.compute or field.type not in ("date", "many2one")) \
+                or field.type == "date" and any(leaf[0] == "residual_at_date" for leaf in domain) \
+                or operator in ("like", "ilike") and not value:  # (a text that holds "": every record is right)
+            return
+        model = scoped.env[field.model_name]
+        try:
+            if hasattr(fields, "Domain"):  # (Odoo 19 on)
+                every = fields.Domain(field.name, operator, value).optimize_full(model).is_true()
+            else:
+                asked = list(field.determine_domain(model, operator, value))
+                every = asked in ([], [(1, "=", 1)]) or len(asked) == 1 and list(asked[0][1:]) == ["not in", []]
+            if every and field.type == "many2one":  # (a ledger that is there may leave no journal out)
+                every = not model.env[field.comodel_name].search(
+                    [("name" if "like" in operator else "id", operator, value)], limit=1)
+        except Exception:  # (Odoo refuses it in the read itself, in its own way)
+            return
+        if every and not self._orm_is_true_of_every_record(model, field, operator, value):
+            hint = {"many2one": "Nothing has this name or id.", "date": "Filter on residual_at_date too.",
+                    "char": "These records have no name: filter on another field."}.get(
+                field.type, "A number: use <, >, <= or >= with a number.")
+            raise StydOrmError("operator_not_allowed", "Odoo cannot apply this filter on %s (it would answer every "
+                               "record). %s" % (_short(name), hint))
+
+    def _orm_is_true_of_every_record(self, model, field, operator, value):
+        """0.14: "every record" is the right answer when each value fits the filter (every cost
+        is 0 or more). Looked up on 1000 records at most: beyond, it is not known."""
+        if field.type in ("date", "many2one") or operator not in COMPARE:
+            return False
+        if field.company_dependent:  # (a value stored for each company: Odoo's own search is right)
+            return True
+        try:
+            records = model.search([], limit=1001)
+            return len(records) <= 1000 and all(COMPARE[operator](record[field.name], value) for record in records)
+        except Exception:  # (not known)
+            return False
+
     def _orm_check_no_marker(self, value):
         """The mark of a hidden key is not a value: a filter on it would find nothing, which
         reads as "there is none"."""
@@ -719,6 +781,9 @@ class StydOdooBridgeOrm(models.AbstractModel):
             # An account may belong to several companies: Odoo's own rule for it, word for
             # word (account_comp_rule): a branch also has the accounts of its parents.
             return [("company_ids", "parent_of", companies.ids)]
+        if base._name in ("project.update", "project.milestone"):
+            # No company of their own: their project's, as in Odoo's own rule for them.
+            return ["|", ("project_id.company_id", "=", False), ("project_id.company_id", "in", companies.ids)]
         return []
 
     # ------------------------------------------------------------------
@@ -903,6 +968,8 @@ class StydOdooBridgeOrm(models.AbstractModel):
         with the read's own rights: a record this Odoo user may not read is refused."""
         out = []
         for leaf in domain:
+            if not isinstance(leaf, str) and leaf[1] != "child_of":
+                self._orm_check_filter_applied(scoped, *leaf, domain=domain)
             if not isinstance(leaf, str) and leaf[0] == "display_name" \
                     and not self._orm_is_searchable(scoped._name, "display_name"):
                 _field, operator, value = leaf
@@ -921,12 +988,14 @@ class StydOdooBridgeOrm(models.AbstractModel):
             out.append(("id" if target._name == scoped._name else field, "in", below))
         return out
 
-    def _orm_own_keys(self, model, names):
+    def _orm_own_keys(self, model, names, shown=False):
         """0.14: the fields of ``names`` that hold a customer's own keys (bridge_orm_keys): text
         fields named like one and not on the secret list, and the display name of a record
-        that such a field names. Read, unless the value is a key."""
+        that such a field names (``shown``: or may be part of). Read, unless the value is a key."""
         fields = self.env[model]._fields if model and model in self.env else {}
-        return [f for f in names if f in fields and (keys.is_key_field(fields[f]) or self._orm_is_key_name(fields[f]))
+        named = self._orm_may_show_key if shown else self._orm_named_by_key
+        return [f for f in names
+                if f in fields and (keys.is_key_field(fields[f]) or self._orm_is_key_name(fields[f], named))
                 and not self._orm_refused_name(model, f)]
 
     def _orm_named_by_key(self, model, _seen=()):
@@ -942,11 +1011,19 @@ class StydOdooBridgeOrm(models.AbstractModel):
             return self._orm_named_by_key(field.comodel_name, _seen + (model,))
         return keys.is_key_field(field) or anym.is_listed_secret(model, field.name)
 
-    def _orm_is_key_name(self, field):
-        """The display name of records named by a key, or a copy of it under any name."""
+    def _orm_may_show_key(self, model):
+        """True when the name of this model's records may hold a customer's key: named by one, or
+        the model has such a field, which a custom module may write in the name ("Shop (key)")."""
+        if self._orm_named_by_key(model):
+            return True
+        fields = self.env[model]._fields if model and model in self.env else {}
+        return any(keys.is_key_field(f) and not anym.is_listed_secret(model, name) for name, f in fields.items())
+
+    def _orm_is_key_name(self, field, named):
+        """The display name of records ``named`` by a key, or a copy of it under any name."""
         seen = set()
         while field is not None and (field.model_name, field.name) not in seen:
-            if field.name == "display_name" and self._orm_named_by_key(field.model_name):
+            if field.name == "display_name" and named(field.model_name):
                 return True
             seen.add((field.model_name, field.name))
             field = getattr(field, "related_field", None) if getattr(field, "related", None) else None
@@ -954,7 +1031,7 @@ class StydOdooBridgeOrm(models.AbstractModel):
 
     def _orm_hides_name(self, model, name):
         """Is this name of a ``model`` record a key? (On the secret list: whatever its value.)"""
-        if not name or not self._orm_named_by_key(model):
+        if not name or not self._orm_may_show_key(model):
             return False
         # (str: a group's name comes from Odoo 16 as a lazy value, not a text yet.)
         return anym.is_listed_secret(model, self.env[model]._rec_name) or keys.looks_like_key(str(name))
@@ -970,7 +1047,7 @@ class StydOdooBridgeOrm(models.AbstractModel):
     def _orm_hide_own_keys(self, model, rows, names):
         """In the rows of a read: each value that is a key becomes the secret's marker, and a
         link to a record named by a key keeps its id only."""
-        for fname in self._orm_own_keys(model, names):
+        for fname in self._orm_own_keys(model, names, shown=True):
             for row in rows:
                 if keys.looks_like_key(row.get(fname)) \
                         or fname == "display_name" and self._orm_hides_name(model, row.get(fname)):
@@ -978,10 +1055,10 @@ class StydOdooBridgeOrm(models.AbstractModel):
         self._orm_hide_link_names(model, rows, names)
 
     def _orm_hide_link_names(self, model, rows, names):
-        """[id, name] of a record named by a key: [id, "hidden: secret"]."""
+        """[id, name] of a record whose name holds a key: [id, "hidden: secret"]."""
         for fname in names:
             field = self.env[model]._fields.get(fname)
-            if field is None or field.type != "many2one" or not self._orm_named_by_key(field.comodel_name):
+            if field is None or field.type != "many2one" or not self._orm_may_show_key(field.comodel_name):
                 continue
             for row in rows:
                 value = row.get(fname)
@@ -1791,7 +1868,7 @@ class StydOdooBridgeOrm(models.AbstractModel):
         if not ids or relation not in env or anym.never_read_model(relation):
             return out
         Model = env[relation]
-        named_by_key = self._orm_named_by_key(relation)
+        may_show_key = self._orm_may_show_key(relation)
         try:
             # (0.13.1: Odoo's own search, not the access rights alone: an employee's
             #  public card names the employee for every user, as in Odoo.)
@@ -1804,18 +1881,19 @@ class StydOdooBridgeOrm(models.AbstractModel):
             if relation == anym.BANK_MODEL:
                 return anym.last4(anym.bank_number(rec))
             name = rec.display_name
-            return HIDDEN_TEXT if named_by_key and self._orm_hides_name(relation, name) else name
+            return HIDDEN_TEXT if may_show_key and self._orm_hides_name(relation, name) else name
 
         try:
             for rec in records:
                 out[rec.id] = name_of(rec)
         except (AccessError, MissingError):
             out = {}
+            forget_half_read(records)
             for rec in records:
                 try:
                     out[rec.id] = name_of(rec.with_prefetch([rec.id]))
                 except (AccessError, MissingError):
-                    continue
+                    forget_half_read(records)
         return out
 
     def _orm_any_rows(self, records, meta, out_fields, hidden):
@@ -1837,9 +1915,11 @@ class StydOdooBridgeOrm(models.AbstractModel):
                     try:
                         value = rec[fname]
                     except AccessError:
+                        forget_half_read(records)
                         value = rec.with_prefetch([rec.id])[fname]
                     sizes[(rec.id, fname)] = human_size(value.size) if value else False
                 except AccessError:  # 0.13.1: Odoo's refusal for that field only
+                    forget_half_read(records)
                     refused.add((rec.id, fname))
             if all((rec.id, fname) in refused for rec in records):
                 hidden[fname] = anym.HIDDEN_DENIED
@@ -1916,20 +1996,24 @@ class StydOdooBridgeOrm(models.AbstractModel):
     def _orm_any_read(self, reader, read_fields, hidden):
         """``reader.read(read_fields)``. 0.13.1: when Odoo refuses a field (AccessError), the
         other fields are still read and the refused one comes back as Odoo's refusal, on the
-        records Odoo refuses only (0.14). A refusal of the records themselves still fails the read."""
+        records Odoo refuses only (0.14). A refusal of the records themselves still fails the read.
+        (ValueError: a field Odoo can only work out for one record at a time, "Expected
+        singleton", as a leave's has_stress_day on 16: read apart too.)"""
         if not reader:
             return []
         try:
             return reader.read(read_fields or ["id"], load=None)
-        except AccessError:
+        except (AccessError, ValueError):
             if not read_fields:
                 raise
+        forget_half_read(reader)
         rows = reader.read(["id"], load=None)
         by_id = {row["id"]: row for row in rows}
         for fname in read_fields:
             try:
                 values = reader.read([fname], load=None)
-            except AccessError:
+            except (AccessError, ValueError):
+                forget_half_read(reader)
                 values = self._orm_any_read_apart(reader, fname, hidden)
             for value in values:
                 by_id[value["id"]][fname] = value.get(fname)
@@ -1950,10 +2034,13 @@ class StydOdooBridgeOrm(models.AbstractModel):
             ids = parts.pop()
             try:
                 values += reader.browse(ids).read([fname], load=None)
-            except AccessError:
+            except (AccessError, ValueError) as exc:
+                forget_half_read(reader)
                 if len(ids) > 1:
                     half = len(ids) // 2
                     parts += [ids[half:], ids[:half]]
+                elif isinstance(exc, ValueError):
+                    raise
                 else:
                     refused += 1
                     values.append({"id": ids[0], fname: anym.marker(anym.HIDDEN_DENIED)})
@@ -1966,7 +2053,7 @@ class StydOdooBridgeOrm(models.AbstractModel):
         try:
             # (0.13.1: no access check of ours first: Odoo's own search and read decide, with
             #  its own fallbacks, e.g. an employee's public card on hr.employee for every user.)
-            meta = base.fields_get()
+            meta = self._orm_with_public_card(base, base.fields_get())
             hidden = self._orm_any_hidden(model, meta)
             out_fields = self._orm_any_fields(meta, fields, hidden, base._fields)
             valid_domain = self._orm_validate_domain(meta, domain, model=model)
@@ -2076,7 +2163,7 @@ class StydOdooBridgeOrm(models.AbstractModel):
         try:
             if not odoo_can_search(base):
                 raise self._orm_any_denied()
-            meta = base.fields_get()
+            meta = self._orm_with_public_card(base, base.fields_get())
         except AccessError:
             raise self._orm_any_denied()
         denied = {fname for fname in base._fields if fname not in meta}
@@ -2085,6 +2172,14 @@ class StydOdooBridgeOrm(models.AbstractModel):
             meta[fname] = self._orm_field_description(base._fields[fname])
         denied |= self._orm_fields_refused_at_read(model_name, base, meta, denied)
         return self._orm_describe_fields(model_name, meta, denied)
+
+    def _orm_with_public_card(self, base, meta):
+        """0.14: without HR rights Odoo reads an employee from the public card, so also the fields
+        it shows there and keeps for HR on hr.employee itself (first_contract_date on 15 and 16)."""
+        if base._name != "hr.employee" or "hr.employee.public" not in base.env or model_has_access(base, "read"):
+            return meta
+        public = base.env["hr.employee.public"].fields_get()
+        return dict({f: info for f, info in public.items() if f in base._fields}, **meta)
 
     @staticmethod
     def _orm_field_description(field):
