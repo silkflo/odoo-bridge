@@ -78,7 +78,8 @@
                         <li>Open <strong>Connect without opening a port</strong> and click
                             <strong>Show pairing code</strong>.</li>
                         <li>In Speak To Your Database, open <strong>Settings</strong> &#8594;
-                            <strong>Connections</strong> &#8594; <strong>Connect without opening a port</strong>
+                            <strong>Connections</strong> &#8594; <strong>Add a connection</strong> &#8594;
+                            <strong>Connect Odoo</strong> &#8594; <strong>Connect with a code</strong>
                             and enter the code.</li>
                         <li>Back in Odoo, the pairing screen shows the request by itself: click
                             <strong>Approve</strong>.</li>
