@@ -37,3 +37,4 @@ from . import test_any_model_0_13
 from . import test_field_names_0_14
 from . import test_odoo_decides_0_14
 from . import test_corrections_0_14
+from . import test_last_check_0_14

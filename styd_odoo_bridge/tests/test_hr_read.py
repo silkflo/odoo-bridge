@@ -511,7 +511,8 @@ class TestHrOpen(HrCase):
         listed = {f["name"]: f for f in out["body"]["fields"]}
         self.assertEqual(set(listed), set(self.env["hr.employee"]._fields))
         self.assertEqual(listed["private_email"].get("hidden"), "odoo_access_denied")
-        visible = self.odoo_fields(self.plain, "hr.employee")
+        # (The public card too: first_contract_date on 15 and 16, kept for HR on hr.employee itself.)
+        visible = set(self.odoo_fields(self.plain, "hr.employee")) | set(self.odoo_fields(self.plain, "hr.employee.public"))
         for fname, entry in listed.items():
             if fname not in visible:  # Odoo's fields_get keeps it from this user
                 self.assertIn(entry.get("hidden"), ("odoo_access_denied",) + self.SECRET_KINDS, fname)

@@ -6,11 +6,12 @@ is decided value by value, by its name AND the shape of the value together:
 
 - the name ends with one of KEY_WORDS, whole words only (x_app_secret, authToken), and
 - the value looks like a key (looks_like_key: 16 characters or more, no space, letters
-  and digits mixed).
+  and digits mixed), or one of its words does ("Live key: ...", two keys on two lines).
 
 A few short names are on the list as they stand (KEY_NAMES). An HTML field is checked like a
-text, on what it shows. When the field that gives a record its name is itself such a key, the
-record's display name and the links to it follow the same rule (bridge_orm).
+text, on what it shows and inside its tags (a key in a link's address). The name of a record
+that has such a field, and the links to it, follow the same rule (bridge_orm): a custom module
+may name a record with its key ("Shop (key)").
 
 Both: that one value comes back as its marker, the rest is read. Else it is shown as it
 is. A sort and a group are answered (a key's group is a mark, its count and sums stay).
@@ -21,6 +22,7 @@ made-up names and values (tests/data/custom_module_keys.json); KEY_NAMES, HTML a
 names are checked here only. Pure: no Odoo here.
 """
 
+import functools
 import html
 import re
 
@@ -63,6 +65,7 @@ ODOO_OWN_FIELDS = frozenset({
 TEXT_TYPES = frozenset({"char", "text", "html"})
 
 
+@functools.lru_cache(maxsize=20000)  # (the names of fields, asked again at every read)
 def ends_like_key_name(name):
     f = _CAMEL.sub(r"\1_\2", str(name or "").strip()).lower()
     while _TRAILING.search(f):
@@ -95,7 +98,31 @@ _KNOWN_START = re.compile(
     r"^(?:AKIA|ASIA|[srp]k_(?:live|test)_|whsec_|shp[a-z]{2}_|xox[a-z]-|gh[a-z]_|glpat-|c[ks]_[0-9a-f]{8}|SG\.|eyJ)")
 
 
+# What stands around a word in a text, in an HTML tag and in a link's address.
+_AROUND = re.compile(r"[\s\"'`<>=&?#,;()\[\]{}|]+")
+
+
 def looks_like_key(value):
+    """A key (_is_key), or a text with a key among its words. An HTML is checked without its
+    tags, with its tags taken out (a key cut by one), and as it is written (a link's address)."""
+    if not isinstance(value, str):
+        return False
+    texts = [value]
+    if "<" in value:
+        texts = [html.unescape(t) for t in (_TAG.sub(" ", value), _TAG.sub("", value), value)]
+    return any(_is_key(text) or _has_key(text) for text in texts)
+
+
+def _has_key(text):
+    words = _AROUND.split(text.strip())
+    if len(words) < 2:
+        return False
+    # (A word that is an address: each of its steps too.)
+    return "-----BEGIN " in text \
+        or any(_is_key(w) or "://" in w and any(_is_key(step) for step in w.split("/")) for w in words)
+
+
+def _is_key(value):
     """16 characters or more, no space ("Bearer " apart), letters and digits mixed as chance
     mixes them: inside the parts between separators, one pair of neighbours in six or more
     changes kind (small letter, capital, digit). A date, "PKG-20261224-0042" or

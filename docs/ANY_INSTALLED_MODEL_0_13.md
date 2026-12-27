@@ -182,9 +182,13 @@ number in a field called `x_token` is read.
 - A short key, a key made of plain words, or one in a field with an ordinary name is not recognised.
 - A business value with letters, digits and dashes (a licence number, a random reference) in a field named like a key is
   hidden: a licence key looks the same.
-- A calculated field that builds its text from a key (a label, a custom record name) is not recognised as its copy.
+- A calculated field that builds its text from a key (a label) is not recognised as its copy. A record's own name is
+  checked when its model has such a field.
 - A field Odoo keeps from this user (its field groups) that is named in a read comes back as Odoo's refusal
-  (`{"hidden": "odoo_access_denied"}`), also where Odoo would show it from a public version of the record (`first_contract_date` of an employee on Odoo 15 and 16).
+  (`{"hidden": "odoo_access_denied"}`). An employee's public card is read as Odoo gives it.
+- A filter Odoo cannot apply (it would answer every record) is refused, `operator_not_allowed`: a customer's balance
+  (`credit`, `debit`) with an operator Odoo ignores, a ledger that does not exist (`journal_group_id`, 18), the date of journal items
+  (`open_on`, 20) without a filter on `residual_at_date`. "Every record" is answered when it is true (looked up on 1000).
 - A question that names some of the user's companies keeps the module's company filter (section 6): a model without a
   company rule in Odoo would otherwise give the records of the other companies.
 
