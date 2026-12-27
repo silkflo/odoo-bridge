@@ -95,7 +95,7 @@ class TestDiscussGuide(DiscussCase):
             "→ Open the pairing screen",
             "Click Show pairing code.",
             "In Speak To Your Database: Settings > Connections > Switch to the outbound connection "
-            "(or Connect without opening a port), and type the code.",
+            "(or Connect with a code), and type the code.",
             "Approved: automatically if it's you (same email), otherwise click Approve.",
         ])
         self.assert_pairing_link(en, "en_US")
@@ -183,7 +183,9 @@ class TestDiscussGuide(DiscussCase):
         for key, names in (("setup_step_code", ["Show pairing code"]), ("setup_step_approve", ["Approve"]),
                            ("setup_step_bridge", ["Turn on the Bridge"]),
                            ("setup_step_styd", ["Settings > Connections > Switch to the outbound connection",
-                                                "Connect without opening a port"]),
+                                                "Connect with a code"]),
+                           ("page_step_styd", ["Settings > Connections > Add a connection > Connect Odoo > "
+                                               "Connect with a code"]),
                            ("approve_step", ["Approve", "Refuse"]), ("pairing_decide", ["Approve", "Refuse"])):
             for lang, t in text_mod.MESSAGES[key].items():
                 for name in names:
