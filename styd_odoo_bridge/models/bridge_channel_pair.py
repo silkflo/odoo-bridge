@@ -365,8 +365,8 @@ class StydOdooBridgeChannelWizard(models.TransientModel):
 
     def _local_time(self, value):
         """A UTC datetime in the user's time zone, to the minute, with the zone
-        (the table below gives UTC): "2026-12-11 14:42 CET", "... UTC" for a user
-        without a time zone, "... UTC+03" where the zone has no abbreviation."""
+        (every time on this screen is written so): "2026-12-11 14:42 CET",
+        "... UTC" for a user without a time zone, "... UTC+03" where the zone has no abbreviation."""
         if not value:
             return "-"
         local = fields.Datetime.context_timestamp(self, value)
@@ -610,8 +610,8 @@ class StydOdooBridgeChannelWizard(models.TransientModel):
                 return _("Pairing failed (%s). Show a new code.", p.status_code)
             if p.pair_expires_at and p.pair_expires_at < now:
                 return _("The code expired. Show a new code.")
-            return _("Waiting for the code to be typed in STYD (until %s UTC).",
-                     fields.Datetime.to_string(p.pair_expires_at) if p.pair_expires_at else "?")
+            return _("Waiting for the code to be typed in STYD (until %s).",
+                     self._local_time(p.pair_expires_at))
         if p.state == "revoked":
             return _("Unpaired. Pair again to reconnect.")
         if p.state in ("active", "waiting_approval") and not p._database_matches():
@@ -640,7 +640,7 @@ class StydOdooBridgeChannelWizard(models.TransientModel):
             rows.append(Markup("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>") % (
                 p.workspace_label or (p.pairing_id or "-"),
                 dict(p._fields["state"].selection).get(p.state),
-                fields.Datetime.to_string(p.last_seen_at) + " UTC" if p.last_seen_at else "-",
+                self._local_time(p.last_seen_at),
                 self._status_text(p),
             ))
         if not rows:
