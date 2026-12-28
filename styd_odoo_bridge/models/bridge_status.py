@@ -56,6 +56,10 @@ class StydOdooBridgeStatus(models.TransientModel):
     odoo_version = fields.Char(string="Odoo Version", compute="_compute_status")
     odoo_edition = fields.Char(string="Odoo Edition", compute="_compute_status")
     database_uuid = fields.Char(string="Database UUID", compute="_compute_status")
+    # Kept so that the page of the version before (0.13.2) opens until the module is upgraded:
+    # the new page does not show these two.
+    odoo_series = fields.Char(string="Odoo Series", compute="_compute_status")
+    supported_features = fields.Char(string="Supported Features", compute="_compute_status")
 
     # --- 2 to 5. What depends on this database's settings ----------------
     connection_html = fields.Html(compute="_compute_trust", sanitize=False)
@@ -134,6 +138,10 @@ class StydOdooBridgeStatus(models.TransientModel):
             except Exception:
                 record.odoo_version = False
             try:
+                record.odoo_series = service._get_odoo_series() or False
+            except Exception:
+                record.odoo_series = False
+            try:
                 record.odoo_edition = service._get_edition() or False
             except Exception:
                 record.odoo_edition = False
@@ -141,6 +149,10 @@ class StydOdooBridgeStatus(models.TransientModel):
                 record.database_uuid = service._get_database_uuid() or False
             except Exception:
                 record.database_uuid = False
+            try:
+                record.supported_features = ", ".join(service._get_supported_features() or []) or False
+            except Exception:
+                record.supported_features = False
 
             # 7. Access log aggregates (read-only counts + latest access)
             try:
