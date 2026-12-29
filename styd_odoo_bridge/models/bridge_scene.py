@@ -191,7 +191,7 @@ def handle_answer(stream, envelope, args):
         _logger.info("STYD scene: an answer without a valid question id was dropped")
         return
     ack, code = None, "ok"
-    if stream.pairing.get("state") != "active":
+    if stream.pairing.get("state") != "active" and not stream._approved_now():
         code = "pairing_not_approved"
     else:
         try:

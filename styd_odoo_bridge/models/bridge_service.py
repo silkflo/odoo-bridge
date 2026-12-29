@@ -27,6 +27,7 @@ class DirectoryPageError(ValueError):
 ICP_TOKEN_READ_MODE = "styd_odoo_bridge.token_read_mode"
 TOKEN_READ_MODES = ("sudo", "reporting_user", "per_member")
 TOKEN_READ_MODE_DEFAULT = "sudo"
+READ_MODE_SAID_FEATURE = "read_mode_said_v1"
 # A new install starts here (post_init_hook); an upgrade keeps what it had (absent: sudo).
 TOKEN_READ_MODE_NEW_INSTALL = "reporting_user"
 ICP_REPORTING_USER = "styd_odoo_bridge.connector_owner_user_id"
@@ -390,10 +391,21 @@ class StydOdooBridgeService(models.AbstractModel):
 
     def _get_token_read_mode(self):
         """The token path's read mode: "sudo", "reporting_user" or "per_member"."""
-        raw = (self._icp_get(ICP_TOKEN_READ_MODE, "") or "").strip()
+        return self._token_read_mode_of(self._icp_get(ICP_TOKEN_READ_MODE, ""))
+
+    def _token_read_mode_of(self, raw):
+        raw = (raw or "").strip()
         if not raw:
             return TOKEN_READ_MODE_DEFAULT
         return raw if raw in TOKEN_READ_MODES else "reporting_user"
+
+    def _token_read_mode_in(self, cr):
+        """0.14: the mode as ``cr``'s own transaction sees it, read from the table (never this
+        process's parameter cache). Odoo's transactions keep one view of the database from
+        their first query on: this is the mode in force for everything ``cr`` reads."""
+        cr.execute("SELECT value FROM ir_config_parameter WHERE key = %s", (ICP_TOKEN_READ_MODE,))
+        row = cr.fetchone()
+        return self._token_read_mode_of(row[0] if row else "")
 
     def _reporting_user_missing(self):
         """True when the token path reads with Odoo's rights (reporting_user or
@@ -1100,7 +1112,9 @@ class StydOdooBridgeService(models.AbstractModel):
         if token_path:
             # 0.12: the HTTP route says how its business reads run (the channel's
             # health op is unchanged).
-            payload["supported_features"] = payload["supported_features"] + list(TOKEN_READ_FEATURES)
+            # (0.14: read_mode_said_v1, each answer says the mode it was read in, docs/LARGE_READS_0_14.md.)
+            payload["supported_features"] = payload["supported_features"] + [READ_MODE_SAID_FEATURE] \
+                + list(TOKEN_READ_FEATURES)
             payload["token_read_mode"] = self._get_token_read_mode()
             # Settings > "Only members of the STYD group".
             payload["styd_group_restricted"] = self._get_restrict_to_group()

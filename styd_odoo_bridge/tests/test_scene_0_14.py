@@ -399,6 +399,8 @@ class TestSceneAnswer(SceneCase):
 
     def test_05_a_pairing_that_is_not_approved(self):
         self.stream.pairing["state"] = "waiting_approval"
+        self.row.state = "waiting_approval"  # (0.14: the database decides, not the stream's copy)
+        self.sync()
         event = self.answer({"question_id": self.qid, "status": "answered", "scene": WORDS})
         self.assertEqual((self.calls, event["code"]), ([], "pairing_not_approved"))
 
