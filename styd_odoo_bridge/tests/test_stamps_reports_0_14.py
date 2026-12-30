@@ -13,6 +13,7 @@ from unittest.mock import patch
 from psycopg2 import errors
 
 from odoo import Command, fields, sql_db
+from odoo.release import version_info
 from odoo.tests import tagged
 from odoo.tests.common import HttpCase, TransactionCase
 
@@ -176,8 +177,15 @@ class TestReportsInSeveralCurrencies(TokenModesCase, HttpCase):
         self.assertEqual((order.currency_id, purchase.currency_id), (self.currency, self.currency))
         flush_env(self.env)
         self.set_owner(self.manager)
-        self.reports = [("sale.report", "price_total", 24.0 / 0.8), ("purchase.report", "price_total", 40.0 / 0.8),
+        self.reports = [("sale.report", "price_total", 24.0), ("purchase.report", "price_total", 40.0),
                         ("account.invoice.report", "price_subtotal", None)]
+
+    def in_main(self, amount):
+        """The amount in the first company's currency, at the rates of this Odoo (the demo data has its own).
+
+        (Odoo 20 converts with the rates dated before the day it is given: tomorrow, for today's rate.)"""
+        tomorrow = fields.Date.add(fields.Date.today(), days=1)
+        return self.currency._convert(amount, self.main.currency_id, self.main, tomorrow, round=False)
 
     def ways(self):
         """The three ways a report is read: the token's two modes, and the member's own rights."""
@@ -205,24 +213,32 @@ class TestReportsInSeveralCurrencies(TokenModesCase, HttpCase):
                 self.assertIn(amount, listed, said)
                 self.assertFalse([n for n, f in listed.items() if f.get("hidden") == "odoo_access_denied"
                                   and n in self.env[model].with_user(self.manager).fields_get()], said)
-                word = {"rules": rules} if rules else {}
-                status, body = self.call(READ_GROUP, dict(word, model=model, domain=partners, group_by=["company_id"],
-                                                          aggregates=[amount + ":sum"]), member=member)
-                self.assertEqual(status, 200, (said, body))
-                got = {g["company_id"][0]: g[amount] for g in body["groups"]}
-                Report = self.env[model].with_user(self.manager).with_context(
-                    allowed_company_ids=self.manager.company_ids.ids)
-                records = Report.search(partners)
-                want = {company.id: sum(records.filtered(lambda r: r.company_id == company).mapped(amount))
-                        for company in records.mapped("company_id")}
-                self.assertEqual(sorted(got), sorted(want), said)
-                for company_id, value in want.items():
-                    self.assertAlmostEqual(got[company_id], value, 2, said)
-                if expected:
-                    self.assertAlmostEqual(got[self.other_company.id], expected, 2, "in the main company's currency")
-                status, body = self.call(SEARCH_READ, dict(word, model=model, domain=partners,
-                                                           fields=["company_id", amount]), member=member)
-                self.assertEqual((status, body["count"]), (200, len(records)), said)
+                # (The amounts are in the currency of the first company: the first one named, or
+                # without names the member's own, or the first of the reporting user's list.)
+                named = (self.main | self.other_company).ids
+                for companies in (None, named, named[::-1]):
+                    word = dict({"rules": rules} if rules else {}, **({"company_ids": companies} if companies else {}))
+                    said = (mode, rules, model, companies)
+                    status, body = self.call(READ_GROUP, dict(word, model=model, domain=partners, group_by=["company_id"],
+                                                              aggregates=[amount + ":sum"]), member=member)
+                    self.assertEqual(status, 200, (said, body))
+                    got = {g["company_id"][0]: g[amount] for g in body["groups"]}
+                    Report = self.env[model].with_user(self.manager).with_context(
+                        allowed_company_ids=companies or (named if member else self.manager.company_ids.ids))
+                    records = Report.search(partners)
+                    want = {company.id: sum(records.filtered(lambda r: r.company_id == company).mapped(amount))
+                            for company in records.mapped("company_id")}
+                    self.assertEqual(sorted(got), sorted(want), said)
+                    for company_id, value in want.items():
+                        self.assertAlmostEqual(got[company_id], value, 2, said)
+                    if expected and companies:
+                        # (Odoo 15 keeps each company's sales in that company's own currency, whoever comes first.)
+                        own = companies != named or (version_info[0] == 15 and model == "sale.report")
+                        value = expected if own else self.in_main(expected)
+                        self.assertAlmostEqual(got[self.other_company.id], value, 2, said)
+                    status, body = self.call(SEARCH_READ, dict(word, model=model, domain=partners,
+                                                               fields=["company_id", amount]), member=member)
+                    self.assertEqual((status, body["count"]), (200, len(records)), said)
 
     def test_02_nothing_can_be_written(self):
         """The transaction of a read stays read-only."""
