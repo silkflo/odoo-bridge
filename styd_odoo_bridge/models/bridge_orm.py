@@ -1,6 +1,8 @@
 import datetime
 import decimal
+import json
 import re
+import time
 
 from odoo import SUPERUSER_ID, fields, models
 from odoo.exceptions import AccessError, MissingError
@@ -194,6 +196,7 @@ ORM_READ_CAPABILITIES = (
     "id_sum_v1",                # 0.14: "id:sum" answered on every version (Odoo 15 and 16 lost it)
     "id_ends_v1",               # 0.14: beside "id:sum", "id:min" and "id:max" as __id_low, __id_high
     "child_of_v1",              # 0.14: [link, "child_of", id or ids], archived records below included
+    "large_pages_v1",           # 0.14: "large_page": true, pages up to 2000 (docs/LARGE_READS_0_14.md)
 )
 
 # 0.12: read_group's date buckets, exactly these (Odoo's other granularities stay refused).
@@ -205,6 +208,14 @@ ORM_COUNT_ORDER = "__count"
 ORM_MAX_GROUP_OFFSET = 10000
 # 0.12: groups_total counts at most this many groups; beyond: "more than 10000".
 ORM_GROUPS_COUNTED_MAX = 10000
+# 0.14: a read that sends "large_page": true (large_pages_v1, docs/LARGE_READS_0_14.md). Its rows are
+# built ORM_MAX_LIMIT at a time, weighed as they come, and the page is refused (answer_too_large)
+# before it is sent when it is too heavy (STYD takes 2 MiB) or takes too long (STYD waits 20 s).
+ORM_LARGE_MAX_LIMIT = 2000
+ORM_LARGE_MAX_GROUP_OFFSET = 1000000
+ORM_LARGE_GROUPS_COUNTED_MAX = 100000
+ORM_LARGE_MAX_BYTES = 2000000
+ORM_LARGE_MAX_SECONDS = 15
 # 0.12: an IANA zone name as STYD sends it in context_tz (STYD's isOdooContextTimeZone).
 ORM_CONTEXT_TZ_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_+-]*(?:/[A-Za-z0-9_+-]+){0,2}$")
 
@@ -328,12 +339,13 @@ def _orm_plain_group_value(value):
 
 class StydOrmError(Exception):
     """A refused read. ``status``: the HTTP status the routes and the channel answer
-    (400; 403 for 0.13's odoo_access_denied)."""
+    (400; 403 for 0.13's odoo_access_denied). ``extra``: more keys of the refusal's body."""
 
-    def __init__(self, code, message, status=400):
+    def __init__(self, code, message, status=400, extra=None):
         self.code = code
         self.message = message
         self.status = status
+        self.extra = extra or {}
         super().__init__("%s: %s" % (code, message))
 
 
@@ -1128,14 +1140,44 @@ class StydOdooBridgeOrm(models.AbstractModel):
             terms.append("%s %s" % (fname, direction))
         return ", ".join(terms) or None
 
-    def _orm_resolve_limit(self, limit):
+    def _orm_resolve_limit(self, limit, large=False):
         if limit in (None, ""):
             return self.DEFAULT_LIMIT
         if not isinstance(limit, int) or isinstance(limit, bool):
             raise StydOrmError("limit_exceeded", "limit must be an integer.")
-        if limit < 1 or limit > self.MAX_LIMIT:
-            raise StydOrmError("limit_exceeded", "limit must be between 1 and %d." % self.MAX_LIMIT)
+        most = ORM_LARGE_MAX_LIMIT if large else self.MAX_LIMIT
+        if limit < 1 or limit > most:
+            raise StydOrmError("limit_exceeded", "limit must be between 1 and %d." % most)
         return limit
+
+    def _orm_too_large(self, rows, share, why):
+        """0.14: a large page that is not sent. ``share``: how many times over its limit the
+        page was at ``rows`` rows. ``try_limit``: about 80 % of what fits, for the next request."""
+        return StydOrmError("answer_too_large", "This page is not sent: %s. Ask again with a smaller limit." % why,
+                            extra={"try_limit": max(1, min(rows, int(rows * 0.8 / share)))})
+
+    def _orm_check_weight(self, rows, weight):
+        if weight > ORM_LARGE_MAX_BYTES:
+            raise self._orm_too_large(rows, weight / ORM_LARGE_MAX_BYTES,
+                                      "it is heavier than %d bytes" % ORM_LARGE_MAX_BYTES)
+
+    def _orm_large_rows(self, found, build):
+        """0.14: ``build(records)`` on ORM_MAX_LIMIT records at a time, as so many small pages of
+        one search: what the server holds at once stays near a small page's, and a page too heavy
+        or too slow is refused as soon as it is known."""
+        rows, weight, start = [], 0, time.monotonic()
+        ids = found.ids
+        for at in range(0, len(ids), self.MAX_LIMIT):
+            part = build(found.browse(ids[at:at + self.MAX_LIMIT]))
+            rows += part
+            weight += len(json.dumps(part, default=_json_default))
+            self._orm_check_weight(len(rows), weight)
+            spent = time.monotonic() - start
+            if spent > ORM_LARGE_MAX_SECONDS and len(rows) < len(ids):
+                raise self._orm_too_large(len(rows), spent / ORM_LARGE_MAX_SECONDS,
+                                          "it takes more than %d seconds" % ORM_LARGE_MAX_SECONDS)
+            forget_half_read(found)
+        return rows
 
     def _orm_resolve_offset(self, offset):
         if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
@@ -1272,13 +1314,14 @@ class StydOdooBridgeOrm(models.AbstractModel):
             terms.append("%s %s" % (fname, direction))
         return ", ".join(terms) or None
 
-    def _orm_resolve_group_offset(self, offset):
+    def _orm_resolve_group_offset(self, offset, large=False):
         """0.12: read_group's offset, done by Odoo: a whole number from 0 to
         ORM_MAX_GROUP_OFFSET (absent: 0); anything else is refused."""
         if offset in (None, ""):
             return 0
-        if not isinstance(offset, int) or isinstance(offset, bool) or not 0 <= offset <= ORM_MAX_GROUP_OFFSET:
-            raise StydOrmError("limit_exceeded", "offset must be an integer from 0 to %d." % ORM_MAX_GROUP_OFFSET)
+        most = ORM_LARGE_MAX_GROUP_OFFSET if large else ORM_MAX_GROUP_OFFSET
+        if not isinstance(offset, int) or isinstance(offset, bool) or not 0 <= offset <= most:
+            raise StydOrmError("limit_exceeded", "offset must be an integer from 0 to %d." % most)
         return offset
 
     def _orm_resolve_context_tz(self, context_tz=None, tz=None, tz_mode=None):
@@ -1481,13 +1524,12 @@ class StydOdooBridgeOrm(models.AbstractModel):
             return value.strftime("%Y-%m-%d")
         return value
 
-    def _orm_groups_total(self, model, domain, group_by, page, limit, offset):
+    def _orm_groups_total(self, model, domain, group_by, page, limit, offset, cap=ORM_GROUPS_COUNTED_MAX):
         """0.12: how many groups exist (STYD's groups_total): a short page proves it,
         else Odoo's groups are counted, the keys only, up to ORM_GROUPS_COUNTED_MAX
         (beyond: "more than 10000")."""
         if len(page) < limit and (page or not offset):
             return offset + len(page)
-        cap = ORM_GROUPS_COUNTED_MAX
         # (Odoo 15 has no read of the group keys alone and no _read_group: its
         #  _read_group_raw is read_group without the labels of date buckets, and
         #  "__count" asks for no aggregate.)
@@ -1568,12 +1610,13 @@ class StydOdooBridgeOrm(models.AbstractModel):
 
     def _orm_search_read(self, model, domain=None, fields=None, limit=None, offset=None, order=None,
                          tz=None, tz_mode=None, lang=None, company_ids=None, member_rights=False, owner_uid=None,
-                         owner_rights=False, token_path=False, rules=None):
+                         owner_rights=False, token_path=False, rules=None, large_page=None):
         self = self._orm_mode(member_rights, owner_uid, owner_rights, token_path, rules)  # this read's mode
         self._orm_check_model(model)
+        large = large_page is True  # 0.14: only when the request says so
         if self._orm_as_any(model):
             return self._orm_any_search_read(model, domain, fields, limit, offset, order, tz, tz_mode, lang,
-                                             company_ids)
+                                             company_ids, large)
         self = self._orm_timesheet_rules(model, domain)
         base = self._orm_base(model)
         if not self._orm_owner_rules(model):  # owner_v1: Odoo's own search decides
@@ -1590,7 +1633,7 @@ class StydOdooBridgeOrm(models.AbstractModel):
         if owner_rules:  # 0.13.1: a timesheet read as the asking Odoo user
             base, meta = self._orm_owner_timesheet_base(model, base, meta, valid_domain)
         valid_order = self._orm_validate_order(meta, order, model=model)
-        resolved_limit = self._orm_resolve_limit(limit)
+        resolved_limit = self._orm_resolve_limit(limit, large)
         resolved_offset = self._orm_resolve_offset(offset)
         resolved_tz = self._orm_resolve_tz(tz, tz_mode)
         resolved_lang = self._orm_resolve_lang(lang)
@@ -1601,22 +1644,34 @@ class StydOdooBridgeOrm(models.AbstractModel):
         final_domain = self._orm_company_domain(base, companies) + self._orm_with_children(scoped, valid_domain)
 
         if owner_rules:
+            def build(found):
+                denied = dict(hidden)  # (what Odoo refuses on these records says nothing of the others)
+                rows = self._orm_any_rows(found, meta, safe_fields, denied)
+                return self._orm_localize_records(
+                    meta, rows, [f for f in safe_fields if f not in denied], resolved_tz)
+
             found = scoped.search(final_domain, offset=resolved_offset, limit=resolved_limit, order=valid_order)
-            records = self._orm_any_rows(found, meta, safe_fields, hidden)
-            records = self._orm_localize_records(
-                meta, records, [f for f in safe_fields if f not in hidden], resolved_tz)
+            records = self._orm_large_rows(found, build) if large else build(found)
         else:
             plain_fields = [f for f in safe_fields if f not in hidden]
-            records = scoped.search_read(
-                domain=final_domain,
-                fields=plain_fields or ["id"],  # (none left: never "every field")
-                offset=resolved_offset,
-                limit=resolved_limit,
-                order=valid_order,
-            )
-            records = self._orm_localize_records(meta, records, plain_fields, resolved_tz)
-            self._orm_mark_hidden(scoped, meta, records, safe_fields, hidden)
-            self._orm_hide_own_keys(model, records, plain_fields)
+
+            def finish(rows):
+                rows = self._orm_localize_records(meta, rows, plain_fields, resolved_tz)
+                self._orm_mark_hidden(scoped, meta, rows, safe_fields, dict(hidden))
+                self._orm_hide_own_keys(model, rows, plain_fields)
+                return rows
+
+            if large:
+                found = scoped.search(final_domain, offset=resolved_offset, limit=resolved_limit, order=valid_order)
+                records = self._orm_large_rows(found, lambda part: finish(part.read(plain_fields or ["id"])))
+            else:
+                records = finish(scoped.search_read(
+                    domain=final_domain,
+                    fields=plain_fields or ["id"],  # (none left: never "every field")
+                    offset=resolved_offset,
+                    limit=resolved_limit,
+                    order=valid_order,
+                ))
             if scoped.env.su and model == "account.account" and "company_ids" in plain_fields:
                 for record in records:  # (sudo: the read's companies only)
                     record["company_ids"] = [c for c in record["company_ids"] if c in companies.ids]
@@ -1636,12 +1691,15 @@ class StydOdooBridgeOrm(models.AbstractModel):
 
     def _orm_read_group(self, model, domain=None, group_by=None, aggregates=None, limit=None, order=None,
                         tz=None, tz_mode=None, lang=None, company_ids=None, member_rights=False, owner_uid=None,
-                        offset=None, context_tz=None, owner_rights=False, token_path=False, rules=None):
+                        offset=None, context_tz=None, owner_rights=False, token_path=False, rules=None,
+                        large_page=None):
         self = self._orm_mode(member_rights, owner_uid, owner_rights, token_path, rules)  # this read's mode
         self._orm_check_model(model)
+        large = large_page is True  # 0.14: only when the request says so
+        counted = ORM_LARGE_GROUPS_COUNTED_MAX if large else ORM_GROUPS_COUNTED_MAX
         if self._orm_as_any(model):
             return self._orm_any_read_group(model, domain, group_by, aggregates, limit, order, tz, tz_mode, lang,
-                                            company_ids, offset, context_tz)
+                                            company_ids, offset, context_tz, large, counted)
         self = self._orm_timesheet_rules(model, domain)
         base = self._orm_base(model)
         if not self._orm_owner_rules(model):  # owner_v1: Odoo's own read_group decides
@@ -1655,9 +1713,9 @@ class StydOdooBridgeOrm(models.AbstractModel):
         valid_domain = self._orm_validate_domain(meta, domain, model=model)
         if self._orm_owner_rules(model):  # 0.13.1: a timesheet read as the asking Odoo user
             base, meta = self._orm_owner_timesheet_base(model, base, meta, valid_domain)
-        resolved_limit = self._orm_resolve_limit(limit)
+        resolved_limit = self._orm_resolve_limit(limit, large)
         valid_order = self._orm_validate_group_order(order, valid_group_by, agg_names)
-        resolved_offset = self._orm_resolve_group_offset(offset)
+        resolved_offset = self._orm_resolve_group_offset(offset, large)
         resolved_context_tz = self._orm_resolve_context_tz(context_tz, tz, tz_mode)
         resolved_tz = self._orm_resolve_tz(tz, tz_mode)
         resolved_lang = self._orm_resolve_lang(lang)
@@ -1696,6 +1754,8 @@ class StydOdooBridgeOrm(models.AbstractModel):
         else:
             # 0.13 rules: groups named as the read's own env names them, bank accounts by their last 4.
             self._orm_any_group_names(scoped, meta, valid_group_by, groups)
+        if large:
+            self._orm_check_weight(len(groups), len(json.dumps(groups, default=_json_default)))
 
         result = {
             "groups": groups,
@@ -1707,7 +1767,7 @@ class StydOdooBridgeOrm(models.AbstractModel):
         }
         if valid_group_by:
             result["groups_total"] = self._orm_groups_total(
-                scoped, final_domain, valid_group_by, raw_groups, resolved_limit, resolved_offset)
+                scoped, final_domain, valid_group_by, raw_groups, resolved_limit, resolved_offset, counted)
         if resolved_tz:
             result["tz"] = resolved_tz
         if resolved_context_tz:
@@ -1940,7 +2000,8 @@ class StydOdooBridgeOrm(models.AbstractModel):
             hidden[fname] = anym.HIDDEN_DENIED
         return values
 
-    def _orm_any_search_read(self, model, domain, fields, limit, offset, order, tz, tz_mode, lang, company_ids):
+    def _orm_any_search_read(self, model, domain, fields, limit, offset, order, tz, tz_mode, lang, company_ids,
+                             large=False):
         base = self._orm_any_base(model)
         try:
             # (0.13.1: no access check of ours first: Odoo's own search and read decide, with
@@ -1950,7 +2011,7 @@ class StydOdooBridgeOrm(models.AbstractModel):
             out_fields = self._orm_any_fields(meta, fields, hidden, base._fields)
             valid_domain = self._orm_validate_domain(meta, domain, model=model)
             valid_order = self._orm_validate_order(meta, order, model=model)
-            resolved_limit = self._orm_resolve_limit(limit)
+            resolved_limit = self._orm_resolve_limit(limit, large)
             resolved_offset = self._orm_resolve_offset(offset)
             resolved_tz = self._orm_resolve_tz(tz, tz_mode)
             resolved_lang = self._orm_resolve_lang(lang)
@@ -1959,9 +2020,15 @@ class StydOdooBridgeOrm(models.AbstractModel):
             scoped = self._orm_scoped(base, companies, resolved_tz, resolved_lang)
             final_domain = self._orm_any_company_domain(base, companies) \
                 + self._orm_with_children(scoped, valid_domain)
+
+            def build(found):
+                denied = dict(hidden)  # (what Odoo refuses on these records says nothing of the others)
+                part = self._orm_any_rows(found, meta, out_fields, denied)
+                return self._orm_localize_records(
+                    meta, part, [f for f in out_fields if f not in denied], resolved_tz)
+
             records = scoped.search(final_domain, offset=resolved_offset, limit=resolved_limit, order=valid_order)
-            rows = self._orm_any_rows(records, meta, out_fields, hidden)
-            rows = self._orm_localize_records(meta, rows, [f for f in out_fields if f not in hidden], resolved_tz)
+            rows = self._orm_large_rows(records, build) if large else build(records)
             total = scoped.search_count(final_domain)
         except AccessError:
             raise self._orm_any_denied()
@@ -1992,7 +2059,7 @@ class StydOdooBridgeOrm(models.AbstractModel):
                     g[gb] = [value[0], names.get(value[0])]
 
     def _orm_any_read_group(self, model, domain, group_by, aggregates, limit, order, tz, tz_mode, lang,
-                            company_ids, offset, context_tz):
+                            company_ids, offset, context_tz, large=False, counted=ORM_GROUPS_COUNTED_MAX):
         base = self._orm_any_base(model)
         try:
             # (0.13.1: no access check of ours first: Odoo's own read_group decides.)
@@ -2001,9 +2068,9 @@ class StydOdooBridgeOrm(models.AbstractModel):
             agg_specs, agg_names = self._orm_validate_aggregates(meta, aggregates, model=model)
             self._orm_check_count_distinct_grouped(valid_group_by, agg_specs)
             valid_domain = self._orm_validate_domain(meta, domain, model=model)
-            resolved_limit = self._orm_resolve_limit(limit)
+            resolved_limit = self._orm_resolve_limit(limit, large)
             valid_order = self._orm_validate_group_order(order, valid_group_by, agg_names)
-            resolved_offset = self._orm_resolve_group_offset(offset)
+            resolved_offset = self._orm_resolve_group_offset(offset, large)
             resolved_context_tz = self._orm_resolve_context_tz(context_tz, tz, tz_mode)
             resolved_tz = self._orm_resolve_tz(tz, tz_mode)
             resolved_lang = self._orm_resolve_lang(lang)
@@ -2025,6 +2092,8 @@ class StydOdooBridgeOrm(models.AbstractModel):
                 groups.append(clean)
             self._orm_hide_key_groups(model, groups, valid_group_by)
             self._orm_any_group_names(scoped, meta, valid_group_by, groups)
+            if large:
+                self._orm_check_weight(len(groups), len(json.dumps(groups, default=_json_default)))
             result = {
                 "groups": groups,
                 "group_by": valid_group_by,
@@ -2035,7 +2104,7 @@ class StydOdooBridgeOrm(models.AbstractModel):
             }
             if valid_group_by:
                 result["groups_total"] = self._orm_groups_total(
-                    scoped, final_domain, valid_group_by, raw_groups, resolved_limit, resolved_offset)
+                    scoped, final_domain, valid_group_by, raw_groups, resolved_limit, resolved_offset, counted)
         except AccessError:
             raise self._orm_any_denied()
         if resolved_tz:

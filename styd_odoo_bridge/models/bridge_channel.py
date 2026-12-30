@@ -919,11 +919,24 @@ class PairingStream:
             self._switch_secret(pending, current)
             _logger.info("STYD channel: the hub uses the new secret; switched (pairing %s)", self.pairing_id)
 
+    def _approved_now(self):
+        """0.14: the administrator's approval, from the database. This stream's own copy of the
+        pairing is read again every REFRESH_S seconds only: an answer that came sooner after
+        the approval was lost. Asked only while that copy does not say "active"."""
+        try:
+            with self.runner.registry.cursor() as cr:
+                Pairing = api.Environment(cr, SUPERUSER_ID, {})["styd.odoo.bridge.pairing"].sudo()
+                return bool(Pairing.search_count(
+                    [("pairing_id", "=", self.pairing_id)] + Pairing._approved_domain()))
+        except Exception:
+            _logger.exception("STYD channel: could not read the pairing's approval")
+            return False
+
     # -- Discuss assistant: an answer arrives (docs/DISCUSS_CONTRACT.md) -----------
     def handle_discuss_answer(self, fields, args):
         """Store a verified answer for the Discuss job and wake it; never posts
         in Discuss from this thread. Tells the hub what became of it."""
-        if self.pairing.get("state") != "active":
+        if self.pairing.get("state") != "active" and not self._approved_now():
             qid = args.get("question_id") if isinstance(args, dict) else None
             question_id = qid if isinstance(qid, str) and proto.QUESTION_ID_RE.match(qid) else None
             code = "pairing_not_approved"

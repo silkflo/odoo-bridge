@@ -456,6 +456,13 @@ class TestHrWithoutRules(HrCase):
         except AccessError:
             return None
 
+    def said(self, out):
+        """Status and body. (On Odoo 15 and 16, "__last_update" of a report is the time of the reading.)"""
+        body = dict(out["body"])
+        if body.get("records"):
+            body["records"] = [{k: v for k, v in row.items() if k != "__last_update"} for row in body["records"]]
+        return out["status"], body
+
     def test_01_the_same_answer_over_the_channel(self):
         for user in (self.plain, self.officer):
             for model in self.models:
@@ -468,7 +475,7 @@ class TestHrWithoutRules(HrCase):
                         continue  # (a listed model: its fields as before)
                     old = self.run_op(op, dict(args, model=model), user)
                     new = self.run_op(op, dict(args, model=model, rules="owner_v1"), user)
-                    self.assertEqual((old["status"], old["body"]), (new["status"], new["body"]), (model, op, user.login))
+                    self.assertEqual(self.said(old), self.said(new), (model, op, user.login))
                 shown = self.odoo_shown(user, model)
                 out = self.run_op("orm.search_read", {"model": model, "fields": ["id"], "limit": 200}, user)
                 if shown is None:

@@ -438,3 +438,12 @@ An older module sends none of these names and answers as before.
   each must be readable by the read itself, else `domain_invalid`. **Archived places below are included on every version**
   (Odoo's own `child_of` on a link leaves them out on 15 and 16, and includes them since 17). The read stops after the usual time limit.
 - `account_company_ids_v1` is not served here: an account belongs to one company until Odoo 18 (`company_id`).
+
+## 8. Large reads (0.14)
+
+Exact words, examples and limits: `docs/LARGE_READS_0_14.md`.
+
+- **`large_pages_v1`**: with `"large_page": true`, `search_read` and `read_group` take up to 2,000 rows or groups, and groups can be paged past
+  10,000. A page heavier than 2,000,000 bytes or longer than 15 s to build is refused with `answer_too_large` and `try_limit`. Without the word: as before.
+- **`read_mode_said_v1`** (token path only): with `"say_read_mode": true` (`say_read_mode=1` on the two GET routes), the answer says in `token_read_mode` the mode
+  its figures were read in. Without the word: no such key.

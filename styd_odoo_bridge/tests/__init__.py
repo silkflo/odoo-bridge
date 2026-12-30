@@ -38,3 +38,5 @@ from . import test_odoo_decides_0_14
 from . import test_corrections_0_14
 from . import test_last_check_0_14
 from . import test_words_0_14
+from . import test_large_reads_0_14
+from . import test_stamps_reports_0_14
