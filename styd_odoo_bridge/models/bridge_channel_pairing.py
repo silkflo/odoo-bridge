@@ -447,9 +447,13 @@ class StydOdooBridgeChannelSeen(models.Model):
 
     @api.model
     def _gc_raw(self, cr, now_ms):
+        """Remove the old rows on ``cr``. The ones another worker is removing are left to it
+        (never waited for)."""
         cr.execute(
-            "DELETE FROM styd_odoo_bridge_channel_seen WHERE seen_ms < %s",
+            "DELETE FROM styd_odoo_bridge_channel_seen WHERE id IN ("
+            "SELECT id FROM styd_odoo_bridge_channel_seen WHERE seen_ms < %s FOR UPDATE SKIP LOCKED)",
             (now_ms - proto.REPLAY_TTL_MS,),
+            log_exceptions=False,
         )
 
     @api.autovacuum
