@@ -53,7 +53,10 @@ class TokenReadPlan:
 
     ``kind``: "sudo" (today's reads), "reporting_user" (every model as the
     reporting user, no sudo) or "member" (as the signed member, no sudo).
-    ``uid``: the Odoo user the read runs as, for the access log (None: sudo)."""
+    ``uid``: the Odoo user the read runs as, for the access log (None: sudo).
+    ``mode`` (0.14): the token read mode the plan was made in."""
+
+    mode = None
 
     def __init__(self, kind, uid=None, user=None, log_detail=None):
         self.kind = kind
@@ -86,13 +89,14 @@ class StydBridgeApi(http.Controller):
             status=status,
         )
 
-    def _error_response(self, error, detail=None, status=400):
+    def _error_response(self, error, detail=None, status=400, extra=None):
         payload = {
             "ok": False,
             "error": error,
         }
         if detail:
             payload["detail"] = detail
+        payload.update(extra or {})
         return self._json_response(payload, status=status)
 
     def _extract_bearer_token(self):
@@ -442,6 +446,7 @@ class StydBridgeApi(http.Controller):
         "No usable reporting user: choose an active internal user, not the superuser, in "
         "Settings > Speak To Your Database.")
     READ_TIMEOUT_DETAIL = "The read took longer than the statement timeout and was stopped."
+    MODE_CHANGED_DETAIL = "The token read mode was changed in Odoo while this read started: nothing was read."
     REPORTING_USER_MISSING_DETAIL = "Choose a reporting user in Settings > Speak To Your Database."
 
     def _missing_refusal(self):
@@ -461,10 +466,15 @@ class StydBridgeApi(http.Controller):
         return detail
 
     def _read_plan(self, op):
+        mode = self._get_service()._get_token_read_mode()
+        plan = self._read_plan_in(mode, op)
+        plan.mode = mode
+        return plan
+
+    def _read_plan_in(self, mode, op):
         """How this token-path read runs, from Settings' token read mode and, in
         per_member mode, the request's signed member headers. Raises TokenReadRefused."""
         service = self._get_service()
-        mode = service._get_token_read_mode()
         if mode == "sudo":
             return TokenReadPlan("sudo")
         if service._reporting_user_missing():
@@ -543,14 +553,26 @@ class StydBridgeApi(http.Controller):
             with request.env.registry.cursor() as cr:
                 Seen = api.Environment(cr, SUPERUSER_ID, {})["styd.odoo.bridge.channel.seen"]
                 fresh = Seen._record_raw(cr, tsig.SEEN_PREFIX + nonce, now_ms)
-                if fresh and time.monotonic() - _nonce_gc_at[0] > _NONCE_GC_EVERY_S:
-                    _nonce_gc_at[0] = time.monotonic()
-                    Seen._gc_raw(cr, now_ms)
                 cr.commit()
-                return fresh
         except Exception:
             _logger.warning("STYD bridge: could not store a member signature nonce")
             return False
+        if fresh:
+            self._sweep_nonces(now_ms)
+        return fresh
+
+    def _sweep_nonces(self, now_ms):
+        """0.14: the old stamps, removed once this request's own is stored and on another
+        cursor: when several workers sweep at once PostgreSQL refuses all but one, and that
+        must refuse the sweep only, never the request."""
+        if time.monotonic() - _nonce_gc_at[0] <= _NONCE_GC_EVERY_S:
+            return
+        _nonce_gc_at[0] = time.monotonic()
+        try:
+            with request.env.registry.cursor() as cr:
+                api.Environment(cr, SUPERUSER_ID, {})["styd.odoo.bridge.channel.seen"]._gc_raw(cr, now_ms)
+        except Exception:  # another worker did it: the next sweep, a minute later, finishes
+            _logger.debug("STYD bridge: old signature nonces are left to the next sweep")
 
     def _plan_orm(self, cr, plan):
         """The ORM model and the entry point's mode arguments, on ``cr``."""
@@ -563,11 +585,15 @@ class StydBridgeApi(http.Controller):
             return orm, {"owner_rights": True}
         return orm, {}
 
-    def _run_read(self, endpoint, op, model, call, describe):
+    def _run_read(self, endpoint, op, model, call, describe, say_mode=False):
         """One token-path business read: the plan, then the read in a fresh cursor
         whose transaction PostgreSQL keeps read-only, with the channel's statement
         timeout. ``call(orm, mode_kwargs)`` returns the result; ``describe(result)``
-        the access-log detail and the body."""
+        the access-log detail and the body.
+        ``say_mode`` (0.14, read_mode_said_v1): the answer says the token read mode in
+        force for this very read: the one the plan was made in, checked in the read's own
+        transaction, so on the same view of the database as the data; another one there
+        (an administrator changed it in between): refused, nothing read."""
         model_detail = "model=%s" % str(model)[:64] if model is not None else None
         try:
             plan = self._read_plan(op)
@@ -575,14 +601,18 @@ class StydBridgeApi(http.Controller):
             return self._refuse(endpoint, refused, model_detail)
         try:
             with readonly_cursor(request.env.registry, proto.statement_timeout_ms(None)) as cr:
+                if say_mode and self._get_service()._token_read_mode_in(cr) != plan.mode:
+                    raise TokenReadRefused("token_mode_changed", self.MODE_CHANGED_DETAIL, 409, member_uid=plan.uid)
                 orm, mode_kwargs = self._plan_orm(cr, plan)
                 result = call(orm, mode_kwargs)
+        except TokenReadRefused as refused:
+            return self._refuse(endpoint, refused, model_detail)
         except StydOrmError as exc:
             # (0.13: odoo_access_denied answers 403; every other refusal 400, as before.)
             status = getattr(exc, "status", 400)
             self._audit_log(endpoint, "denied", exc.code, status, self._plan_detail(plan, model_detail),
                             member_uid=plan.uid)
-            return self._error_response(exc.code, exc.message, status=status)
+            return self._error_response(exc.code, exc.message, status=status, extra=exc.extra)
         except AccessError:
             return self._access_denied(endpoint, model, plan)
         except psycopg2.errors.QueryCanceled:
@@ -599,6 +629,8 @@ class StydBridgeApi(http.Controller):
                 op, "Query failed.")
             return self._error_response("orm_error", message, status=500)
         detail, payload = describe(result, plan)
+        if say_mode:
+            payload["token_read_mode"] = plan.mode
         self._audit_log(endpoint, "granted", "ok", 200, self._plan_detail(plan, detail), member_uid=plan.uid)
         return self._json_response(payload, status=200)
 
@@ -639,7 +671,8 @@ class StydBridgeApi(http.Controller):
         # 0.13: ?installed=1 adds every other installed model the bridge serves.
         installed = str(kwargs.get("installed") or "").strip().lower() in ("1", "true", "yes")
         return self._run_read(endpoint, "orm.models", None,
-                              lambda orm, mode: orm._orm_list_models(installed=installed, **mode), describe)
+                              lambda orm, mode: orm._orm_list_models(installed=installed, **mode), describe,
+                              say_mode=kwargs.get("say_read_mode") == "1")
 
     @http.route(
         "/styd_bridge/v1/models/<model>/fields",
@@ -660,7 +693,8 @@ class StydBridgeApi(http.Controller):
 
         rules = kwargs.get("rules") or None  # 0.13: ?rules=owner_v1
         return self._run_read(endpoint, "orm.fields", model,
-                              lambda orm, mode: orm._orm_model_fields(model, rules=rules, **mode), describe)
+                              lambda orm, mode: orm._orm_model_fields(model, rules=rules, **mode), describe,
+                              say_mode=kwargs.get("say_read_mode") == "1")
 
     @http.route(
         "/styd_bridge/v1/search-read",
@@ -695,6 +729,7 @@ class StydBridgeApi(http.Controller):
                 lang=body.get("lang"),
                 company_ids=body.get("company_ids"),
                 rules=body.get("rules"),  # 0.13: "owner_v1", or absent (0.12's rules)
+                large_page=body.get("large_page"),  # 0.14: docs/LARGE_READS_0_14.md
                 **mode
             )
 
@@ -703,7 +738,8 @@ class StydBridgeApi(http.Controller):
             payload.update(result)
             return "model=%s rows=%s" % (str(model)[:64], result.get("returned_count")), payload
 
-        return self._run_read(endpoint, "orm.search_read", model, call, describe)
+        return self._run_read(endpoint, "orm.search_read", model, call, describe,
+                              say_mode=body.get("say_read_mode") is True)
 
     @http.route(
         "/styd_bridge/v1/read-group",
@@ -740,6 +776,7 @@ class StydBridgeApi(http.Controller):
                 offset=body.get("offset"),
                 context_tz=body.get("context_tz"),
                 rules=body.get("rules"),
+                large_page=body.get("large_page"),
                 **mode
             )
 
@@ -748,4 +785,5 @@ class StydBridgeApi(http.Controller):
             payload.update(result)
             return "model=%s groups=%s" % (str(model)[:64], result.get("returned_count")), payload
 
-        return self._run_read(endpoint, "orm.read_group", model, call, describe)
+        return self._run_read(endpoint, "orm.read_group", model, call, describe,
+                              say_mode=body.get("say_read_mode") is True)

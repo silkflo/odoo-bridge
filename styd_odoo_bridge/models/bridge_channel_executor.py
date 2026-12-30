@@ -221,6 +221,7 @@ def readonly_cursor(registry, statement_ms):
     cr = registry.cursor()
     try:
         cr.execute("SET TRANSACTION READ ONLY")
+        cr.styd_read_only = True  # (bridge_currency_table: no temporary table can be made here)
         cr.execute("SELECT set_config('statement_timeout', %s, true)", (str(int(statement_ms)),))
         yield cr
     finally:
@@ -357,6 +358,7 @@ def _run_member_op(env, op, args, owner_uid=None):
                 lang=args.get("lang"),
                 company_ids=args.get("company_ids"),
                 rules=args.get("rules"),  # 0.13: "owner_v1", or absent (0.12's rules)
+                large_page=args.get("large_page"),  # 0.14: docs/LARGE_READS_0_14.md
                 **mode
             )
         else:
@@ -374,6 +376,7 @@ def _run_member_op(env, op, args, owner_uid=None):
                 offset=args.get("offset"),
                 context_tz=args.get("context_tz"),
                 rules=args.get("rules"),
+                large_page=args.get("large_page"),
                 **mode
             )
         body = {"ok": True, "access_mode": ORM_MEMBER_ACCESS_MODE, "model": model}
@@ -381,7 +384,9 @@ def _run_member_op(env, op, args, owner_uid=None):
         return 200, body, result.get("returned_count"), detail
     except StydOrmError as exc:
         # (0.13: odoo_access_denied answers 403; every other refusal 400, as before.)
-        return _err(getattr(exc, "status", 400), exc.code, exc.message) + (None, detail)
+        status, body = _err(getattr(exc, "status", 400), exc.code, exc.message)
+        body.update(exc.extra)
+        return status, body, None, detail
     except AccessError:
         return _err(403, "access_denied", ACCESS_DENIED_DETAIL) + (None, detail)
     except Exception as exc:

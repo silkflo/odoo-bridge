@@ -307,6 +307,11 @@
         <li>Several companies: when a read runs as an Odoo user and names no company, the module adds no company filter of its own: Odoo&rsquo;s own rules decide.</li>
         <li>When the Discuss assistant refuses a person, it says what to ask the administrator for: the group to join, or the setting <strong>Who may ask</strong>.</li>
         <li>The <strong>Bridge Status</strong> page is written again: how STYD connects to this Odoo, what it can read, with whose rights, what stays hidden and what is sent to STYD, following your settings.</li>
+        <li>Large Odoos: the module can give up to 2,000 rows in one answer instead of 200, when STYD asks for them, so a stock of 20,000 products needs far fewer requests. A page that would be too heavy is refused before it is sent, never cut. Your Odoo rights apply as before.</li>
+        <li>Each answer can say with whose rights it was read, which saves STYD a second request each time.</li>
+        <li>Discuss: an answer that arrived a few seconds after an administrator approved the connection could be lost. It is now kept.</li>
+        <li>Odoo with several workers: a valid request signed for a colleague could be refused while old signature stamps were being cleaned. The cleaning no longer touches the request, and a stamp already used is still refused.</li>
+        <li>Companies with different currencies: the analysis reports of sales, purchases and customer invoices can now be read. They were refused with an error.</li>
       </ul>
       <h3 style="font-size: 16px; font-weight: 800; color: #0b1b4d; margin: 0;">0.13.2</h3>
       <ul style="color: #475569; padding-left: 18px; margin: 4px 0 14px; font-size: 15px;">
