@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from odoo import models, release
 
 from .. import upgrade_guard
-from . import bridge_tz
+from . import bridge_currency_table, bridge_tz
 from .bridge_orm import ORM_READ_CAPABILITIES, odoo_lists_as_readable
 
 _logger = logging.getLogger(__name__)
@@ -51,6 +51,7 @@ class StydOdooBridgeService(models.AbstractModel):
         when it stopped between its pre- and end- steps (upgrade_guard). A
         single read when there is nothing to do; never blocks the load."""
         res = super()._register_hook()
+        bridge_currency_table.install(self.env.registry)
         try:
             with self.env.cr.savepoint():
                 if upgrade_guard.load_record(self.env.cr) is not None:

@@ -1501,7 +1501,7 @@ class StydOdooBridgeOrm(models.AbstractModel):
         annotated = self._orm_group_specs(model, group_by)
         aggregates = {"__count": "__count"}
         for name, spec in zip(self._orm_agg_names(agg_specs), agg_specs):
-            aggregates[name] = spec
+            aggregates[name] = self._orm_report_total(model, spec)
 
         if order:
             terms = []
@@ -1571,6 +1571,22 @@ class StydOdooBridgeOrm(models.AbstractModel):
                         values.setdefault("__range", {})[gb] = False
             out.append(values)
         return out
+
+    def _orm_report_total(self, model, spec):
+        """0.14: the invoice analysis of Odoo 20 keeps each company's amounts in that
+        company's own currency, and converts them in its own totals (sum_currency: the
+        first company's currency). Until Odoo 19 its lines were converted already. A plain
+        sum would add two currencies together: the report's own total is asked instead.
+        Its average price is the report's own too, weighted by the quantities. One
+        currency: the same sum as before."""
+        fname, _sep, func = spec.partition(":")
+        field = model._fields.get(fname)
+        if model._name != "account.invoice.report" or not field \
+                or getattr(field, "aggregator", None) != "%s_currency" % func:
+            return spec
+        if func == "sum" and len(model.env.companies.sudo().currency_id) < 2:
+            return spec
+        return "%s_currency" % spec
 
     def _orm_group_aggregate_value(self, value):
         """0.12: min / max of a date or datetime as Odoo's JSON gives them on an API key
