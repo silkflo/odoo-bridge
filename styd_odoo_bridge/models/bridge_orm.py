@@ -347,6 +347,14 @@ def _json_default(value):
     return str(value)
 
 
+def default_company_first(user):
+    """0.14: the user's companies, their default company first, as on Odoo's own screen: the first
+    one gives the reports their currency, and the values kept by company (costs, account codes from
+    Odoo 18). The same companies, never one more: the default one is moved, not added."""
+    companies = user.company_ids
+    return user.company_id | companies if user.company_id in companies else companies
+
+
 class StydOrmError(Exception):
     """A refused read. ``status``: the HTTP status the routes and the channel answer
     (400; 403 for 0.13's odoo_access_denied). ``extra``: more keys of the refusal's body."""
@@ -764,6 +772,7 @@ class StydOdooBridgeOrm(models.AbstractModel):
                 raise StydOrmError("field_not_allowed", "A hidden value (\"hidden: secret\") cannot be used in a filter.")
 
     def _orm_scope_companies(self):
+        """The companies a read may use, in order: the user's default company, then the others."""
         if self._orm_member_rights():
             # The channel sets allowed_company_ids to the member's companies.
             return self.env.companies
@@ -776,7 +785,7 @@ class StydOdooBridgeOrm(models.AbstractModel):
         if owner_id:
             owner = self.env["res.users"].sudo().browse(owner_id)
             if owner.exists() and owner.company_ids:
-                return owner.company_ids
+                return default_company_first(owner)
         return self.env["res.company"].sudo().search([])
 
     def _orm_odoo_decides_companies(self, base, companies):

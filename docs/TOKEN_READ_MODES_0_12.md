@@ -98,7 +98,10 @@ Checks, in order (module code: `models/bridge_token_signature.py`, `controllers/
    timestamp is within **120 s** of the server's clock, either way (the channel's window). Then the nonce is
    stored (the channel's seen-id table, `styd.odoo.bridge.channel.seen`, key `tok:<nonce>`, kept 300 s);
    a nonce already stored is a replay. The nonce is stored only once the signature has passed, so forged
-   requests cannot fill the table. Any failure: **401 `signature_invalid`**.
+   requests cannot fill the table. Any failure: **401 `signature_invalid`**. 0.14: a passing error of
+   PostgreSQL (two transactions at once, a lost connection) is tried again for about a second and a half; if
+   the stamp still cannot be stored, nothing is read and the answer is **503 `stamp_not_stored`** with
+   `Retry-After: 1`: the signature is good, the same request may be sent again.
 3. "Only members of the STYD group" must be on (Settings refuses to save `per_member` without it; if the
    parameter was changed by hand, member reads are refused): else **403 `member_not_allowed`**.
 4. The channel's `check_member`: an existing, active, internal (`share` false) user, not the superuser, in
@@ -144,6 +147,7 @@ Member headers sent in `sudo` or `reporting_user` mode are ignored.
 |---|---|---|
 | 401 | `unauthorized` | missing or wrong bearer token (unchanged) |
 | 401 | `signature_invalid` | per_member: member uid present, signature missing, malformed, wrong, expired (outside 120 s) or replayed, or no key set |
+| 503 | `stamp_not_stored` | per_member, 0.14: the signature is good, but the database could not store its stamp (section 3); header `Retry-After: 1` |
 | 403 | `bridge_disabled` | the Bridge is off (unchanged) |
 | 403 | `member_not_allowed` | per_member: the signed member may not be read as (section 3) |
 | 403 | `reporting_user_not_in_group` | non-sudo modes: restriction on, reporting user outside the group |

@@ -2,9 +2,11 @@ import hashlib
 import hmac
 import json
 import logging
+import random
 import time
 
 import psycopg2.errors
+from psycopg2.pool import PoolError
 
 from odoo import SUPERUSER_ID, api, http
 from odoo.exceptions import AccessError
@@ -34,18 +36,28 @@ _logger = logging.getLogger(__name__)
 # 0.12 token read modes: the seen-nonce table is swept at most this often per process.
 _NONCE_GC_EVERY_S = 60.0
 _nonce_gc_at = [0.0]
+# 0.14: a stamp the database could not store is tried again after these waits (seconds, at most).
+_NONCE_WAITS_S = (0.05, 0.1, 0.2, 0.4, 0.8)
+# The errors of PostgreSQL that pass: two transactions at once, a lost or refused connection, no
+# free connection in Odoo's own pool.
+_PASSING_ERRORS = (psycopg2.OperationalError, psycopg2.InterfaceError, PoolError)
 
 
 class TokenReadRefused(Exception):
     """A token-path read refused before it ran (signature, member, reporting user)."""
 
-    def __init__(self, code, message, status, log_detail=None, member_uid=None):
+    def __init__(self, code, message, status, log_detail=None, member_uid=None, retry_after=None):
         super().__init__(code)
         self.code = code
         self.message = message
         self.status = status
         self.log_detail = log_detail
         self.member_uid = member_uid
+        self.retry_after = retry_after
+
+
+class StampNotStored(Exception):
+    """The database could not store a signature stamp: neither accepted nor a replay."""
 
 
 class TokenReadPlan:
@@ -439,6 +451,7 @@ class StydBridgeApi(http.Controller):
     # 0.12: token read modes (docs/TOKEN_READ_MODES_0_12.md)
     # ------------------------------------------------------------------
     SIGNATURE_INVALID_DETAIL = "The member signature is missing, invalid, expired or already used."
+    STAMP_NOT_STORED_DETAIL = "Odoo's database did not answer in time to check this request. Send it again."
     MEMBER_NOT_ALLOWED_DETAIL = "This Odoo user may not be read as on the token path."
     REPORTING_USER_NOT_IN_GROUP_DETAIL = (
         "The reporting user is not in the group 'Speak To Your Database: member', and only members may be read as.")
@@ -454,8 +467,12 @@ class StydBridgeApi(http.Controller):
 
     def _refuse(self, endpoint, refused, detail=None):
         detail = " ".join(d for d in (detail, refused.log_detail) if d) or None
-        self._audit_log(endpoint, "denied", refused.code, refused.status, detail, member_uid=refused.member_uid)
-        return self._error_response(refused.code, refused.message, status=refused.status)
+        self._audit_log(endpoint, "error" if refused.status >= 500 else "denied", refused.code, refused.status,
+                        detail, member_uid=refused.member_uid)
+        response = self._error_response(refused.code, refused.message, status=refused.status)
+        if refused.retry_after:
+            response.headers["Retry-After"] = str(refused.retry_after)
+        return response
 
     def _su_env(self):
         return api.Environment(request.env.cr, SUPERUSER_ID, {})
@@ -515,7 +532,9 @@ class StydBridgeApi(http.Controller):
     def _signed_member(self, service, raw_uid, op):
         """The res.users record of a signed X-STYD-Member-Uid, or TokenReadRefused:
         401 signature_invalid (missing, bad, expired, replayed), 403
-        member_not_allowed (the channel's check_member, or the restriction off)."""
+        member_not_allowed (the channel's check_member, or the restriction off), 503
+        stamp_not_stored with Retry-After (0.14: the signature is good, the database could not
+        store its stamp; never said to be a bad signature, which sends the owner to their key)."""
         headers = request.httprequest.headers
         now_ms = int(time.time() * 1000)
         try:
@@ -536,6 +555,8 @@ class StydBridgeApi(http.Controller):
         except tsig.SignatureError as exc:
             raise TokenReadRefused("signature_invalid", self.SIGNATURE_INVALID_DETAIL, 401,
                                    log_detail="signature=%s" % exc.reason)
+        except StampNotStored:
+            raise TokenReadRefused("stamp_not_stored", self.STAMP_NOT_STORED_DETAIL, 503, retry_after=1)
         if not service._get_restrict_to_group():
             # per_member needs "Only members of the STYD group" (Settings refuses
             # to save it without); if the parameter was changed by hand, refuse.
@@ -548,15 +569,24 @@ class StydBridgeApi(http.Controller):
 
     def _record_nonce(self, nonce, now_ms):
         """Store the nonce in the channel's seen-id table, on its own committed
-        cursor: True when it is new, False on a replay (fail closed on error)."""
-        try:
-            with request.env.registry.cursor() as cr:
-                Seen = api.Environment(cr, SUPERUSER_ID, {})["styd.odoo.bridge.channel.seen"]
-                fresh = Seen._record_raw(cr, tsig.SEEN_PREFIX + nonce, now_ms)
-                cr.commit()
-        except Exception:
-            _logger.warning("STYD bridge: could not store a member signature nonce")
-            return False
+        cursor: True when it is new, False on a replay.
+        0.14: an error of PostgreSQL that passes is tried again, each time in a new
+        transaction, so a replay still meets the stored stamp. When it does not pass:
+        StampNotStored, and nothing is read."""
+        own = []
+        for wait in _NONCE_WAITS_S + (None,):
+            try:
+                with request.env.registry.cursor() as cr:
+                    Seen = api.Environment(cr, SUPERUSER_ID, {})["styd.odoo.bridge.channel.seen"]
+                    fresh = Seen._record_raw(cr, tsig.SEEN_PREFIX + nonce, now_ms, own)
+                    cr.commit()
+                break
+            except Exception as exc:
+                if wait is None or not isinstance(exc, _PASSING_ERRORS):
+                    _logger.warning("STYD bridge: could not store a member signature nonce (error_type=%s)",
+                                    type(exc).__name__)
+                    raise StampNotStored() from exc
+                time.sleep(wait * random.uniform(0.5, 1))
         if fresh:
             self._sweep_nonces(now_ms)
         return fresh

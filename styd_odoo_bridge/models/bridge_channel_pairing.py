@@ -432,14 +432,27 @@ class StydOdooBridgeChannelSeen(models.Model):
     _request_id_unique = models.Constraint("unique(request_id)", "A request id is stored once.")
 
     @api.model
-    def _record_raw(self, cr, request_id, now_ms):
-        """Insert on ``cr`` (a fresh cursor of the caller). True when the id is new."""
+    def _record_raw(self, cr, request_id, now_ms, own=None):
+        """Insert on ``cr`` (a fresh cursor of the caller). True when the id is new.
+        ``own``: the caller's list of the rows its earlier tries inserted (a connection lost
+        during the commit does not say whether the row is stored): one of those is its own
+        stamp, never a replay, since a row's number is given to one insert only."""
         cr.execute(
             "INSERT INTO styd_odoo_bridge_channel_seen (request_id, seen_ms) VALUES (%s, %s) "
             "ON CONFLICT (request_id) DO NOTHING RETURNING id",
             (request_id, now_ms),
+            log_exceptions=False,  # (the callers say it, without the statement)
         )
-        return bool(cr.fetchone())
+        row = cr.fetchone()
+        if row:
+            if own is not None:
+                own.append(row[0])
+            return True
+        if not own:
+            return False
+        cr.execute("SELECT id FROM styd_odoo_bridge_channel_seen WHERE request_id = %s", (request_id,))
+        row = cr.fetchone()
+        return bool(row) and row[0] in own
 
     @api.model
     def _gc_raw(self, cr, now_ms):
