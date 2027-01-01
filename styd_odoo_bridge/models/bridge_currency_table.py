@@ -6,11 +6,11 @@ transaction of a read (ReadOnlySqlTransaction). In that transaction only, the sa
 from Odoo's own queries, are written inside the report's query instead. Nothing is written,
 the rights are not touched, and Odoo's own screens keep Odoo's own way.
 
-With one currency Odoo makes no table: nothing changes.
+With one currency Odoo makes no table: nothing changes. Odoo 15, 16, 17 and 20 never make
+one: the same file is there, and install() finds nothing to do.
 """
 
 from odoo import fields
-from odoo.tools import SQL
 
 COLUMNS = "company_id, period_key, date_from, date_next, rate_type, rate"
 NEEDED = ("_check_currency_table_monocurrency", "_get_table_builder_domestic_currency", "_get_table_builder_current")
@@ -18,6 +18,8 @@ NEEDED = ("_check_currency_table_monocurrency", "_get_table_builder_domestic_cur
 
 def rates_in_the_query(currency, companies):
     """What Odoo's _create_currency_table puts in its table for one period, today's rates."""
+    from odoo.tools import SQL  # (here: Odoo 15 and 16 do not have it)
+
     today, main = fields.Date.today(), currency.env.company
     domestic = companies.filtered(lambda c: c.currency_id == main.currency_id)
     builders = [currency._get_table_builder_domestic_currency(domestic, False)] if domestic else []
