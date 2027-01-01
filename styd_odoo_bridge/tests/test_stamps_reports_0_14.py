@@ -10,6 +10,7 @@ import time
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import babel.dates
 from psycopg2 import InterfaceError, OperationalError, errors
 from psycopg2.pool import PoolError
 
@@ -17,6 +18,7 @@ from odoo import Command, fields, sql_db
 from odoo.release import version_info
 from odoo.tests import tagged
 from odoo.tests.common import HttpCase, TransactionCase
+from odoo.tools.misc import get_lang
 
 from odoo.addons.styd_odoo_bridge.controllers import bridge_api
 from odoo.addons.styd_odoo_bridge.models import bridge_channel_protocol as proto
@@ -347,3 +349,143 @@ class TestReportsInSeveralCurrencies(TokenModesCase, HttpCase):
                                                    "rules": "owner_v1"}, member=self.plain)
             self.assertNotEqual(status, 200, (model, body))
             self.assertNotIn("records", body)
+
+    def invoice(self, company, lines):
+        """A draft invoice in the company's own currency, with accounts of its own."""
+        Account = self.env["account.account"].with_company(company)
+        owner = {"company_ids": [Command.set(company.ids)]} if "company_ids" in Account._fields \
+            else {"company_id": company.id}
+        accounts = {}
+        for kind, code in (("income", "STYD14I"), ("asset_receivable", "STYD14R")):
+            if "account_type" in Account._fields:
+                typed = {"account_type": kind}
+            else:  # (Odoo 15)
+                typed = {"user_type_id": self.env.ref("account.data_account_type_%s" % (
+                    "revenue" if kind == "income" else "receivable")).id}
+            accounts[kind] = Account.create(dict(owner, name="STYD 0.14 " + kind, code=code, reconcile=kind != "income",
+                                                 **typed))
+        self.customer.with_company(company).property_account_receivable_id = accounts["asset_receivable"]
+        journal = self.env["account.journal"].with_company(company).create({
+            "name": "STYD 0.14", "code": "ST14", "type": "sale", "company_id": company.id,
+            "default_account_id": accounts["income"].id})
+        return self.env["account.move"].with_company(company).create({
+            "move_type": "out_invoice", "partner_id": self.customer.id, "journal_id": journal.id,
+            "currency_id": company.currency_id.id, "invoice_date": fields.Date.today(),
+            "invoice_line_ids": [Command.create({
+                "product_id": self.product.id, "quantity": quantity, "price_unit": price, "tax_ids": [Command.clear()],
+                "account_id": accounts["income"].id}) for quantity, price in lines]})
+
+    def test_06_two_currencies_are_never_added_as_one(self):
+        """The invoice analysis over two companies: one total, in the first company's currency.
+        (Odoo 20 keeps each line in its own company's currency: a plain sum would mix them.)"""
+        main, other = self.main, self.other_company
+        self.env["res.currency.rate"].create({"currency_id": main.currency_id.id, "rate": 1.25, "company_id": other.id,
+                                              "name": fields.Date.today()})
+        moves = self.invoice(main, ((1, 10.0), (3, 30.0))) | self.invoice(other, ((3, 8.0),))
+        self.assertEqual(moves.mapped("currency_id"), main.currency_id | other.currency_id)
+        flush_env(self.env)
+        # (At today's rate as _convert gives it: in Odoo 20, the last one before today.)
+        there = other.currency_id._convert(24.0, main.currency_id, main, fields.Date.today(), round=False)
+        back = main.currency_id._convert(100.0, other.currency_id, other, fields.Date.today(), round=False)
+        self.assertNotAlmostEqual(there, 24.0, 0)
+        for mode, member, rules in self.ways():
+            if not rules:
+                continue
+            for companies, total in (((main,), 100.0), ((other,), 24.0), ((main, other), 100.0 + there),
+                                     ((other, main), 24.0 + back)):
+                said = (mode, [c.id for c in companies])
+                status, body = self.call(READ_GROUP, {
+                    "model": "account.invoice.report", "domain": [["move_id", "in", moves.ids]],
+                    "group_by": ["partner_id"], "aggregates": ["price_subtotal:sum"], "order": "price_subtotal desc", "rules": rules,
+                    "company_ids": [c.id for c in companies]}, member=member)
+                self.assertEqual(status, 200, (said, body))
+                self.assertEqual((len(body["groups"]), body["aggregates"]), (1, ["price_subtotal:sum"]), said)
+                self.assertAlmostEqual(body["groups"][0]["price_subtotal"], total, 1, said)
+            status, body = self.call(READ_GROUP, {
+                "model": "account.invoice.report", "domain": [["move_id", "in", moves.ids]], "group_by": ["partner_id"],
+                "aggregates": ["price_average:avg", "price_subtotal:sum", "quantity:sum"], "rules": rules,
+                "company_ids": [main.id]}, member=member)
+            self.assertEqual(status, 200, (mode, body))
+            # (100 for 4 pieces. Odoo 15's own report does not weigh its average by the quantities.)
+            self.assertAlmostEqual(body["groups"][0]["price_average"], 20.0 if version_info[0] == 15 else 25.0, 1, mode)
+
+    def test_05_by_month_and_by_category(self):
+        """Each month and each category, for one company and for both: the amounts written here by hand.
+
+        A manager, a salesperson (own sales only) and an accountant of one company only."""
+        both, other, own_money = (self.main | self.other_company).ids, self.other_company.id, version_info[0] == 15
+        client = self.env["res.partner"].create({"name": "STYD 0.14 months"})
+        categories = [self.env["product.category"].create({"name": "STYD 0.14 %s" % n}) for n in ("one", "two")]
+        products = [self.env["product.product"].create({"name": "STYD 0.14 %s" % c.name, "type": "service",
+                                                        "categ_id": c.id}) for c in categories]
+        taxes = "tax_ids" if "tax_ids" in self.env["sale.order.line"]._fields else "tax_id"
+        self.rep_a.write({"company_ids": [Command.set(both)], GROUPS: [Command.link(self.group.id)]})
+        accountant = self.new_user("accountant", [self.env.ref("base.group_user"), self.group,
+                                                  self.env.ref("account.group_account_invoice")])
+        accountant.write({"company_id": other, "company_ids": [Command.set([other])]})
+        # (What the other company uses for the first one's currency; "tomorrow": see in_main.)
+        self.env["res.currency.rate"].create({"currency_id": self.main.currency_id.id, "rate": 1.25, "company_id": other,
+                                              "name": fields.Date.today()})
+        tomorrow = fields.Date.add(fields.Date.today(), days=1)
+        this_month = fields.Date.today().replace(day=1)
+        months = [fields.Date.subtract(this_month, months=n) for n in (1, 2)]
+        sold = []  # (company, month, category, seller, amount in the company's currency)
+        for n, (company, day, k, seller) in enumerate(
+                (company, day, k, seller) for company in (self.main, self.other_company) for day in months
+                for k in (0, 1) for seller in (self.manager, self.rep_a)):
+            prices = self.env["product.pricelist"].create({"name": "STYD 0.14 %d" % n, "company_id": company.id,
+                                                           "currency_id": company.currency_id.id})
+            self.env["sale.order"].with_company(company).create({
+                "partner_id": client.id, "company_id": company.id, "user_id": seller.id, "pricelist_id": prices.id,
+                "date_order": "%s 12:00:00" % day,
+                "order_line": [Command.create({"product_id": products[k].id, "product_uom_qty": 1,
+                                               "price_unit": 16.0 * 2 ** k + n, taxes: [Command.clear()]})]})
+            sold.append((company.id, day, categories[k].id, seller, 16.0 * 2 ** k + n))
+        flush_env(self.env)
+
+        def by_hand(companies, key, seller=None, lang=None):
+            amounts = {}
+            for company, month, category, who, amount in sold:
+                if company in companies and seller in (None, who):
+                    if not own_money and companies[0] != company:  # (Odoo 15: each company's sales in its own currency)
+                        ours, first = (self.env["res.company"].browse(c) for c in (company, companies[0]))
+                        amount = ours.currency_id._convert(amount, first.currency_id, first, tomorrow, round=False)
+                    group = category
+                    if key == "date:month":  # (the month as Odoo writes it in the reader's language)
+                        group = babel.dates.format_date(month, "MMMM yyyy", locale=get_lang(self.env, lang).code)
+                    amounts[group] = amounts.get(group, 0.0) + amount
+            return amounts
+
+        reads = [("sudo", self.manager, None), ("reporting_user", self.manager, None),
+                 ("reporting_user", self.rep_a, self.rep_a), ("per_member", self.manager, None),
+                 ("per_member", self.rep_a, self.rep_a)]
+        for mode, person, seller in reads:
+            self.set_mode(mode)
+            self.restrict(mode == "per_member")
+            self.set_owner(self.manager if mode == "per_member" else person)
+            member = person if mode == "per_member" else None
+            for companies in (None, [self.main.id], [other], both, both[::-1]):
+                for key in ("date:month", "categ_id"):
+                    said = (mode, person.login, companies, key)
+                    word = {"company_ids": companies} if companies else {}
+                    status, body = self.call(READ_GROUP, dict(
+                        word, model="sale.report", domain=[["partner_id", "=", client.id]], group_by=[key],
+                        aggregates=["price_total:sum"], rules="owner_v1"), member=member)
+                    self.assertEqual(status, 200, (said, body))
+                    got = {g[key] if ":" in key else g[key][0]: g["price_total"] for g in body["groups"]}
+                    want = by_hand(companies or [person.company_id.id] + [c for c in both if c != person.company_id.id],
+                                   key, seller, person.lang)
+                    self.assertEqual(sorted(got), sorted(want), said)
+                    for group, amount in want.items():
+                        self.assertAlmostEqual(got[group], amount, 1, (said, group))
+        for mode, member in (("reporting_user", None), ("per_member", accountant)):
+            self.set_mode(mode)
+            self.restrict(mode == "per_member")
+            self.set_owner(accountant)
+            ask = {"model": "account.invoice.report", "domain": [], "group_by": ["invoice_date:month"],
+                   "aggregates": ["price_subtotal:sum"], "rules": "owner_v1"}
+            for word in ({}, {"company_ids": [other]}):
+                status, body = self.call(READ_GROUP, dict(ask, **word), member=member)
+                self.assertEqual(status, 200, (mode, word, body))
+            status, body = self.call(READ_GROUP, dict(ask, company_ids=both), member=member)
+            self.assertEqual((status, body["error"]), (400, "company_invalid"), "not one of this person's companies")

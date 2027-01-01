@@ -221,6 +221,7 @@ def readonly_cursor(registry, statement_ms):
     cr = registry.cursor()
     try:
         cr.execute("SET TRANSACTION READ ONLY")
+        cr.styd_read_only = True  # (bridge_currency_table: no temporary table can be made here)
         cr.execute("SELECT set_config('statement_timeout', %s, true)", (str(int(statement_ms)),))
         yield cr
     finally:
