@@ -207,6 +207,10 @@ number in a field called `x_token` is read.
   Odoo's own rules decide, with all of that user's companies ticked. The module adds no company filter.
 - **`company_ids` names some of them**: only those are ticked, and only records of those companies, or of none, come back.
   Naming all of them is not a restriction.
+- **Their order** (0.14): the first company gives the reports their currency, and the values kept by company (a cost, an
+  account's code from Odoo 18). `company_ids` keeps its order. Without it: the user's default company, then the others in
+  Odoo's order, on both roads and in the three token modes. Before, the token path without `company_ids` in the `sudo` and
+  `reporting_user` modes took Odoo's own order. Which companies are read has not changed.
 - **A read with more rights than a person** (the token path's `sudo` mode): the module's filter stays, as before. An
   account (`account.account`, Odoo 18 to 20) may belong to several companies: Odoo's own rule for it, word for word
   (`company_ids parent_of` the reporting user's companies), so a branch also has its parent's accounts.
