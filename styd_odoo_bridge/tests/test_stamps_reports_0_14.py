@@ -10,7 +10,8 @@ import time
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from psycopg2 import errors
+from psycopg2 import InterfaceError, OperationalError, errors
+from psycopg2.pool import PoolError
 
 from odoo import Command, fields, sql_db
 from odoo.release import version_info
@@ -129,14 +130,73 @@ class TestStampSweep(TransactionCase):
             self.assertEqual(sorted(answers), [False] * 7 + [True], "one worker accepts it, no other")
             self.assertFalse(self.record("once-%d" % turn))
 
-    def test_05_the_database_refuses_the_stamp(self):
-        """No stamp stored, no answer: as before."""
-        def refused(seen, cr, request_id, now_ms):
-            raise errors.SerializationFailure("could not serialize access due to concurrent update")
+    def broken(self, times, error=None):
+        """The stamp's insert fails that many times, then works."""
+        real, left = type(self.env[SEEN])._record_raw, [times]
 
-        with patch.object(type(self.env[SEEN]), "_record_raw", refused), \
+        def insert(seen, cr, *args):
+            if left[0]:
+                left[0] -= 1
+                raise error or errors.SerializationFailure("could not serialize access due to concurrent update")
+            return real(seen, cr, *args)
+
+        return patch.object(type(self.env[SEEN]), "_record_raw", insert)
+
+    def test_05_the_database_never_stores_the_stamp(self):
+        """No stamp stored, nothing accepted, and it is not called a replay."""
+        with patch.object(bridge_api, "_NONCE_WAITS_S", (0,) * 5), self.broken(99), \
                 self.assertLogs("odoo.addons.styd_odoo_bridge.controllers.bridge_api", "WARNING"):
-            self.assertFalse(self.record("unstored"))
+            with self.assertRaises(bridge_api.StampNotStored):
+                self.record("unstored")
+        self.assertEqual(self.stamps("%" + self.mark + "unstored"), 0)
+        self.assertTrue(self.record("unstored"), "the same request, sent again: accepted")
+        self.assertFalse(self.record("unstored"))
+
+    def test_06_an_error_that_passes(self):
+        """Tried again: the good request is accepted once, a used stamp stays refused."""
+        for turn, error in enumerate((None, OperationalError("server closed the connection"),
+                                      InterfaceError("connection already closed"), PoolError("The pool is full"))):
+            with patch.object(bridge_api, "_NONCE_WAITS_S", (0,) * 5):
+                with self.broken(5, error):
+                    self.assertTrue(self.record("passing-%d" % turn), error)
+                with self.broken(2, error):
+                    self.assertFalse(self.record("passing-%d" % turn), error)
+        with self.broken(1, ValueError("not one that passes")), self.assertLogs(level="WARNING"):
+            with self.assertRaises(bridge_api.StampNotStored):
+                self.record("other")
+
+    def test_07_a_connection_lost_during_the_commit(self):
+        """PostgreSQL stored the stamp, Odoo never heard it: this request's own stamp is not a
+        replay. The stamp of another request is, also after the same error."""
+        lost = [True]
+
+        class Cursor:
+            def __init__(self, cr):
+                self.cr = cr
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                self.cr.close()
+
+            def commit(self):
+                self.cr.commit()
+                if lost[0]:
+                    lost[0] = False
+                    raise OperationalError("server closed the connection unexpectedly")
+
+            def __getattr__(self, name):
+                return getattr(self.cr, name)
+
+        registry = SimpleNamespace(cursor=lambda: Cursor(self.db.cursor()))
+        worker = SimpleNamespace(env=SimpleNamespace(registry=registry))
+        with patch.object(bridge_api, "request", worker), patch.object(bridge_api, "_NONCE_WAITS_S", (0,) * 5):
+            self.assertTrue(self.record("lost"))
+            self.assertFalse(lost[0])
+            self.assertFalse(self.record("lost"), "sent a second time: refused")
+            lost[0] = True
+            self.assertFalse(self.record("lost"), "a copy that meets the same error: refused")
 
 
 @tagged("post_install", "-at_install", "-standard", "styd_bridge_deep")
@@ -214,7 +274,7 @@ class TestReportsInSeveralCurrencies(TokenModesCase, HttpCase):
                 self.assertFalse([n for n, f in listed.items() if f.get("hidden") == "odoo_access_denied"
                                   and n in self.env[model].with_user(self.manager).fields_get()], said)
                 # (The amounts are in the currency of the first company: the first one named, or
-                # without names the member's own, or the first of the reporting user's list.)
+                # without names the default company of the user the read runs as.)
                 named = (self.main | self.other_company).ids
                 for companies in (None, named, named[::-1]):
                     word = dict({"rules": rules} if rules else {}, **({"company_ids": companies} if companies else {}))
@@ -224,7 +284,7 @@ class TestReportsInSeveralCurrencies(TokenModesCase, HttpCase):
                     self.assertEqual(status, 200, (said, body))
                     got = {g["company_id"][0]: g[amount] for g in body["groups"]}
                     Report = self.env[model].with_user(self.manager).with_context(
-                        allowed_company_ids=companies or (named if member else self.manager.company_ids.ids))
+                        allowed_company_ids=companies or named)
                     records = Report.search(partners)
                     want = {company.id: sum(records.filtered(lambda r: r.company_id == company).mapped(amount))
                             for company in records.mapped("company_id")}
@@ -239,6 +299,35 @@ class TestReportsInSeveralCurrencies(TokenModesCase, HttpCase):
                     status, body = self.call(SEARCH_READ, dict(word, model=model, domain=partners,
                                                                fields=["company_id", amount]), member=member)
                     self.assertEqual((status, body["count"]), (200, len(records)), said)
+
+    def test_04_a_stamp_the_database_could_not_store(self):
+        """The signature is good: never "signature_invalid". Sent again as it is, it is read."""
+        self.set_mode("per_member")
+        self.restrict(True)
+        ask = (SEARCH_READ, {"model": "res.partner", "fields": ["name"], "limit": 1})
+        stamp = {"member": self.manager, "nonce": secrets.token_urlsafe(16), "ts": int(time.time())}
+        answers, real = [], self.url_open
+
+        def opened(*args, **kwargs):
+            answers.append(real(*args, **kwargs))
+            return answers[-1]
+
+        def refused(*args, **kwargs):
+            raise OperationalError("server closed the connection unexpectedly")
+
+        with patch.object(bridge_api, "_NONCE_WAITS_S", (0,) * 5), patch.object(self, "url_open", opened), \
+                patch.object(type(self.env[SEEN]), "_record_raw", refused):
+            status, body = self.call(*ask, **stamp)
+        self.assertEqual((status, body["error"], "records" in body), (503, "stamp_not_stored", False), body)
+        self.assertEqual(answers[0].headers.get("Retry-After"), "1")
+        log = self.env["styd.odoo.bridge.access.log"].sudo().search([("endpoint", "=", SEARCH_READ)], limit=1)
+        self.assertEqual((log.outcome, log.reason_code), ("error", "stamp_not_stored"))
+        self.assertEqual(self.call(*ask, **stamp)[0], 200)
+        status, body = self.call(*ask, **stamp)
+        self.assertEqual((status, body["error"]), (401, "signature_invalid"), "a true replay")
+        for wrong in ({"sig": "0" * 64}, {"ts": int(time.time()) - 130}):
+            status, body = self.call(*ask, member=self.manager, **wrong)
+            self.assertEqual((status, body["error"]), (401, "signature_invalid"), wrong)
 
     def test_02_nothing_can_be_written(self):
         """The transaction of a read stays read-only."""
